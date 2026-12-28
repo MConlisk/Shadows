@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The rules of the game. No engine, no network, no files: the client and a server both run exactly this. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Shadows.Core.Tests" />
+  </ItemGroup>
+</Project>
