@@ -87,13 +87,17 @@ public sealed class Survey
 
     internal float Drift(Layer layer) => _drift[(int)layer];
 
-    /// <summary>How far one click slides a pattern. Tall patterns move slowly, or a click would be a cliff.</summary>
+    /// <summary>
+    /// How far one click slides a pattern. What matters is how many squares the ground moves, which is this times the
+    /// pattern's height, so the taller a pattern the slower it slides. Too fast, and anyone one click away
+    /// would seem to stand in mid-air.
+    /// </summary>
     private static float Pace(Layer layer) => layer switch
     {
-        Layer.Region or Layer.Range => 0.024f,
-        Layer.Hill => 0.030f,
-        Layer.Rise => 0.055f,
-        Layer.Rough => 0.075f,
+        Layer.Region or Layer.Range => 0.011f,
+        Layer.Hill => 0.016f,
+        Layer.Rise => 0.045f,
+        Layer.Rough => 0.06f,
         Layer.Overhang or Layer.Earth or Layer.Island => 0.05f,
         _ => 0.045f,
     };

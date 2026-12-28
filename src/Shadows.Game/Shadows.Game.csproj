@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Shadows</AssemblyName>
+    <RollForward>Major</RollForward>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
+    <PackageReference Include="FontStashSharp.MonoGame" Version="1.6.2" />
+    <ProjectReference Include="../Shadows.Core/Shadows.Core.csproj" />
+    <EmbeddedResource Include="Assets/*.ttf" LogicalName="%(Filename)%(Extension)" />
+    <None Include="Assets/*-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -131,7 +131,8 @@ public class JourneyTests(ITestOutputHelper output)
     {
         var (journey, _, _, _) = Any.NewJourney();
         Settle(journey);
-        var spot = new Spot(journey.Body.Column, (int)Math.Round(journey.Body.Feet));
+        var column = journey.ColumnAt(journey.Body.Column);
+        var spot = new Spot(column.X, Enumerable.Range((int)Math.Round(journey.Body.Feet), 4).First(row => column[row].IsSolid()));
         var tile = journey.TileAt(spot.X, spot.Row);
         journey.Step(new Intent { Dig = spot }, Tick);
         Assert.Equal(tile, journey.TileAt(spot.X, spot.Row));

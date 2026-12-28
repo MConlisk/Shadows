@@ -1,5 +1,7 @@
 # Shadows
 
+> The browser prototype for [Shadows](../../README.md). It answered its question (walking between dimensions is fun), and is kept to play with. It is not part of the game that ships.
+
 A side scroller where you walk between dimensions. Pick a trait of the world (its light, grass, land, trees or animals), want it different, and walk. Nothing changes while you look at it. It changes past the edge of sight, and by the time you get there you are somewhere else.
 
 This is the **prototype**, in HTML5 and three.js. Its job is to answer one question: is walking between dimensions fun? If it is, the game moves to C# and MonoGame.

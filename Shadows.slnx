@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Shadows.Core/Shadows.Core.csproj" />
+    <Project Path="src/Shadows.Game/Shadows.Game.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Shadows.Core.Tests/Shadows.Core.Tests.csproj" />

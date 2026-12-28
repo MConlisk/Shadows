@@ -182,7 +182,7 @@ public sealed class Land(ulong seed)
         var kinds = s.TreeKind * 4;
         var kind = Math.Min((int)kinds, 3);
         column.TreeKind = (byte)(kinds - kind > Noise.Unit(seed, plot, 503) ? kind + 1 : kind);
-        var tall = 6 + (int)(Noise.Unit(seed, plot, 504) * 8);
+        var tall = 4 + (int)(Noise.Unit(seed, plot, 504) * 6);
         for (var row = column.Surface - 1; row >= column.Surface - tall; row--)
         {
             if (column[row] != Tile.Air) break;

@@ -35,8 +35,8 @@ public class LandTests(ITestOutputHelper output)
     /// is what made it fail, something in the generator isn't rounding the same everywhere.
     /// </summary>
     [Theory]
-    [InlineData("7772-7987-7777", "8512310273B05A0A")]
-    [InlineData("0F3A-C5F9-B2E8", "1EC9891B37DBC562")]
+    [InlineData("7772-7987-7777", "CB1A80B8CD81583E")]
+    [InlineData("0F3A-C5F9-B2E8", "634A627643877FC1")]
     public void The_same_combination_is_the_same_land_everywhere_forever(string combination, string expected)
     {
         var survey = Any.Land.Survey(DimensionId.Parse(combination));
@@ -53,6 +53,20 @@ public class LandTests(ITestOutputHelper output)
         output.WriteLine($"one click moves the ground {differences.Average():0.00} squares on average, {differences.Max():0.00} at most");
         Assert.InRange(differences.Average(), 0.2, 2.5);
         Assert.InRange(differences.Max(), 0, 9);
+    }
+
+    /// <summary>An average hides cliffs. This looks at every column, because someone one click away stands on one column.</summary>
+    [Fact]
+    public void One_click_never_leaves_your_neighbour_in_mid_air()
+    {
+        var moves = Gen.Select(Any.Id, Any.Dial).Array[300].Single().AsParallel().SelectMany(p =>
+        {
+            var (a, b) = (Any.Land.Survey(p.Item1), Any.Land.Survey(Any.Click(p.Item1, p.Item2)));
+            return Enumerable.Range(0, 64).Select(n => Math.Abs(Any.Land.GroundRow(a, n * 64) - Any.Land.GroundRow(b, n * 64))).ToArray();
+        }).Order().ToArray();
+        output.WriteLine($"one click: half of columns move under {moves[moves.Length / 2]:0.0}, 99 in 100 under {moves[moves.Length * 99 / 100]:0.0}, the worst {moves[^1]:0.0}");
+        Assert.True(moves[moves.Length * 99 / 100] < 5.5);
+        Assert.True(moves[^1] < 14);
     }
 
     [Fact]
