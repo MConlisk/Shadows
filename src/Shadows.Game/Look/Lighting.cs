@@ -21,14 +21,19 @@ internal sealed class Lighting(GraphicsDevice device) : IDisposable
     private float[] _keep = [];
     private Color[] _texels = [];
     private Texture2D? _picture;
+    private (int Left, int Top, int Wide) _at;
 
     public Texture2D Picture => _picture ?? throw new InvalidOperationException("Nothing has been lit yet.");
+
+    /// <summary>How bright it is in a square of what was last lit, 1 being daylight. The strongest of the colours counts.</summary>
+    public float this[int x, int row] => _light[(row - _at.Top) * _at.Wide + x - _at.Left] is var l ? Math.Max(l.X, Math.Max(l.Y, l.Z)) : 0;
 
     /// <param name="lamps">Lights that are no part of the land: people's, beasts', and any on the move.</param>
     /// <param name="shades">Squares that are dark because of something moving through them.</param>
     public void Shine(Journey journey, int left, int top, int wide, int tall, Func<int, Palette> paletteAt, IEnumerable<(int X, int Row, Light Glow)> lamps, IEnumerable<Spot> shades)
     {
         var (w, h) = (wide + 2 * Margin, tall + 2 * Margin);
+        _at = (left - Margin, top - Margin, w);
         if (_light.Length != w * h) (_light, _keep) = (new Light[w * h], new float[w * h]);
         Array.Clear(_light);
 

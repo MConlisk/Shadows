@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using System.Security.Authentication;
 using Shadows.Core.Play;
+using Shadows.Core.Worlds;
 using Shadows.Net;
 
 namespace Shadows.Game;
@@ -17,6 +18,7 @@ internal sealed class Sitting : IDisposable
     private readonly string _where;
     private Task<TlsLink>? _calling;
     private Keeper? _keeper;
+    private Recollection? _seen;
 
     private Sitting(Profile me, string where, string? password) => (_me, _where, _password) = (me, where, password);
 
@@ -25,6 +27,8 @@ internal sealed class Sitting : IDisposable
     /// <summary>Why there is nothing to go on with, once there isn't.</summary>
     public string? Ending { get; private set; }
     public int? Port => _keeper?.Port;
+    /// <summary>What you have seen of this world, now and before. Nothing yet, while you are still on your way in.</summary>
+    public Recollection Seen => _seen ??= Guest is { Lands: not null } guest && IsKept ? _me.Recall(guest.World, _keeper is not null) : new Recollection();
     /// <summary>Whether whatever you do here will still be so next time.</summary>
     public bool IsKept { get; private init; } = true;
     public string Doing => Guest is null ? $"Calling {_where}..." : "Waking the land...";
@@ -69,6 +73,9 @@ internal sealed class Sitting : IDisposable
         _ = _calling?.ContinueWith(call => call.Result.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
         Guest?.Dispose();
         _keeper?.Dispose();
+        // Only once, and only when the world itself is safe.
+        if (_seen is { } seen && IsKept && Guest is { } guest) _me.Keep(seen, guest.World, _keeper is not null);
+        _seen = null;
         return _keeper?.TakeTrouble();
     }
 

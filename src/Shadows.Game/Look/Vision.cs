@@ -46,6 +46,9 @@ internal sealed class Vision(GraphicsDevice device) : IDisposable
     /// <summary>Lies over everything, one point a square, to be stretched smooth.</summary>
     public Texture2D Picture => _picture ?? throw new InvalidOperationException("Nobody has looked yet.");
 
+    /// <summary>Whether any of a square can be seen now, whatever is still on its way out of sight.</summary>
+    public bool Reaches(int x, int row) => _eyes[x, row] > 0;
+
     /// <summary>How much of a square can be seen, or could a moment ago.</summary>
     public float this[int x, int row] => _at.Contains(x, row) ? _seen[(row - _at.Y) * _at.Width + x - _at.X] : 0;
 

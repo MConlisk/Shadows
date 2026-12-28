@@ -125,7 +125,7 @@ internal sealed class PlayScreen : IScreen
         Stage.Scene.Draw(Stage.Frame, view, new Sights(journey, guest.Claims, lands, [.. journey.InSight(guest.Others)], aim,
             journey.Swing < 1 ? (_swingWay, (float)journey.Swing) : null, Ready(guest.Quests, journey),
             _talking is null && journey.Fallen <= 0 ? lands.Town.Beside(journey.Here, journey.Body.X, journey.Body.Feet)?.Trade : null, _time - _hurtAt < 0.14, _time, claim?.Land,
-            aim is { } on && !_want.Down && journey.WouldRide(on, _want.Holding)));
+            aim is { } on && !_want.Down && journey.WouldRide(on, _want.Holding), Seen: _sitting.Seen));
 
         var home = Home(guest);
         Stage.Hud.Draw(journey, view, new HudState

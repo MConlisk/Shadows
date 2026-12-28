@@ -14,8 +14,9 @@ namespace Shadows.Game.Look;
 /// <param name="WouldBe">All the land there would be if the claim stone in hand were set down where you are pointing.</param>
 /// <param name="Joins">What is in hand would be part of something that moves, if it were put where you are pointing.</param>
 /// <param name="IsPicture">Nobody is playing, so there is nobody who couldn't see all of it.</param>
+/// <param name="Seen">What whoever is playing remembers of the land.</param>
 internal readonly record struct Sights(Journey Journey, ClaimBook Claims, Lands Lands, IReadOnlyList<(Sighting Who, float Clarity)> Others,
-    Spot? Aim, (float Way, float Share)? Swing, IReadOnlyCollection<Trade> Ready, Trade? Beside, bool Hurt, double Time, Stronghold? WouldBe = null, bool Joins = false, bool IsPicture = false);
+    Spot? Aim, (float Way, float Share)? Swing, IReadOnlyCollection<Trade> Ready, Trade? Beside, bool Hurt, double Time, Stronghold? WouldBe = null, bool Joins = false, bool IsPicture = false, Recollection? Seen = null);
 
 /// <summary>
 /// Draws the land, as far as your character can see it. Every column wears its own dimension's colours, so shadow is visible
@@ -29,7 +30,6 @@ internal sealed class Scene : IDisposable
     private const int High = 9;
     private const int U = Sheet.Unit;
     private static readonly Color Hurt = new(255, 130, 120), Unseen = new(9, 9, 15);
-    /// <summary>Boards at the back of a room, whether the room is under a roof or somebody put them up by themselves.</summary>
     private static readonly Color Indoors = new(96, 88, 92), PutUp = new(116, 104, 104);
 
     private static readonly BlendState Multiply = new()
@@ -45,6 +45,7 @@ internal sealed class Scene : IDisposable
     private readonly People _people;
     private readonly Lighting _lighting;
     private readonly Vision _vision;
+    private readonly Fog _fog;
     private readonly Blocks _blocks;
     private readonly Works _works;
     private readonly Dictionary<DimensionId, Palette> _palettes = [];
@@ -57,6 +58,7 @@ internal sealed class Scene : IDisposable
         (_device, _batch, _sheet, _pen, _people) = (device, batch, sheet, pen, people);
         (_lighting, _vision, _blocks) = (new Lighting(device), new Vision(device), new Blocks(batch, sheet));
         _works = new Works(batch, sheet, _blocks, _vision);
+        _fog = new Fog(device, batch, sheet, _blocks, _vision, _lighting);
     }
 
     public void Draw(RenderTarget2D to, View view, in Sights sights)
@@ -88,6 +90,11 @@ internal sealed class Scene : IDisposable
                 .. from c in carried where !c.IsResting && Lighting.GlowOf(c.Tile) is not null select (c.Square.X, c.Square.Row, Lighting.GlowOf(c.Tile)!.Value),
             ],
             shades);
+        if (sights.Seen is { } seen)
+        {
+            _fog.Remember(seen, journey, new Rectangle(left, top, wide, tall), carried);
+            _fog.Paint(seen, journey, new Rectangle(left, top, wide, tall), PaletteOf);
+        }
         foreach (var (who, clarity) in sights.Others)
             if (_vision.Of(who.X, who.Feet, TallOf(who)) is > 0 and var share) others.Add((who, clarity * share));
         var villagers = Sight.Between(journey.Here, Town.Dimension) is > 0 and var near
@@ -130,6 +137,7 @@ internal sealed class Scene : IDisposable
 
         _batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp);
         _batch.Draw(_vision.Picture, new Rectangle(left * U - view.Corner.X, top * U - view.Corner.Y, wide * U, tall * U), Color.White);
+        if (sights.Seen is not null) _batch.Draw(_fog.Picture, new Rectangle(left * U - view.Corner.X, top * U - view.Corner.Y, wide * U, tall * U), Fog.Ink);
         _batch.End();
 
         _batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
@@ -187,6 +195,7 @@ internal sealed class Scene : IDisposable
     {
         _lighting.Dispose();
         _vision.Dispose();
+        _fog.Dispose();
         _land?.Dispose();
     }
 
@@ -306,7 +315,7 @@ internal sealed class Scene : IDisposable
             if (IsOpen(column, x, row + 1)) _batch.Draw(_sheet.Texture, new Rectangle(px, py + U - 1, U, 1), Sheet.White, dark);
             if (tile != Tile.Turf && IsOpen(column, x, row - 1)) _batch.Draw(_sheet.Texture, new Rectangle(px, py, U, 1), Sheet.White, paleStone * 0.4f);
         }
-        DrawCrown(view, column, x, at, p);
+        for (var row = column.Surface - 1; column[row] == Tile.Trunk; row--) if (column.HasCrownAt(row)) _blocks.DrawCrown(column.TreeKind, x, row, p, view.Corner);
 
         // Where there is an opening that can't be seen, nothing says so.
         bool IsOpen(Column beside, int x, int row) => !Beyond(beside, row).IsSolid() && _vision[x, row] > 0;
@@ -319,7 +328,7 @@ internal sealed class Scene : IDisposable
     private void DrawWall(View view, Column before, Column column, Column after, int x, int row)
     {
         var isPutUp = !column.IsIndoors(row);
-        Put(view, Sheet.Planks(x + row / 3), x, row, isPutUp ? PutUp : Indoors);
+        Put(view, Sheet.Planks(x + row / 3), x, row, BoardsOf(!isPutUp));
         if (!isPutUp) return;
         var (px, py, dark) = (x * U - view.Corner.X, row * U - view.Corner.Y, Color.Black * 0.4f);
         if (IsEnd(before, row)) _batch.Draw(_sheet.Texture, new Rectangle(px, py, 1, U), Sheet.White, dark);
@@ -343,21 +352,6 @@ internal sealed class Scene : IDisposable
         bool IsIn(double x, double feet) => Math.Abs(x - spot.X - 0.5) < 1.9 && spot.Row < feet && spot.Row + 1 > feet - Build.Person.Height - 0.5;
     }
 
-    private void DrawCrown(View view, Column column, int x, int at, in Palette p)
-    {
-        if (column.TreeKind == Town.NoTree || column[column.Surface - 1] != Tile.Trunk) return;
-        var top = column.Surface - 1;
-        while (column[top - 1] == Tile.Trunk) top--;
-        if (column.Surface - top < 3) return;
-        var ink = column.TreeKind == 2 ? Color.Lerp(p.Leaf, new Color(110, 84, 64), 0.6f) : p.Leaf;
-        var roll = Noise.Hash(10, at, 0);
-        var flip = (roll & 2) == 0 ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
-        // A little light and shade between neighbours, so a wood reads as trees and not a hedge.
-        ink = Blocks.Dim(ink, 0.84f + 0.16f * ((roll >> 3 & 7) / 7f));
-        var where = new Vector2(x * U + U / 2 - Sheet.CrownWide / 2 - view.Corner.X, top * U + 10 - Sheet.CrownTall - view.Corner.Y + (column.TreeKind == 3 ? 14 : 6));
-        _batch.Draw(_sheet.Texture, where, Sheet.Crown(column.TreeKind, roll), ink, 0, Vector2.Zero, 1, flip, 0);
-    }
-
     /// <summary>Light between claim stones that touch, so that it can be seen which of them stand together.</summary>
     private void DrawTies(in Sights sights, View view, int x, int row)
     {
@@ -370,6 +364,9 @@ internal sealed class Scene : IDisposable
             if (land.StoneAt(x + dx, row + dy) is not null)
                 for (var n = 0; n <= U / 2; n++) _batch.Draw(_sheet.Texture, new Rectangle(px + dx * n - 1, py + dy * n - 1, 2, 2), Sheet.White, ink);
     }
+
+    /// <summary>Boards at the back of a room, which are darker under a roof than where somebody put them up by themselves.</summary>
+    internal static Color BoardsOf(bool isIndoors) => isIndoors ? Indoors : PutUp;
 
     private static readonly (int X, int Y)[] Touching = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)];
 

@@ -67,6 +67,19 @@ public class HostTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Everyone_is_told_which_world_they_are_in()
+    {
+        using var table = new Table();
+        var (ash, birch) = (table.SeatOwner("ash"), table.Seat("birch", () => 4));
+        table.Run(30);
+        Assert.Equal((table.Realm.World, table.Realm.World), (ash.World, birch.World));
+        using var other = new Table();
+        var cedar = other.Seat("cedar");
+        other.Run(10);
+        Assert.NotEqual(ash.World, cedar.World);
+    }
+
+    [Fact]
     public void Guests_see_each_other_and_what_each_other_builds()
     {
         using var table = new Table();

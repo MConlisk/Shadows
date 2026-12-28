@@ -157,6 +157,13 @@ public sealed class Realm
     }
 
     public ulong Seed { get; }
+
+    /// <summary>
+    /// Tells this world from every other. The land is the same in all of them, but not what was built there, and whoever
+    /// remembers what they saw has to know where it was.
+    /// </summary>
+    public ulong World { get; internal set; } = (ulong)Random.Shared.NextInt64(long.MinValue, long.MaxValue);
+
     public Mode Mode => Claims.Mode;
     public EditBook Edits { get; }
     public ClaimBook Claims { get; }

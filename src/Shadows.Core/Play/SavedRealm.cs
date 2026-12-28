@@ -9,9 +9,9 @@ public static class SavedRealm
 {
     /// <summary>"SHW", and after it a digit for the version. After the ninth come whatever characters follow.</summary>
     private const uint Mark = 0x574853;
-    private const int Version = 11;
+    private const int Version = 12;
     /// <summary>The version that first had each of these. Before stones a claim was a whole dimension, with no spot to put one on.</summary>
-    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6, Appearances = 7, Teams = 8, Machines = 9, Belts = 10, Stores = 11;
+    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6, Appearances = 7, Teams = 8, Machines = 9, Belts = 10, Stores = 11, Worlds = 12;
     /// <summary>What a job done before there was anything to learn from it counts for now.</summary>
     private const int OldJob = 50;
     private const int Most = 1 << 24;
@@ -78,6 +78,7 @@ public static class SavedRealm
             w.Write(team.Count);
             foreach (var player in team) w.Write(player);
         }
+        w.Write(realm.World);
     }
 
     /// <summary>Reads a save. Throws <see cref="InvalidDataException"/>, and nothing else, if it can't be trusted.</summary>
@@ -169,6 +170,8 @@ public static class SavedRealm
                 Demand(claims.Teams.Restore(team), "A team is damaged.");
             }
             Demand(claims.Strongholds.All(l => l.Claims.All(c => claims.Teams.AreTogether(c.Holder, l.Claims[0].Holder))), "A stronghold is held by people who aren't together.");
+            // An older one is given its own from here on.
+            if (version >= Worlds) realm.World = r.ReadUInt64();
             return realm;
         }
         catch (Exception e) when (e is EndOfStreamException or ArgumentException or FormatException or IOException)

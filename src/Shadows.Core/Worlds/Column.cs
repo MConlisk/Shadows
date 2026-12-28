@@ -1,5 +1,6 @@
 using System.Collections;
 using Shadows.Core.Dimensions;
+using Shadows.Core.Generation;
 
 namespace Shadows.Core.Worlds;
 
@@ -28,6 +29,14 @@ public sealed class Column(DimensionId dimension, int x)
 
     /// <summary>Which of the five kinds of tree grows here, if one does.</summary>
     public byte TreeKind { get; internal set; }
+
+    /// <summary>The top of a tree that still stands, and is tall enough to have any leaves.</summary>
+    public bool HasCrownAt(int row)
+    {
+        if (TreeKind == Town.NoTree || row > Surface - 3 || this[row] != Tile.Trunk || this[row - 1] == Tile.Trunk) return false;
+        for (var under = row + 1; under < Surface; under++) if (this[under] != Tile.Trunk) return false;
+        return true;
+    }
 
     internal Span<Tile> Raw => _tiles;
 

@@ -169,9 +169,8 @@ internal static class Beginnings
         Set(MachineKind.Bridge, 'r', 0, [.. Enumerable.Range(0, 7).Select(n => (n, 0, Tile.Wood))]);
         Set(MachineKind.Gate, 'o', 0, [.. Enumerable.Range(1, 3).Select(n => (0, -n, Tile.Wood))], isUpright: true);
         Set(MachineKind.Gate, 'o', 1, [(1, 0, Tile.Wood), (2, 0, Tile.Wood)]);
-        // Four sails alike, each a quarter round from the one before.
-        (int Dx, int Dy)[] sail = [(0, -1), (0, -2), (0, -3), (1, -2), (1, -3)];
-        Set(MachineKind.Wheel, 'm', 0, [(0, 0, Tile.Wood), .. sail.SelectMany(s => new[] { s, (-s.Dy, s.Dx), (-s.Dx, -s.Dy), (s.Dy, -s.Dx) }).Select(s => (s.Item1, s.Item2, Tile.Wood))]);
+        // Four straight arms with panes between them, the same whichever way round it stops.
+        Set(MachineKind.Wheel, 'm', 0, [.. from dx in Enumerable.Range(-3, 7) from dy in Enumerable.Range(-3, 7) where Math.Abs(dx) + Math.Abs(dy) <= 3 select (dx, dy, dx == 0 || dy == 0 ? Tile.Wood : Tile.Glass)]);
         Set(MachineKind.Vane, 'v', 0, [.. from up in Enumerable.Range(1, 3) from dx in new[] { -1, 0, 1 } select (dx, -up, dx == 0 ? Tile.Wood : Tile.Glass)], isUpright: true);
         realm.Stock(home, Marked('F'), Tile.Coal, 10);
         realm.Stock(home, Marked('U', 1), Tile.Coal, 10);

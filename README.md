@@ -11,6 +11,10 @@ You see only what your character can see. Walls, hills and shut doors hide what 
 
 ![The same yard, seen by somebody indoors and by somebody outside](docs/sight.png)
 
+Whatever you have seen stays in the fog as a blurred picture of how it was, until you see it again:
+
+![On the way down into a cave, with the trees outside blurred](docs/fog.png)
+
 Whatever you build shows in the dimensions around it, a little more worn with every click. Here it is cut open, to show the inside:
 
 ![A stronghold, then a cave with timbers, a smaller cave, a hill, and flat land](docs/echoes.png)

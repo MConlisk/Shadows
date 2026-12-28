@@ -52,8 +52,9 @@ public abstract record Tell
     public sealed record Hello(int Protocol, int Land, byte[] Nonce, bool Password) : Tell;
     /// <summary>You can't come in, or you have to go.</summary>
     public sealed record Refused(string Why) : Tell;
+    /// <param name="World">Which world this is, for whoever remembers what they saw in it.</param>
     /// <param name="Beat">Ticks between one <see cref="Moment"/> and the next.</param>
-    public sealed record Welcome(ulong Seed, Mode Mode, string Name, int Beat) : Tell;
+    public sealed record Welcome(ulong Seed, ulong World, Mode Mode, string Name, int Beat) : Tell;
     /// <summary>Everything ever changed in one dimension.</summary>
     public sealed record Page(DimensionId Id, byte[] Changes) : Tell;
     /// <summary>You have left this dimension so far behind that you won't be told about it any more.</summary>
@@ -90,7 +91,7 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 9;
+    public const int Protocol = 10;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
@@ -137,7 +138,7 @@ public static class Wire
         {
             case Tell.Hello m: w.Write((byte)1); w.Write(m.Protocol); w.Write(m.Land); Bytes(w, m.Nonce); w.Write(m.Password); break;
             case Tell.Refused m: w.Write((byte)2); w.Write(m.Why); break;
-            case Tell.Welcome m: w.Write((byte)3); w.Write(m.Seed); w.Write((byte)m.Mode); w.Write(m.Name); w.Write((byte)m.Beat); break;
+            case Tell.Welcome m: w.Write((byte)3); w.Write(m.Seed); w.Write(m.World); w.Write((byte)m.Mode); w.Write(m.Name); w.Write((byte)m.Beat); break;
             case Tell.Page m: w.Write((byte)4); w.Write(m.Id.Code); Bytes(w, m.Changes); break;
             case Tell.Forget m: w.Write((byte)5); w.Write(m.Id.Code); break;
             case Tell.Edit m: w.Write((byte)6); w.Write(m.Id.Code); w.Write((ushort)m.X); w.Write((ushort)m.Row); w.Write((byte)m.Tile); break;
@@ -190,7 +191,7 @@ public static class Wire
     {
         1 => new Tell.Hello(r.ReadInt32(), r.ReadInt32(), Bytes(r), r.ReadBoolean()),
         2 => new Tell.Refused(r.ReadString()),
-        3 => new Tell.Welcome(r.ReadUInt64(), One<Mode>(r), r.ReadString(), Math.Clamp((int)r.ReadByte(), 1, 60)),
+        3 => new Tell.Welcome(r.ReadUInt64(), r.ReadUInt64(), One<Mode>(r), r.ReadString(), Math.Clamp((int)r.ReadByte(), 1, 60)),
         4 => new Tell.Page(SavedRealm.Id(r), Bytes(r)),
         5 => new Tell.Forget(SavedRealm.Id(r)),
         6 => new Tell.Edit(SavedRealm.Id(r), Below(r.ReadUInt16(), Land.Width), Below(r.ReadUInt16(), Column.Height), One<Tile>(r)),

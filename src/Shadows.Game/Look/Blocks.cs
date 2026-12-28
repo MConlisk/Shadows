@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Shadows.Core.Generation;
 using Shadows.Core.Worlds;
 
 namespace Shadows.Game.Look;
@@ -60,6 +61,19 @@ internal sealed class Blocks(SpriteBatch batch, Sheet sheet)
 
         // Whatever is bigger than its square stands on the bottom of it, and as far to either side.
         void Layer(Rectangle from, Color ink) => batch.Draw(sheet.Texture, middle, from, Dim(ink, how.Shade), how.Turn, new Vector2(from.Width / 2f, from.Height - U / 2f), how.Scale, SpriteEffects.None, 0);
+    }
+
+    /// <summary>The leaves of a tree, over the top of its trunk.</summary>
+    /// <param name="corner">World pixel at the top left of the picture.</param>
+    public void DrawCrown(byte kind, int x, int top, in Palette p, Point corner)
+    {
+        var ink = kind == 2 ? Color.Lerp(p.Leaf, new Color(110, 84, 64), 0.6f) : p.Leaf;
+        var roll = Noise.Hash(10, Land.Around(x), 0);
+        var flip = (roll & 2) == 0 ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
+        // A little light and shade between neighbours, so a wood reads as trees and not a hedge.
+        ink = Dim(ink, 0.84f + 0.16f * ((roll >> 3 & 7) / 7f));
+        var where = new Vector2(x * U + U / 2 - Sheet.CrownWide / 2 - corner.X, top * U + 10 - Sheet.CrownTall - corner.Y + (kind == 3 ? 14 : 6));
+        batch.Draw(sheet.Texture, where, Sheet.Crown(kind, roll), ink, 0, Vector2.Zero, 1, flip, 0);
     }
 
     /// <summary>A thin line along one side of a block, that turns with it.</summary>

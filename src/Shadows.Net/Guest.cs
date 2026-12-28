@@ -191,7 +191,7 @@ public sealed class Guest : IDisposable
                 Claims.Mode = m.Mode;
                 Lands = new Lands(new Land(m.Seed), Edits, Claims);
                 _machinery = new Machinery(Lands, Claims);
-                (Named, _beat) = (m.Name, m.Beat);
+                (World, Named, _beat) = (m.World, m.Name, m.Beat);
                 break;
             case Tell.Page m: Demand(Lands?.TryLoad(m.Id, m.Changes) == true); break;
             case Tell.Forget m:
@@ -222,6 +222,8 @@ public sealed class Guest : IDisposable
         }
     }
 
+    /// <summary>Which of all the worlds there are this is.</summary>
+    public ulong World { get; private set; }
     /// <summary>What the host calls you.</summary>
     public string Named { get; private set; } = "";
     private IReadOnlyCollection<(Item Item, int Count)> _pack = [];

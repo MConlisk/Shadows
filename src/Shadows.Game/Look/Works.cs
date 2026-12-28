@@ -14,6 +14,22 @@ internal readonly record struct Carried(Machine Machine, (int Dx, int Dy) Off, T
 {
     /// <summary>The square that most of it is in.</summary>
     public Spot Square => new((int)Math.Floor(Middle.X), (int)Math.Floor(Middle.Row));
+
+    /// <summary>The square to remember it in. A wheel caught halfway round doesn't fit any squares, so it is the nearest quarter of the way that counts.</summary>
+    public Spot Rest
+    {
+        get
+        {
+            if (!Machine.IsPinned) return Square;
+            var (sin, cos) = Math.SinCos(Pose.Turn);
+            var quarter = Math.Round(Pose.Turn / (MathF.PI / 2)) * (Math.PI / 2);
+            var (to, along) = Math.SinCos(quarter);
+            // From where it is back to the pin, and out again.
+            var x = Middle.X - (Off.Dx * cos - Off.Dy * sin) + Off.Dx * along - Off.Dy * to;
+            var row = Middle.Row - (Off.Dx * sin + Off.Dy * cos) + Off.Dx * to + Off.Dy * along;
+            return new((int)Math.Floor(x), (int)Math.Floor(row));
+        }
+    }
 }
 
 /// <summary>Draws what makes buildings work: the parts on the walls, the wire between them, and whatever they set moving.</summary>

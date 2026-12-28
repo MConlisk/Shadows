@@ -122,10 +122,13 @@ public class WorldTests
         return to.ToArray();
     }
 
-    /// <summary>How it was written before anybody could arrange their belt: without the last eighty bytes about its one player, which only three counts come after.</summary>
+    /// <summary>How it was written before a world was told from others: without the last eight bytes.</summary>
+    private static byte[] BytesBeforeWorlds(Realm realm) => Bytes(realm)[..^8];
+
+    /// <summary>And before anybody could arrange their belt: without the last eighty bytes about its one player, which only three counts come after.</summary>
     private static byte[] BytesBeforeBelts(Realm realm)
     {
-        var now = Bytes(realm);
+        var now = BytesBeforeWorlds(realm);
         if (!realm.Everybody().Any()) return now;
         Assert.Equal((1, 0), (realm.Everybody().Count(), realm.Bundles.Count));
         return [.. now[..^92], .. now[^12..]];
@@ -137,6 +140,20 @@ public class WorldTests
         var now = BytesBeforeBelts(realm);
         Assert.Equal((0, 0, 0), (realm.Claims.All.Count(), realm.Claims.Grown.Count, realm.Edits.Touched.Count));
         return [.. now[..29], .. now[33..]];
+    }
+
+    [Fact]
+    public void A_world_is_always_the_same_one_and_never_another()
+    {
+        var realm = Any.NewRealm();
+        Assert.NotEqual(realm.World, Any.NewRealm().World);
+        Assert.Equal(realm.World, SavedRealm.Read(new MemoryStream(Bytes(realm))).World);
+        // One from before that is given a name of its own, and keeps it from then on.
+        var before = BytesBeforeWorlds(realm);
+        before[3] = (byte)('9' + 2);
+        var old = SavedRealm.Read(new MemoryStream(before));
+        Assert.NotEqual(realm.World, old.World);
+        Assert.Equal(old.World, SavedRealm.Read(new MemoryStream(Bytes(old))).World);
     }
 
     [Fact]
@@ -153,10 +170,10 @@ public class WorldTests
         Assert.Equal((Belt.Empty, 2), (back.Belt, back.Journey.Pack[Tile.Gold]));
         // One thing in two places, and something there isn't.
         var bad = Bytes(realm);
-        Assert.Equal((byte)Tile.Wood, bad[^86]);
-        bad[^84] = (byte)Tile.Wood;
+        Assert.Equal((byte)Tile.Wood, bad[^94]);
+        bad[^92] = (byte)Tile.Wood;
         Assert.Throws<InvalidDataException>(() => Back(bad));
-        bad[^84] = 250;
+        bad[^92] = 250;
         Assert.Throws<InvalidDataException>(() => Back(bad));
 
         static Traveller Back(byte[] save)
@@ -177,7 +194,7 @@ public class WorldTests
         var back = SavedRealm.Read(new MemoryStream(before));
         Assert.Equal((Mode.Hardcore, 1), (back.Mode, back.Bundles.Count));
         Assert.Empty(back.Chests.Filled);
-        before[3] = (byte)('9' + 3);
+        before[3] = (byte)('9' + 4);
         Assert.Contains("newer", Assert.Throws<InvalidDataException>(() => SavedRealm.Read(new MemoryStream(before))).Message);
     }
 

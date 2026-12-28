@@ -57,6 +57,32 @@ internal sealed class Profile : IDisposable
         Write();
     }
 
+    /// <summary>What was seen of a world the last time it was visited.</summary>
+    /// <param name="isMine">Whether the world is on this computer. No other host can pass one off as yours.</param>
+    public Recollection Recall(ulong world, bool isMine)
+    {
+        try
+        {
+            using var from = File.OpenRead(SeenPath(world, isMine));
+            return Recollection.Read(from);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return new Recollection(); } // It will all be seen again.
+    }
+
+    public void Keep(Recollection seen, ulong world, bool isMine)
+    {
+        var path = SeenPath(world, isMine);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using (var to = File.Create(path + ".new")) seen.Write(to);
+            File.Move(path + ".new", path, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Only a convenience.
+    }
+
+    private string SeenPath(ulong world, bool isMine) => Path.Combine(Folder, "seen", $"{(isMine ? "mine" : "theirs")}-{world:x16}.map");
+
     private void Write()
     {
         try { File.WriteAllLines(_settings, [$"name={Name}", $"address={Address}", $"mode={Mode}", .. Looks is { } looks ? new[] { $"looks={looks.Code:X}" } : []]); }

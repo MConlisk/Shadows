@@ -194,7 +194,7 @@ public sealed class Host : IDisposable
             case Entry.AlreadyHere: TurnAway(s, "You are already here, from another window or computer."); return;
         }
         s.Traveller = traveller;
-        s.Send(new Tell.Welcome(Realm.Seed, Realm.Mode, traveller!.Name, s.IsOwner ? 1 : Beat));
+        s.Send(new Tell.Welcome(Realm.Seed, Realm.World, Realm.Mode, traveller!.Name, s.IsOwner ? 1 : Beat));
         s.Send(new Tell.BeltIs(traveller.Belt));
         Introduce(s, traveller);
         Tend(s, traveller);

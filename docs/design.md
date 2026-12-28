@@ -71,11 +71,25 @@ Only what your character can see is drawn: whatever a straight line from their e
 - Beasts, people, their names and whatever lies about are hidden with the land they stand on.
 - What is out of sight is not the same as what is dark. A cave can be in full view and still too dark to make out.
 - Within arm's length, a wire cutter finds wire inside walls and under floors.
-- Nothing is remembered: a room you have left is as dark as one you never saw.
 
 `Eyeshot` works it out afresh for each picture, by going along four lines to each square, one to near each of its corners. So a
 square can be seen in part, and edges are soft. It takes 2 to 3 ms.
 
+### What you have seen
+
+![On the way down into a cave, with the trees outside blurred](fog.png)
+
+Whatever is out of sight hangs in the fog as a dim, blurred picture of how you last saw it. It is a memory and not a view:
+
+- It doesn't change until you see the place again. If somebody breaks your wall while you are away, the fog still shows it whole.
+- No people, beasts or things lying about are in it, as they won't have waited.
+- What was too dark to make out isn't remembered. A cave you walked through with a lamp is.
+- Something that moves is only ever in one place. If you see an elevator upstairs, you no longer remember it downstairs.
+- Each dimension is remembered by itself. A click away is somewhere you haven't been.
+- It is kept between visits, for each world by itself, on your own computer. Nobody else is sent it, not even the host.
+- There is room for as much as two whole dimensions. After that, places you only passed through are forgotten first.
+
+`Recollection` holds it, at three bytes a square, and `Fog` draws it.
 
 ## Claims
 
@@ -539,6 +553,7 @@ Known limits:
 - Whoever runs a host can see and change anything in its world. Join people you trust to be fair.
 - What is out of sight is hidden by the game and not by the host, which still says where everyone nearby is. A changed copy of the game
   could show it.
+- What you have seen is written down when you leave. If the game crashes, whatever you saw since you came in is forgotten.
 - There is no list of hosts to browse. Addresses are passed on by hand.
 
 ## Still to decide
@@ -559,8 +574,8 @@ These are placeholders until they are chosen properly:
   what it costs are guesses.
 - **How power works.** Coal, wind, sun and water for lamps and elevators, fuel for carts, and a grinder turned by the wind were chosen. That a generator only has to
   touch a wire, how much each makes and takes, that the fuel is coal, that drawbridges and gates need none, and what the grinder makes of what are guesses.
-- **What can be seen.** That only what your character can see is drawn was chosen. What stops the eye, how far the light goes into a wall, and that
-  nothing is remembered once it is out of sight are guesses.
+- **What can be seen.** That only what your character can see is drawn was chosen, and so was the blurred picture of what they saw before. What stops
+  the eye, how far the light goes into a wall, how blurred the picture is, and that no people or beasts are in it are guesses.
 - **What is to hand.** Four rows of ten, with Shift, Ctrl, Alt and nothing, was chosen. Where new things go by themselves is a guess.
 - **How much land each quest is worth,** and how many it takes. Now 3 to 12 squares each side a quest, up to 256.
 - **The beasts.** Their kinds, names, strength and homes.
