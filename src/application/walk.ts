@@ -17,8 +17,8 @@ export const RULES = {
   walkSpeed: 4.2,
   runSpeed: 8,
   acceleration: 24,
-  /** Trait distance covered per unit walked: one full axis takes 110 units, about 26 s at a walk. */
-  driftPerUnit: 1 / 110,
+  /** Trait distance covered per unit walked: one full axis takes 82 units, about 20 s at a walk. */
+  driftPerUnit: 1 / 82,
   embers: 3,
   /** Steepest change allowed between neighbouring columns, per unit. Turning round must not leave a seam. */
   steepestBlend: 1 / 26,
@@ -222,7 +222,6 @@ export class Walk implements WalkView {
         this.refuge = HOME;
         this.returning = null;
         this.hush = HUSH_ELSEWHERE;
-        this.journal = Journal.blank;
         this.wakeIn(HOME);
         this.scene = { kind: 'page', page: { kind: 'intro' } };
         break;

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shadows prototype</title>
+<meta name="claude:search" content="Playable prototype of Shadows, a side-scrolling exploration game in the browser. You walk a lantern-lit path and will one trait at a time (light, grass, land, trees, animals) to change, and the world past the edge of sight becomes another dimension. Follow five sketches, escape a pursuer called the Hush, and collect dimensions in a journal. Painted, layered landscapes, like Alto's Odyssey or Gris.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+</head>
+<body>
+<main id="game">
+  <canvas id="stage" aria-label="A walker on a path through a changing landscape"></canvas>
+  <div id="vignette"></div>
+
+  <header id="place">
+    <div><h1 id="place-name"></h1><span id="embers" role="img"></span></div>
+    <p id="place-traits"></p>
+    <nav id="tools">
+      <button id="journal-open">Journal <b id="journal-count"></b></button>
+      <button id="sound" aria-pressed="true">Sound on</button>
+    </nav>
+  </header>
+
+  <section id="loom" aria-label="What you want the world to be"></section>
+
+  <aside id="sketch" hidden>
+    <button id="sketch-toggle" aria-label="Show or hide the clues"><canvas id="sketch-picture" width="336" height="216"></canvas></button>
+    <div id="sketch-text"><h2 id="sketch-title"></h2><ul id="sketch-clues"></ul><button id="sketch-drop" hidden>Stop looking for it</button></div>
+  </aside>
+
+  <p id="hint" role="status"></p>
+
+  <div id="page" class="cover" role="dialog" aria-modal="true" aria-labelledby="page-title" hidden>
+    <article>
+      <canvas id="page-picture" width="672" height="432"></canvas>
+      <div>
+        <h2 id="page-title"></h2>
+        <div id="page-lines"></div>
+        <blockquote id="page-note"></blockquote>
+        <button id="page-turn" class="primary"></button>
+      </div>
+    </article>
+  </div>
+
+  <div id="journal" class="cover" role="dialog" aria-modal="true" aria-labelledby="journal-title" hidden>
+    <article>
+      <header><h2 id="journal-title">Journal</h2><p id="journal-summary"></p><button id="journal-close">Close</button></header>
+      <div id="journal-pages"></div>
+      <footer><button id="begin-again">Start the story again</button></footer>
+    </article>
+  </div>
+
+  <p id="opening">Drawing the world…</p>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -37,6 +37,8 @@ export interface Surroundings {
 
 /** One strategy per species: how many come, where they settle, and how they carry themselves. */
 interface Nature {
+  /** Share of the places it could settle that it does. */
+  readonly common: number;
   readonly herd: readonly [number, number];
   readonly depth: readonly [number, number];
   readonly altitude: readonly [number, number];
@@ -45,9 +47,13 @@ interface Nature {
   live(self: Body, dt: number, around: Surroundings): void;
 }
 
+const TREE_LINE = -13;
+
 /** Which way to run, or 0 when nothing is wrong. */
 const dread = (self: Body, around: Surroundings, shyness: number): -1 | 0 | 1 => {
   if (around.hushX !== null && Math.abs(around.hushX - self.x) < 34) return self.x >= around.hushX ? 1 : -1;
+  // Out by the tree line nobody can bother them.
+  if (self.z < TREE_LINE) return 0;
   const gap = self.x - around.walkerX;
   const shy = shyness * (around.walkerSpeed > 5.5 ? 1.8 : around.walkerSpeed > 0.5 ? 1 : 0.4);
   return Math.abs(gap) < shy ? (gap >= 0 ? 1 : -1) : 0;
@@ -59,18 +65,21 @@ const onFoot =
     const away = dread(self, around, shyness);
     self.alarmed = away !== 0;
     const wandering = Math.sin(around.time * 0.23 + self.offset * 40) > 0.45;
-    const goal = away !== 0 ? flight : wandering ? stroll : 0;
+    const goal = away !== 0 ? flight * (0.8 + 0.5 * self.offset) : wandering ? stroll : 0;
     if (away !== 0) self.facing = away;
     else if (wandering && self.speed < 0.1) self.facing = Math.sin(self.offset * 91 + Math.floor(around.time / 9)) > 0 ? 1 : -1;
     self.speed += (goal - self.speed) * easing(away !== 0 ? 6 : 2.5, dt);
     self.x += self.facing * self.speed * dt;
+    // They bolt for the trees, not down the path, so a running walker never herds them along.
+    if (away !== 0 && self.z > TREE_LINE - 2) self.z -= self.speed * 0.45 * dt;
     self.gait = self.speed < 0.15 ? 0 : mod(self.gait + (self.speed * dt) / stride, 1);
   };
 
 const NATURES: Readonly<Record<Species, Nature>> = {
-  deer: { herd: [2, 3], depth: [-2.2, -9], altitude: [0, 0], spread: 7, scale: [2.3, 3], live: onFoot(6, 8.5, 0.9, 3.2) },
-  hare: { herd: [2, 4], depth: [-1.4, -5], altitude: [0, 0], spread: 6, scale: [1.05, 1.35], live: onFoot(3.6, 7.5, 1.4, 1.7) },
+  deer: { common: 0.6, herd: [2, 3], depth: [-2.2, -9], altitude: [0, 0], spread: 7, scale: [2.3, 3], live: onFoot(6, 8.5, 0.9, 3.2) },
+  hare: { common: 0.65, herd: [2, 4], depth: [-1.4, -5], altitude: [0, 0], spread: 6, scale: [1.05, 1.35], live: onFoot(3.6, 7.5, 1.4, 1.7) },
   crane: {
+    common: 0.5,
     herd: [4, 6],
     depth: [-5, -14],
     altitude: [6.5, 10],
@@ -87,6 +96,7 @@ const NATURES: Readonly<Record<Species, Nature>> = {
     },
   },
   moth: {
+    common: 0.7,
     herd: [8, 13],
     depth: [1.2, -6],
     altitude: [0.8, 3.4],
@@ -108,11 +118,12 @@ const NATURES: Readonly<Record<Species, Nature>> = {
     },
   },
   whale: {
-    herd: [1, 2],
-    depth: [-24, -30],
-    altitude: [13, 18],
+    common: 0.3,
+    herd: [1, 1],
+    depth: [-26, -32],
+    altitude: [14, 19],
     spread: 16,
-    scale: [15, 21],
+    scale: [10, 15],
     live: (self, dt, around) => {
       self.speed += (0.9 - self.speed) * easing(1, dt);
       self.x += self.facing * self.speed * dt;
@@ -123,7 +134,6 @@ const NATURES: Readonly<Record<Species, Nature>> = {
 };
 
 const CELL = 15;
-const PRESENCE = 0.62;
 const APPEAR = 2.5;
 const VANISH = 10;
 
@@ -132,10 +142,10 @@ const between = (range: readonly [number, number], t: number): number => range[0
 /** The herd that settles in one cell of one shadow. */
 export const herdIn = (seed: number, cell: number, shadow: TraitVector): { species: Species; animals: readonly Animal[] } | null => {
   const roll = (salt: number): number => hash01(seed + 7000 + salt, cell);
-  if (roll(1) > PRESENCE) return null;
   const stop: StopIndex = pickStop(shadow.animals, roll(2));
   const species = SPECIES[stop];
   const nature = NATURES[species];
+  if (roll(1) > nature.common) return null;
   const count = Math.round(between(nature.herd, roll(3)));
   const facing = roll(4) > 0.5 ? 1 : -1;
   const animals = Array.from({ length: count }, (_, i): Body => {

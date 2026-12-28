@@ -27,9 +27,9 @@ interface Stratum {
 }
 
 const STRATA: readonly Stratum[] = [
-  { name: 'far', kind: 'tree', cell: 2.7, near: -19, far: -31, abundance: 1.15, scale: [6.5, 10] },
-  { name: 'mid', kind: 'tree', cell: 4.2, near: -9, far: -16, abundance: 0.95, scale: [7, 10.5] },
-  { name: 'near', kind: 'tree', cell: 9.5, near: -3.2, far: -6, abundance: 0.95, scale: [7.5, 11] },
+  { name: 'far', kind: 'tree', cell: 2.7, near: -19, far: -31, abundance: 1.15, scale: [7.5, 11.5] },
+  { name: 'mid', kind: 'tree', cell: 4.2, near: -9, far: -16, abundance: 0.95, scale: [8, 12] },
+  { name: 'near', kind: 'tree', cell: 9.5, near: -3.2, far: -6, abundance: 0.95, scale: [8.5, 12.5] },
   { name: 'stone', kind: 'boulder', cell: 13, near: -2, far: -12, abundance: 0.9, scale: [0.9, 2.2] },
   { name: 'bush', kind: 'bush', cell: 6, near: -1.8, far: -9, abundance: 1.1, scale: [1.1, 2] },
   { name: 'front', kind: 'bush', cell: 15, near: 6.5, far: 4, abundance: 1.1, scale: [1.6, 2.6] },

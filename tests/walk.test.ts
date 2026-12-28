@@ -92,6 +92,16 @@ describe('walking in shadow', () => {
     expect(walk.bearing).toBeNull();
   });
 
+  it('starting the story again keeps the journal', () => {
+    const walk = new Walk(5, SKETCHES, begun({ chapter: 3, journal: [7 as DimensionId, 9 as DimensionId] }));
+    const known = walk.journal.size;
+    walk.command({ type: 'begin-again' });
+    expect(walk.chapter).toBe(0);
+    expect(walk.scene).toEqual({ kind: 'page', page: { kind: 'intro' } });
+    expect(walk.here).toEqual(HOME);
+    expect(walk.journal.size).toBeGreaterThanOrEqual(known);
+  });
+
   it('standing still while hunted costs an ember, and the last one sends you to your refuge', () => {
     const refuge = { ...HOME, light: 0.25 };
     const walk = new Walk(5, SKETCHES, begun({ chapter: 1, embers: 1, refuge }));
@@ -131,7 +141,7 @@ describe('saving', () => {
 });
 
 describe('the game loop', () => {
-  it('runs at a fixed rate, survives stalls and tells presenters everything', () => {
+  it('keeps exact time, survives stalls and tells presenters everything', () => {
     let written = '';
     const heard: string[] = [];
     let frames = 0;
@@ -142,9 +152,14 @@ describe('the game loop', () => {
     const game = new Game({ walk, lens, slot, presenters: [presenter], input: { read: () => ({ walk: 1, running: false, will: null }) } });
     game.frame(0);
     game.dispatch({ type: 'turn-page' });
+    // An uneven display: the walk's clock must match the wall's.
+    const before = walk.time;
+    let wall = 0;
+    for (const ms of [6.9, 16.7, 33.3, 8.3, 41]) game.frame((wall += ms));
+    expect(walk.time - before).toBeCloseTo(wall / 1000, 9);
     game.frame(1_000_000);
-    expect(walk.time).toBeLessThan(0.2);
-    expect(frames).toBe(2);
+    expect(walk.time - before).toBeCloseTo(wall / 1000 + 0.1, 9);
+    expect(frames).toBe(7);
     expect(heard).toContain('page-turned');
     expect(parseWalk(written).ok).toBe(true);
   });

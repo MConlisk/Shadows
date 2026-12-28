@@ -160,8 +160,8 @@ describe('the Hush', () => {
 
   it('catches a walker who stands still', () => expect(chase(0, 0)).toBe('caught-you'));
   it('catches a walker who only runs', () => expect(chase(8, 0)).toBe('caught-you'));
-  it('loses a walker who runs and changes the world', () => expect(chase(8, 8 / 110)).toBe('lost-you'));
-  it('loses a walker who only walks, but changes the world', () => expect(chase(4.2, 4.2 / 110)).toMatch(/lost-you|caught-you/));
+  it('loses a walker who runs and changes the world', () => expect(chase(8, 8 / 82)).toBe('lost-you'));
+  it('loses a walker who only walks, but changes the world', () => expect(chase(4.2, 4.2 / 82)).toMatch(/lost-you|caught-you/));
 
   it('leaves a walker who changes nothing alone', () => {
     let hush: Hush = HUSH_ELSEWHERE;
