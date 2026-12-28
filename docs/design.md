@@ -86,7 +86,8 @@ Whatever is out of sight hangs in the fog as a dim, blurred picture of how you l
 - What was too dark to make out isn't remembered. A cave you walked through with a lamp is.
 - Something that moves is only ever in one place. If you see an elevator upstairs, you no longer remember it downstairs.
 - Each dimension is remembered by itself. A click away is somewhere you haven't been.
-- It is kept between visits, for each world by itself, on your own computer. Nobody else is sent it, not even the host.
+- It is yours alone. A team doesn't share what its members have seen, and not even the host is sent it.
+- It is kept between visits, for each world by itself, on your own computer.
 - There is room for as much as two whole dimensions. After that, places you only passed through are forgotten first.
 
 `Recollection` holds it, at three bytes a square, and `Fog` draws it.
@@ -574,8 +575,8 @@ These are placeholders until they are chosen properly:
   what it costs are guesses.
 - **How power works.** Coal, wind, sun and water for lamps and elevators, fuel for carts, and a grinder turned by the wind were chosen. That a generator only has to
   touch a wire, how much each makes and takes, that the fuel is coal, that drawbridges and gates need none, and what the grinder makes of what are guesses.
-- **What can be seen.** That only what your character can see is drawn was chosen, and so was the blurred picture of what they saw before. What stops
-  the eye, how far the light goes into a wall, how blurred the picture is, and that no people or beasts are in it are guesses.
+- **What can be seen.** That only what your character can see is drawn was chosen, and so were the blurred picture of what they saw
+  before and that everyone has only their own. What stops the eye, how far the light goes into a wall, how blurred the picture is, and that no people or beasts are in it are guesses.
 - **What is to hand.** Four rows of ten, with Shift, Ctrl, Alt and nothing, was chosen. Where new things go by themselves is a guess.
 - **How much land each quest is worth,** and how many it takes. Now 3 to 12 squares each side a quest, up to 256.
 - **The beasts.** Their kinds, names, strength and homes.
