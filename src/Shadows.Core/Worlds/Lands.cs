@@ -12,11 +12,13 @@ public sealed class Lands
     /// <summary>How many clicks away something built can still be told from the land.</summary>
     public const int EchoReach = Sight.Reach;
 
-    private const int Roomy = 6000;
+    /// <summary>Columns kept ready. Enough for one player with room to spare; a server wants more.</summary>
+    public const int Roomy = 6000;
 
     private readonly Land _land;
     private readonly EditBook _edits;
     private readonly ClaimBook _claims;
+    private readonly int _roomy;
     private readonly Dictionary<(DimensionId Id, int X), Entry> _columns = [];
     private readonly Dictionary<DimensionId, Survey> _surveys = [];
     private readonly Dictionary<DimensionId, IReadOnlyList<Building>> _buildings = [];
@@ -30,19 +32,25 @@ public sealed class Lands
         public long LastSeen { get; set; }
     }
 
-    public Lands(Land land, EditBook edits, ClaimBook claims)
+    public Lands(Land land, EditBook edits, ClaimBook claims, int roomy = Roomy)
     {
-        (_land, _edits, _claims) = (land, edits, claims);
+        (_land, _edits, _claims, _roomy) = (land, edits, claims, roomy);
+        claims.Reserve(land.Town.Plot);
         // A claim shuts echoes out, so starting or ending one changes the land in it.
         claims.Changed += c => Refresh(c.X - ClaimBook.LastReach, 2 * ClaimBook.LastReach + 1, id => id == c.Dimension);
     }
+
+    /// <summary>Raised with every square anyone changes.</summary>
+    public event Action<DimensionId, int, int, Tile>? Changed;
+
+    public Town Town => _land.Town;
 
     public Column At(DimensionId id, int x)
     {
         x = Land.Around(x);
         if (!_columns.TryGetValue((id, x), out var entry))
         {
-            if (_columns.Count >= Roomy) Forget();
+            if (_columns.Count >= _roomy) Forget();
             _columns[(id, x)] = entry = new Entry(_land.Raise(SurveyOf(id), x));
         }
         entry.LastSeen = ++_clock;
@@ -57,33 +65,59 @@ public sealed class Lands
         Refresh(x, 1, d => d == id);
         foreach (var (west, wide) in before.Concat(BuildingsIn(id).Where(b => b.Reaches(x))).Select(b => b.Span).Distinct())
             Refresh(west, wide, d => d.ClicksTo(id) <= EchoReach);
+        Changed?.Invoke(id, Land.Around(x), row, tile);
+    }
+
+    /// <summary>Takes in everything changed in one dimension at once, as bytes from a server. False if they aren't sound.</summary>
+    public bool TryLoad(DimensionId id, ReadOnlySpan<byte> changes)
+    {
+        if (!_edits.TryUnpack(id, changes)) return false;
+        Rework(id);
+        return true;
+    }
+
+    /// <summary>Lets go of a dimension too far away to matter.</summary>
+    public void Unload(DimensionId id)
+    {
+        _edits.Drop(id);
+        Rework(id);
+    }
+
+    private void Rework(DimensionId id)
+    {
+        _buildings.Remove(id);
+        Refresh(0, Land.Width, d => d.ClicksTo(id) <= EchoReach);
     }
 
     private Column Compose(Column natural)
     {
         var column = natural.Copy();
         var (id, x) = (column.Dimension, column.X);
+        if (Town.Covers(id, x)) Town.Lay(column);
         if (_claims.At(id, x) is null)
         {
             // The furthest first, so that where two echoes meet the nearer one covers the other.
-            var sources = _edits.TouchedNear(x, Building.Skirt).Distinct()
+            var built = _edits.TouchedNear(x, Building.Skirt);
+            if (Town.IsNear(x, Building.Skirt)) built = built.Append(Town.Dimension);
+            var sources = built.Distinct()
                 .Select(from => (From: from, Clicks: from.ClicksTo(id))).Where(s => s.Clicks is > 0 and <= EchoReach)
                 .OrderByDescending(s => s.Clicks).ThenBy(s => s.From.Code);
             foreach (var (from, clicks) in sources)
                 foreach (var building in BuildingsIn(from)) building.Echo(column, clicks, SurfaceRow);
         }
-        _edits.Restore(column);
+        // Someone may have dug here before the town was thought of.
+        if (!Town.Covers(id, x)) _edits.Restore(column);
         foreach (var building in BuildingsIn(id)) building.Shelter(column);
         return column;
     }
 
     private IReadOnlyList<Building> BuildingsIn(DimensionId id)
     {
-        if (!_buildings.TryGetValue(id, out var found)) _buildings[id] = found = Building.FindAll(_edits, id, SurfaceRow);
+        if (!_buildings.TryGetValue(id, out var found)) _buildings[id] = found = Building.FindAll(id == Town.Dimension ? _edits.In(id).Concat(Town.Squares) : _edits.In(id), id, SurfaceRow);
         return found;
     }
 
-    private int SurfaceRow(DimensionId id, int x) => _land.SurfaceRow(SurveyOf(id), Land.Around(x));
+    private int SurfaceRow(DimensionId id, int x) => Town.Covers(id, x) ? Town.GroundAt(x) : _land.SurfaceRow(SurveyOf(id), Land.Around(x));
 
     private Survey SurveyOf(DimensionId id)
     {

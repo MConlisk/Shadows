@@ -1,0 +1,70 @@
+using Shadows.Core.Dimensions;
+using Shadows.Core.Generation;
+
+namespace Shadows.Core.Play;
+
+/// <summary>What lives in shadow. Sent and saved as a byte: add new ones at the end.</summary>
+public enum BeastKind : byte
+{
+    /// <summary>Heavy, short-sighted, and runs straight at you. Daylight country.</summary>
+    Tusker,
+    /// <summary>Small, quick, and lives in caves.</summary>
+    Skitter,
+    /// <summary>Flies. Drawn to the light you carry through thick woods.</summary>
+    Lampmoth,
+    /// <summary>Fast, and leaps. Comes out where the sun is down.</summary>
+    Gloamhound,
+    /// <summary>Slow, and very hard to stop. In deep rock, and wherever haze hides the ground.</summary>
+    Husk,
+}
+
+/// <summary>What is always true of a kind of beast.</summary>
+public sealed record Nature(Build Build, double Health, double Harm, bool Flies);
+
+public static class Bestiary
+{
+    /// <summary>Squares under the surface where caves begin and where the deep does.</summary>
+    private const int Below = 12, Deep = 130;
+
+    public static Nature Of(BeastKind kind) => kind switch
+    {
+        BeastKind.Tusker => new(new(1.3, 1.9, 5, 14, 19), 44, 13, false),
+        BeastKind.Skitter => new(new(0.7, 0.9, 7, 11, 19), 20, 8, false),
+        BeastKind.Lampmoth => new(new(0.7, 1.2, 5, 9, 0), 18, 7, true),
+        BeastKind.Gloamhound => new(new(1.1, 1.6, 7, 15, 22), 30, 11, false),
+        BeastKind.Husk => new(new(0.9, 3.0, 3, 5, 19), 80, 20, false),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    /// <summary>
+    /// What might be met in a dimension, some squares under its surface. Which beasts live where is read off the dials, so
+    /// finding the one you were asked to hunt means turning the right dial and walking.
+    /// </summary>
+    public static IEnumerable<BeastKind> LivingIn(DimensionId id, int depth)
+    {
+        if (depth >= Below)
+        {
+            yield return BeastKind.Skitter;
+            if (depth >= Deep) yield return BeastKind.Husk;
+            yield break;
+        }
+        yield return id[Dial.Light] < 8 ? BeastKind.Tusker : BeastKind.Gloamhound;
+        if (id[Dial.Growth] >= 8) yield return BeastKind.Lampmoth;
+        if (id[Dial.Air] < 4) yield return BeastKind.Husk;
+    }
+
+    /// <summary>How much stronger beasts are, the further from the town. Twice as hard to bring down thirty clicks out.</summary>
+    public static double Toughness(DimensionId id) => 1 + id.ClicksTo(Town.Dimension) / 30.0;
+
+    public static double Fierceness(DimensionId id) => 1 + id.ClicksTo(Town.Dimension) / 60.0;
+}
+
+/// <summary>Anyone or anything else, wherever in shadow they are. A person has a name; a beast has a kind.</summary>
+public sealed record Sighting(int Id, BeastKind? Kind, string Name, DimensionId Dimension, double X, double Feet, int Facing)
+{
+    /// <summary>0 to 1.</summary>
+    public float Health { get; init; } = 1;
+    /// <summary>How far through a swing they are. At rest it is 1.</summary>
+    public float Swing { get; init; } = 1;
+    public bool Grounded { get; init; } = true;
+}

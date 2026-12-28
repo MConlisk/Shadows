@@ -3,6 +3,9 @@ using Shadows.Core.Worlds;
 
 namespace Shadows.Core.Play;
 
+/// <summary>Everything a curtain knows, so one computer can tell another. The stamps run from west to east.</summary>
+public sealed record CurtainState(int Centre, int Run, int Way, DimensionId Heading, bool HeldByClaim, IReadOnlyList<DimensionId> Stamps);
+
 /// <summary>
 /// Which dimension each column in sight belongs to. This is walking in shadow, and it is all one rule: nothing
 /// changes while you look at it. A column is settled the moment it comes into sight and keeps its dimension until
@@ -22,7 +25,8 @@ public sealed class Curtain
     /// <summary>New columns that must come into sight, walking one way with a dial held, to turn it one notch.</summary>
     public const int ColumnsPerClick = 12;
 
-    private const int Span = 2 * Reach + 1;
+    /// <summary>Every column in sight, and the one underfoot.</summary>
+    public const int Span = 2 * Reach + 1;
     private readonly DimensionId[] _stamps = new DimensionId[Span];
     private readonly ClaimBook _claims;
     private int _centre;
@@ -45,6 +49,42 @@ public sealed class Curtain
 
     /// <summary>A claim kept its land whole the last time you moved, so what lies ahead isn't yet where you are heading.</summary>
     public bool HeldByClaim { get; private set; }
+
+    public CurtainState State
+    {
+        get => new(_centre, _run, _way, Heading, HeldByClaim, [.. Enumerable.Range(_centre - Reach, Span).Select(x => _stamps[Slot(x)])]);
+        internal set
+        {
+            (_centre, _run, _way, Heading, HeldByClaim) = (value.Centre, value.Run, value.Way, value.Heading, value.HeldByClaim);
+            for (var n = 0; n < Span; n++) _stamps[Slot(_centre - Reach + n)] = value.Stamps[n];
+        }
+    }
+
+    /// <summary>One number that differs if anything about the curtain does.</summary>
+    public ulong Fingerprint
+    {
+        get
+        {
+            var print = 14695981039346656037UL;
+            void Mix(ulong v) => print = unchecked((print ^ v) * 1099511628211UL);
+            Mix((ulong)(uint)_centre);
+            Mix((ulong)(uint)_run);
+            Mix((ulong)(_way + 1));
+            Mix(Heading.Code);
+            foreach (var stamp in _stamps) Mix(stamp.Code);
+            return print;
+        }
+    }
+
+    /// <summary>Every dimension some of you can see, and the one ahead.</summary>
+    public IEnumerable<DimensionId> InView => _stamps.Append(Heading).Distinct();
+
+    /// <summary>Wakes up somewhere else entirely.</summary>
+    internal void Jump(DimensionId to, int centre)
+    {
+        (Heading, _centre, _run, _way, HeldByClaim) = (to, centre, 0, 0, false);
+        Array.Fill(_stamps, to);
+    }
 
     /// <summary>All you can see is one dimension.</summary>
     public bool IsWhole => Array.TrueForAll(_stamps, s => s == Heading);

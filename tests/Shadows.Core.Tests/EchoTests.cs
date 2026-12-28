@@ -177,7 +177,7 @@ public class EchoTests(ITestOutputHelper output)
         var (edits, claims) = (new EditBook(), new ClaimBook());
         var lands = new Lands(Any.Land, edits, claims);
         House.Build(lands, Any.Middle, Land.Width - 11);
-        var found = Building.FindAll(edits, Any.Middle, (id, x) => Any.Land.SurfaceRow(Any.Land.Survey(id), Land.Around(x)));
+        var found = Building.FindAll(edits.In(Any.Middle), Any.Middle, (id, x) => Any.Land.SurfaceRow(Any.Land.Survey(id), Land.Around(x)));
         Assert.Single(found);
         var next = Any.Middle.Turn(Dial.Grass, 1);
         Assert.Equal(House.Squares().Count(s => s.Tile == Tile.Wood), Enumerable.Range(-40, 80).Sum(x => Enumerable.Range(0, Column.Height).Count(r => lands.At(next, x)[r] == Tile.Wood)));

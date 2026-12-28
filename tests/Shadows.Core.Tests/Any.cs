@@ -16,6 +16,15 @@ internal static class Any
     /// <summary>A click that really moves, whatever the dial is at.</summary>
     public static DimensionId Click(DimensionId id, Dial dial) => id.Turn(dial, id[dial] < 8 ? 1 : -1);
 
+    /// <summary>A realm whose newcomers arrive somewhere quiet, and whose beasts do the same thing every time.</summary>
+    public static Realm NewRealm(DimensionId? at = null, int x = 0) => new(random: new Random(7)) { Arrivals = (at ?? Middle, x) };
+
+    public static Traveller Enter(Realm realm, string name)
+    {
+        Assert.Equal(Entry.Welcome, realm.Join($"key of {name}", name, false, out var traveller));
+        return traveller!;
+    }
+
     public static (Journey Journey, EditBook Edits, ClaimBook Claims, Lands Lands) NewJourney(DimensionId? at = null, int x = 0, string name = "ash")
     {
         var edits = new EditBook();

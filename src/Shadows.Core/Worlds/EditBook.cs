@@ -32,6 +32,13 @@ public sealed class EditBook
         here.Add(id);
     }
 
+    /// <summary>Forgets one dimension. A visitor does this with dimensions they have left far behind.</summary>
+    internal void Drop(DimensionId id)
+    {
+        if (!_pages.Remove(id)) return;
+        foreach (var here in _byStretch.Values) here.Remove(id);
+    }
+
     internal IEnumerable<(int X, int Row, Tile Tile)> In(DimensionId id) =>
         _pages.TryGetValue(id, out var page) ? page.SelectMany(c => c.Value.Select(e => (c.Key, e.Key, e.Value))) : [];
 

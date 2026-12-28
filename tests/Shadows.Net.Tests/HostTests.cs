@@ -1,0 +1,252 @@
+using Shadows.Core.Dimensions;
+using Shadows.Core.Generation;
+using Shadows.Core.Play;
+using Shadows.Core.Worlds;
+using Xunit.Abstractions;
+
+namespace Shadows.Net.Tests;
+
+public class HostTests(ITestOutputHelper output)
+{
+    /// <summary>Wanders, jumps, turns dials and digs, the same way every time.</summary>
+    private static Intent Wander(int n, int seed)
+    {
+        var random = new Random(seed + n / 25);
+        return new Intent
+        {
+            Walk = random.Next(3) == 0 ? -1 : 1, Run = random.Next(2) == 0, Jump = n % 25 < 12 && random.Next(2) == 0,
+            Turning = random.Next(2) == 0 ? new Turning((Dial)random.Next(12), random.Next(2) * 2 - 1) : null,
+        };
+    }
+
+    [Fact]
+    public void Playing_on_the_host_itself_only_a_blow_ever_needs_putting_right()
+    {
+        using var table = new Table();
+        var ash = table.SeatOwner("ash");
+        table.Run(3);
+        var (blows, health) = (0, Journey.FullHealth);
+        table.Run(60 * 40, (g, n) =>
+        {
+            // A blow, or waking up somewhere else after one too many.
+            if (g.Journey!.Health < health || g.Journey.Health > health + 1) blows++;
+            health = g.Journey.Health;
+            Assert.InRange(g.Corrections, 0, blows);
+            return Wander(n, 1);
+        });
+        output.WriteLine($"{ash.Corrections} corrections, {blows} blows");
+        Assert.Equal(GuestState.Inside, ash.State);
+        table.Run(3);
+        Assert.Equal(table["ash"].Journey.Body.X, ash.Journey!.Body.X);
+    }
+
+    [Theory]
+    [InlineData(3, 1)]
+    [InlineData(9, 6)]
+    [InlineData(20, 1)]
+    public void Over_a_slow_connection_a_guest_moves_at_once_and_ends_up_where_the_host_says(int delay, int jitter)
+    {
+        var random = new Random(4);
+        using var table = new Table();
+        var ash = table.Seat("ash", () => delay + random.Next(jitter));
+        table.Run(4 * (delay + jitter) + 20);
+        Assert.Equal(GuestState.Inside, ash.State);
+        var x = ash.Journey!.Body.X;
+        table.Run(4, (_, _) => new Intent { Walk = 1 });
+        Assert.True(ash.Journey.Body.X > x, "moves before the host has heard of it");
+
+        table.Run(60 * 30, (_, n) => Wander(n, 2));
+        var corrections = ash.Corrections;
+        table.Run(4 * (delay + jitter) + 60);
+        output.WriteLine($"{corrections} corrections in 30 s, {table.ReceivedBy(ash) / 30 / 1024.0:0.0} KB a second");
+        Assert.InRange(corrections, 0, 40);
+        var (told, truth) = (ash.Journey, table["ash"].Journey);
+        Assert.Equal(truth.Body.X, told.Body.X, 3);
+        Assert.Equal(truth.Body.Feet, told.Body.Feet, 3);
+        Assert.Equal(truth.Curtain.Fingerprint, told.Curtain.Fingerprint);
+    }
+
+    [Fact]
+    public void Guests_see_each_other_and_what_each_other_builds()
+    {
+        using var table = new Table();
+        var (ash, birch) = (table.Seat("ash", () => 4), table.Seat("birch", () => 6));
+        table.Run(60);
+        table["ash"].Journey.Pack.Add(Tile.Wood, 3);
+        var near = Assert.Single(birch.Others, o => o.Kind is null);
+        Assert.Equal("ash", near.Name);
+        Assert.Equal(table["ash"].Journey.Body.X, near.X, 1);
+
+        table.Run(20);
+        Assert.Equal(3, ash.Journey!.Pack[Tile.Wood]);
+        var spot = new Spot(3, ash.Journey.ColumnAt(3).Surface - 1);
+        if (!ash.Journey.CanPlace(spot, Tile.Wood)) spot = Enumerable.Range(-5, 11).Select(x => new Spot(x, ash.Journey.ColumnAt(x).Surface - 1)).First(s => ash.Journey.CanPlace(s, Tile.Wood));
+        table.Run(1, (g, _) => g == ash ? new Intent { Place = spot, Holding = Tile.Wood } : new Intent());
+        table.Run(30);
+        Assert.Equal(Tile.Wood, ash.Journey.TileAt(spot.X, spot.Row));
+        Assert.Equal(Tile.Wood, birch.Journey!.TileAt(spot.X, spot.Row));
+        Assert.Equal(2, ash.Journey.Pack[Tile.Wood]);
+    }
+
+    [Fact]
+    public void Someone_who_comes_later_sees_what_was_built_before_and_its_echoes()
+    {
+        var realm = new Realm(random: new Random(5)) { Arrivals = (Table.Middle.Turn(Dial.Grass, 1), 0) };
+        for (var x = -8; x < 8; x++) for (var row = 0; row < 3; row++) realm.Lands.Change(Table.Middle, x, 340 + row, Tile.Wood);
+        realm.Claims.Place("Rowan", Table.Middle, 0, 339);
+        using var table = new Table(realm);
+        var ash = table.Seat("ash", () => 5);
+        table.Run(60);
+        for (var x = -20; x < 20; x++) Assert.True(ash.Lands!.At(Table.Middle.Turn(Dial.Grass, 1), x).IsSameAs(realm.Lands.At(Table.Middle.Turn(Dial.Grass, 1), x)));
+        Assert.Contains(Enumerable.Range(330, 20), row => ash.Journey!.TileAt(0, row) == Tile.Wood);
+        Assert.NotNull(ash.Claims.Of("Rowan"));
+    }
+
+    [Fact]
+    public void Nobody_is_told_where_far_off_strongholds_are_until_they_come_near()
+    {
+        var realm = new Realm(random: new Random(5)) { Arrivals = (Table.Middle, 0) };
+        var secret = Table.Middle.Turn(Dial.Ore, 5).Turn(Dial.Soil, 5);
+        for (var n = 0; n < 12; n++) realm.Lands.Change(secret, 5000 + n, 300, Tile.Stone);
+        realm.Claims.Place("Rowan", secret, 5000, 299);
+        using var table = new Table(realm);
+        var ash = table.Seat("ash", () => 3);
+        table.Run(60);
+        Assert.Null(ash.Claims.Of("Rowan"));
+        Assert.Equal(0, ash.Edits!.CountIn(secret));
+        // Another square laid there while they are far off isn't mentioned either.
+        realm.Lands.Change(secret, 5020, 300, Tile.Stone);
+        table.Run(20);
+        Assert.Empty(ash.Edits.Touched);
+
+        Go(secret.Turn(Dial.Ore, -4));
+        Assert.Equal(13, ash.Edits.CountIn(secret));
+        Assert.NotNull(ash.Claims.Of("Rowan"));
+        realm.Lands.Change(secret, 5021, 300, Tile.Stone);
+        table.Run(20);
+        Assert.Equal(14, ash.Edits.CountIn(secret));
+
+        // And it is forgotten when it is far behind.
+        Go(secret.Turn(Dial.Hills, 6).Turn(Dial.Water, 8).Turn(Dial.Crags, 7));
+        Assert.Null(ash.Claims.Of("Rowan"));
+        Assert.Equal(0, ash.Edits.CountIn(secret));
+
+        void Go(DimensionId to)
+        {
+            table["ash"].Journey.Curtain.Jump(to, table["ash"].Journey.Body.Column);
+            table.Run(60);
+            Assert.Equal(to, ash.Journey!.Here);
+        }
+    }
+
+    [Fact]
+    public void Nobody_can_move_faster_than_time()
+    {
+        using var table = new Table();
+        using var key = Identity.New();
+        var (here, there) = MemoryLink.Pair();
+        table.Host.Accept(here);
+        table.Host.Step();
+        Assert.True(there.TryReceive(out var hello));
+        var nonce = ((Tell.Hello)Wire.ReadTell(hello)).Nonce;
+        there.Send(Wire.Write(new Ask.Enter(Wire.Protocol, "hasty", key.PublicKey, key.Sign(nonce, default, "hasty"), [])));
+        table.Host.Step();
+        var from = table["hasty"].Journey.Body.X;
+        uint tick = 1;
+        for (var n = 0; n < 300; n++)
+        {
+            // Ten ticks of running for every one that passes.
+            there.Send(Wire.Write(new Ask.Act(tick, [.. Enumerable.Repeat(new Intent { Walk = 1, Run = true, Jump = n % 40 < 15 }, 10)])));
+            tick += 10;
+            table.Host.Step();
+        }
+        Assert.InRange(table["hasty"].Journey.Body.X - from, 5, (300 * 1.02 + 30) / 60 * Build.Person.Run);
+        Assert.True(there.IsOpen);
+    }
+
+    [Fact]
+    public void The_door_is_kept()
+    {
+        using var table = new Table(rules: new HostRules { Password = "open up", MostPlayers = 2 });
+        using var ashKey = Identity.New();
+        Assert.Contains("asks for a password", Try("ash", null, ashKey));
+        Assert.Contains("isn't the password", Try("ash", "let me in", ashKey));
+        Assert.Contains("need a name", Try("<>", "open up"));
+        Assert.Null(Try("ash", "open up", ashKey));
+        Assert.Contains("already here", Try("birch", "open up", ashKey));
+        Assert.Contains("called ASH", Try("ASH", "open up"));
+        Assert.Null(Try("birch", "open up"));
+        Assert.Contains("full", Try("cedar", "open up"));
+        Assert.Equal(["ash", "birch"], table.Realm.Here.Select(t => t.Name).Order());
+        Assert.True(table.Host.Kick("BIRCH"));
+        table.Run(5);
+        Assert.Equal(["ash"], table.Realm.Here.Select(t => t.Name));
+
+        string? Try(string name, string? password, Identity? key = null)
+        {
+            var guest = table.Seat(name, null, password, key);
+            table.Run(5);
+            return guest.Ending;
+        }
+    }
+
+    [Fact]
+    public void Nobody_can_pass_off_someone_elses_proof_as_their_own()
+    {
+        using var ash = Identity.New();
+        byte[] nonce = [1, 2, 3], link = [4, 5, 6];
+        var proof = ash.Sign(nonce, link, "ash");
+        Assert.Equal(ash.Key, Identity.Verify(ash.PublicKey, proof, nonce, link, "ash"));
+        Assert.Null(Identity.Verify(ash.PublicKey, proof, [1, 2, 4], link, "ash"));
+        // Someone in the middle, showing ash's proof on a link of their own.
+        Assert.Null(Identity.Verify(ash.PublicKey, proof, nonce, [4, 5, 7], "ash"));
+        Assert.Null(Identity.Verify(ash.PublicKey, proof, nonce, link, "birch"));
+        using var other = Identity.New();
+        Assert.Null(Identity.Verify(other.PublicKey, proof, nonce, link, "ash"));
+        Assert.Null(Identity.Verify([1, 2, 3], proof, nonce, link, "ash"));
+        Assert.NotEqual(Identity.ProvePassword("x", nonce, link), Identity.ProvePassword("x", nonce, [9]));
+    }
+
+    [Fact]
+    public void Quests_and_talk_reach_the_screen()
+    {
+        using var table = new Table(new Realm(random: new Random(5)));
+        var ash = table.Seat("ash", () => 4);
+        table.Run(60);
+        var tansy = table.Realm.Town.Villagers.Single(v => v.Trade == Trade.Gathering);
+        table.Run(60 * 15, (g, _) => new Intent { Walk = Math.Abs(tansy.X - g.Journey!.Body.X) < 1.5 ? 0 : Math.Sign(tansy.X - g.Journey.Body.X) });
+        var offer = ash.Quests.Offers(ash.Named, Trade.Gathering)[2];
+        ash.Take(Trade.Gathering, 2);
+        table.Run(20);
+        Assert.Equal(offer, Assert.Single(ash.Quests.Taken).Quest);
+        table["ash"].Journey.Pack.Add(offer.Tile, offer.Count);
+        ash.Talk(Trade.Gathering);
+        ash.Speak("done!\n");
+        table.Run(20);
+        Assert.Equal(1, ash.Quests.Finished);
+        Assert.Equal(offer.Lamps, ash.Journey!.Pack[Tile.Lamp]);
+        var notices = new List<Notice>();
+        while (ash.TryGetNotice(out var notice)) notices.Add(notice);
+        Assert.Contains(notices, n => n.Kind == NoticeKind.QuestDone);
+        var said = new List<(string, string)>();
+        while (ash.TryGetSaying(out var words)) said.Add(words);
+        Assert.Contains(("ash", "done!"), said);
+    }
+
+    [Fact]
+    public void Whoever_leaves_finds_everything_where_they_left_it()
+    {
+        using var table = new Table();
+        using var key = Identity.New();
+        var ash = table.Seat("ash", null, null, key);
+        table.Run(60 * 5, (_, n) => Wander(n, 9));
+        table["ash"].Journey.Pack.Add(Tile.Gold, 2);
+        var (x, here) = (table["ash"].Journey.Body.X, table["ash"].Journey.Here);
+        ash.Dispose();
+        table.Run(2);
+        Assert.Empty(table.Realm.Here);
+        table.Seat("ash", null, null, key);
+        table.Run(3);
+        Assert.Equal((x, here, 2), (table["ash"].Journey.Body.X, table["ash"].Journey.Here, table["ash"].Journey.Pack[Tile.Gold]));
+    }
+}

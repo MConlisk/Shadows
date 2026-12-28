@@ -1,34 +1,62 @@
 using Shadows.Core.Dimensions;
+using Shadows.Core.Generation;
 using Shadows.Game;
+using Shadows.Game.Screens;
+using Shadows.Net;
 
-// Shadows                              your world, saved in your own folder
-// Shadows --save <file>                a world kept somewhere else
-// Shadows --visit <combination> [x]    look at any dimension, with plenty to build with; nothing is saved
-// Shadows --example [clicks]           somebody else's stronghold, or its echo up to five clicks away; nothing is saved
-var home = DimensionId.Parse("3802-7987-7777");
+// Shadows                              the title screen
+//
+// Straight into a world, without it:
+//   --alone                            your own world
+//   --host [port]                      your own world, with others let in
+//   --join <address[:port]>            someone else's
+//   --visit <combination> [column]     any dimension, with plenty to build with; nothing is kept
+//   --example [clicks]                 somebody else's stronghold, or its echo up to five clicks away; nothing is kept
+//
+// Along with those:
+//   --name <name>  --password <words>  --save <world file>
+//   --profile <folder>                 be someone else: another key, name and world, so two can play on one computer
+using var profile = new Profile(After("--profile") ?? Profile.UsualFolder);
+if (After("--name") is { } name)
+{
+    if (Shadows.Core.Play.Realm.CleanName(name) is not { } clean) return Refuse("A name needs letters or numbers in it.");
+    profile.Remember(clean, profile.Address);
+}
+var password = After("--password");
+RealmFile Mine() => new(After("--save") ?? profile.WorldPath);
+Func<Sitting>? sit = null;
 
 if (args.Contains("--example"))
 {
     var clicks = int.TryParse(After("--example"), out var away) ? Math.Clamp(away, 0, 15) : 0;
-    return Play(new SaveFile(null, () => Beginnings.Example(home, clicks)));
+    sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Example(Town.Dimension, clicks)), profile);
 }
-if (After("--visit") is { } visit)
+else if (After("--visit") is { } visit)
 {
-    if (!DimensionId.TryParse(visit, out var place))
-    {
-        Console.Error.WriteLine($"'{visit}' is not a combination. One looks like 3802-7987-7777: twelve digits, each 0 to 9 or A to F.");
-        return 2;
-    }
-    return Play(new SaveFile(null, () => Beginnings.New(place, int.TryParse(After(visit), out var x) ? x : 40, plenty: true)));
+    if (!DimensionId.TryParse(visit, out var place)) return Refuse($"'{visit}' is not a combination. One looks like 3802-7987-7777: twelve digits, each 0 to 9 or A to F.");
+    sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.At(place, int.TryParse(After(visit), out var x) ? x : 40)), profile);
 }
-var path = After("--save") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shadows", "world.sav");
-return Play(new SaveFile(path, () => Beginnings.New(home, 40, plenty: false)));
+else if (After("--join") is { } address)
+{
+    if (!Door.TryParse(address, out var host, out var port)) return Refuse($"'{address}' is not an address.");
+    sit = () => Sitting.There(host, port, profile, password);
+}
+else if (args.Contains("--host"))
+{
+    var port = int.TryParse(After("--host"), out var chosen) ? chosen : Door.UsualPort;
+    if (port is < 1 or > 65535) return Refuse("The port has to be a number from 1 to 65535.");
+    sit = () => Sitting.Here(Mine(), profile, port, password);
+}
+else if (args.Contains("--alone") || args.Contains("--save")) sit = () => Sitting.Here(Mine(), profile);
 
-static int Play(SaveFile file)
+using var game = new ShadowsGame(profile, shell => sit is null ? new TitleScreen(shell) : PlayScreen.Open(shell, sit));
+game.Run();
+return 0;
+
+static int Refuse(string why)
 {
-    using var game = new ShadowsGame(file);
-    game.Run();
-    return 0;
+    Console.Error.WriteLine(why);
+    return 2;
 }
 
 string? After(string option)

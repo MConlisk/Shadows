@@ -1,0 +1,55 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace Shadows.Game.Look;
+
+/// <summary>Everything a screen draws with, and the picture it draws on before that is blown up to fill the window.</summary>
+internal sealed class Stage : IDisposable
+{
+    private readonly GraphicsDevice _device;
+    private readonly SpriteBatch _batch;
+    private readonly Sheet _sheet;
+    private RenderTarget2D? _frame;
+
+    public Stage(GraphicsDevice device)
+    {
+        _device = device;
+        _batch = new SpriteBatch(device);
+        _sheet = new Sheet(device);
+        Pen = new Pen(_batch, _sheet);
+        Scene = new Scene(device, _batch, _sheet, Pen);
+        Hud = new Hud(_batch, _sheet, Pen);
+    }
+
+    public View View { get; } = new();
+    public Pen Pen { get; }
+    public Scene Scene { get; }
+    public Hud Hud { get; }
+    public RenderTarget2D Frame => _frame ?? throw new InvalidOperationException("The stage isn't set yet.");
+
+    public void Set()
+    {
+        View.Fit(new Point(_device.PresentationParameters.BackBufferWidth, _device.PresentationParameters.BackBufferHeight));
+        if (_frame is not null && _frame.Bounds.Size == View.Size) return;
+        _frame?.Dispose();
+        _frame = new RenderTarget2D(_device, View.Size.X, View.Size.Y);
+    }
+
+    public void Show()
+    {
+        _device.SetRenderTarget(null);
+        _device.Clear(Color.Black);
+        _batch.Begin(SpriteSortMode.Deferred, BlendState.Opaque, SamplerState.PointClamp);
+        _batch.Draw(Frame, new Rectangle(View.Inset.X, View.Inset.Y, View.Size.X * View.Scale, View.Size.Y * View.Scale), Color.White);
+        _batch.End();
+    }
+
+    public void Dispose()
+    {
+        _frame?.Dispose();
+        Scene.Dispose();
+        Pen.Dispose();
+        _sheet.Dispose();
+        _batch.Dispose();
+    }
+}

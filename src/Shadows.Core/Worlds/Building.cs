@@ -49,13 +49,14 @@ internal sealed class Building
     private readonly Dictionary<DimensionId, int> _settling = [];
 
     /// <summary>Finds everything built in one dimension: placed squares that touch or nearly touch are one building.</summary>
-    public static IReadOnlyList<Building> FindAll(EditBook edits, DimensionId id, Func<DimensionId, int, int> surfaceRow)
+    public static IReadOnlyList<Building> FindAll(IEnumerable<(int X, int Row, Tile Tile)> squares, DimensionId id, Func<DimensionId, int, int> surfaceRow)
     {
         var cells = new Dictionary<(int X, int Y), List<(int X, int Row, Tile Tile)>>();
         var open = new List<(int X, int Row)>();
-        foreach (var (x, row, tile) in edits.In(id))
+        foreach (var (x, row, tile) in squares)
         {
-            if (!tile.IsSolid())
+            // A post holds a building together, though anyone can walk past it.
+            if (!tile.IsSolid() && tile != Tile.Trunk)
             {
                 open.Add((x, row));
                 continue;
@@ -329,7 +330,8 @@ internal sealed class Building
         {
             var (n, row) = (At(c, r), _top + r + settle);
             if (_placed[n] != Tile.Air) column.SetEcho(row, Worn(_placed[n]));
-            else if ((_cleared[n] || _indoors[n]) && column[row] != Tile.Air) column.SetEcho(row, Tile.Air);
+            if (_placed[n] == Tile.Trunk) column.TreeKind = Town.NoTree;
+            else if (_placed[n] == Tile.Air && (_cleared[n] || _indoors[n]) && column[row] != Tile.Air) column.SetEcho(row, Tile.Air);
             if (_indoors[n]) column.SetIndoors(row);
         }
         // Where the ground next door falls away beneath a wall that stood on it, earth fills the gap.
@@ -349,7 +351,7 @@ internal sealed class Building
         {
             var (n, row) = (At(c, r), _top + r + settle);
             var roll = Roll(c, r);
-            if (_placed[n] != Tile.Air)
+            if (_placed[n].IsSolid())
             {
                 if (roll < woodwork) column.SetEcho(row, Worn(_placed[n]));
                 else if (row >= column.Surface || _aloft) column.SetEcho(row, Tile.Stone);

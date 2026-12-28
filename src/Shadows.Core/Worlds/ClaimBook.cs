@@ -6,6 +6,9 @@ namespace Shadows.Core.Worlds;
 /// <summary>One player's land: every row of the columns from <paramref name="West"/> before the stone to <paramref name="East"/> after it.</summary>
 public sealed record Claim(string Holder, DimensionId Dimension, int X, int Row, int West, int East)
 {
+    /// <summary>Everyone's and no one's: the town. Nobody may build on it, break it or take it.</summary>
+    public bool IsCommon { get; init; }
+
     public bool Covers(int x)
     {
         var off = Land.Between(X, x);
@@ -64,6 +67,27 @@ public sealed class ClaimBook
     /// <summary>Wild land is anyone's to build on. Claimed land is its holder's.</summary>
     public bool MayBuild(string player, DimensionId id, int x) => At(id, x) is not { } claim || claim.Holder == player;
 
+    /// <summary>Anyone may break into a player's land, given time. Nobody may dig up the town.</summary>
+    public bool MayDig(DimensionId id, int x) => At(id, x) is not { IsCommon: true };
+
+    /// <summary>Sets land aside for good. A claim from before that stood there goes back to its owner's hands.</summary>
+    internal void Reserve(Claim common)
+    {
+        if (_byDimension.GetValueOrDefault(common.Dimension)?.Exists(c => c.IsCommon) == true) return;
+        foreach (var holder in All.Where(c => c.Dimension == common.Dimension && Overlap(c, common)).Select(c => c.Holder).ToList()) Remove(holder);
+        if (!_byDimension.TryGetValue(common.Dimension, out var claims)) _byDimension[common.Dimension] = claims = [];
+        claims.Add(common);
+    }
+
+    /// <summary>Everyone's name is their own to change, and their land goes with them.</summary>
+    internal void Rename(string from, string to)
+    {
+        if (_reach.Remove(from, out var reach)) _reach[to] = reach;
+        if (Of(from) is not { } claim) return;
+        Remove(from);
+        Put(claim with { Holder = to });
+    }
+
     public ClaimOutcome Place(string player, DimensionId id, int x, int row)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(player);
@@ -107,7 +131,7 @@ public sealed class ClaimBook
         if (string.IsNullOrWhiteSpace(claim.Holder) || _byHolder.ContainsKey(claim.Holder)) return false;
         if (claim.X is < 0 or >= Land.Width || claim.Row is < 0 or >= Column.Height) return false;
         if (claim.West is < 0 or > LastReach || claim.East is < 0 or > LastReach) return false;
-        if (_byDimension.TryGetValue(claim.Dimension, out var others) && others.Exists(o => Land.Between(o.X, claim.X) is var off && off <= o.East + claim.West && -off <= o.West + claim.East)) return false;
+        if (_byDimension.TryGetValue(claim.Dimension, out var others) && others.Exists(o => Overlap(o, claim))) return false;
         Put(claim);
         return true;
     }
@@ -118,6 +142,8 @@ public sealed class ClaimBook
         _reach[player] = reach;
         return true;
     }
+
+    private static bool Overlap(Claim a, Claim b) => Land.Between(a.X, b.X) is var off && off <= a.East + b.West && -off <= a.West + b.East;
 
     private void Put(Claim claim)
     {

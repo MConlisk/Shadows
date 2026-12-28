@@ -118,8 +118,8 @@ public class JourneyTests(ITestOutputHelper output)
                 }
                 journey.Step(want, random.Next(2) == 0 ? Tick : Journey.LongestStep);
                 var b = journey.Body;
-                for (var x = (int)Math.Floor(b.X - Body.HalfWidth + 1e-4); x < b.X + Body.HalfWidth - 1e-4; x++)
-                    for (var row = (int)Math.Floor(b.Feet - Body.Height + 1e-4); row < b.Feet - 1e-4; row++)
+                for (var x = (int)Math.Floor(b.X - Build.Person.HalfWidth + 1e-4); x < b.X + Build.Person.HalfWidth - 1e-4; x++)
+                    for (var row = (int)Math.Floor(b.Feet - Build.Person.Height + 1e-4); row < b.Feet - 1e-4; row++)
                         Assert.False(journey.TileAt(x, row).IsSolid(), $"inside {journey.TileAt(x, row)} at {x},{row} after {n} steps");
             }
         }, iter: 60);
@@ -177,7 +177,7 @@ public class JourneyTests(ITestOutputHelper output)
     public void Strangers_are_seen_by_how_near_they_are_in_shadow()
     {
         var (journey, _, _, _) = Any.NewJourney();
-        Stranger[] all = [.. Enumerable.Range(0, 7).Select(n => new Stranger($"{n}", Any.Middle.Turn(Dial.Water, n), 5, 300, 1))];
+        Sighting[] all = [.. Enumerable.Range(0, 7).Select(n => new Sighting(n, null, $"{n}", Any.Middle.Turn(Dial.Water, n), 5, 300, 1))];
         var seen = journey.InSight(all).ToDictionary(s => s.Who.Name, s => s.Clarity);
         Assert.Equal(["0", "1", "2", "3", "4"], seen.Keys.Order());
         Assert.Equal(1, seen["0"]);

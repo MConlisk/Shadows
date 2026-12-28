@@ -21,6 +21,13 @@ public sealed class Land(ulong seed)
     /// <summary>Bump this whenever the same combination starts to give different land, so old strongholds can be moved or refused.</summary>
     public const int Version = 1;
 
+    private readonly Lazy<Town> _town = new(() => Generation.Town.Found(new Land(seed)));
+
+    public ulong Seed => seed;
+
+    /// <summary>The one place that was here before any player.</summary>
+    public Town Town => _town.Value;
+
     public Survey Survey(DimensionId id) => new(seed, id);
 
     /// <summary>Folds any position onto the ring.</summary>
@@ -32,6 +39,13 @@ public sealed class Land(ulong seed)
 
     /// <summary>The short way round the ring from one column to another: negative is west.</summary>
     public static int Between(int from, int to) => Around(to - from + Width / 2) - Width / 2;
+
+    /// <summary>The same for places that aren't whole squares.</summary>
+    public static double Between(double from, double to)
+    {
+        var off = (to - from) % Width;
+        return off < -Width / 2.0 ? off + Width : off >= Width / 2.0 ? off - Width : off;
+    }
 
     public Column Raise(Survey s, int x)
     {

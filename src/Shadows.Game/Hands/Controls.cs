@@ -1,4 +1,3 @@
-using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Shadows.Core.Dimensions;
 using Shadows.Core.Play;
@@ -7,68 +6,57 @@ using Shadows.Game.Look;
 
 namespace Shadows.Game.Hands;
 
+/// <summary>What is on the player's mind besides walking, which decides what the keys mean.</summary>
+internal enum Busy { No, Talking, Typing }
+
 /// <summary>Turns keys and mouse into what the player wants. The rules never see a key.</summary>
-internal sealed class Controls
+internal sealed class Controls(Input input)
 {
-    private readonly HashSet<Keys> _struck = [];
-    private readonly HashSet<Keys> _tapped = [];
-    private KeyboardState _keys, _before;
-    private MouseState _mouse, _mouseBefore;
-    private int _heldBefore;
+    /// <summary>What isn't a tile is the blade.</summary>
+    public const Tile Blade = Tile.Air;
 
-    /// <summary>
-    /// Looking at the keyboard once a frame misses any tap that starts and ends between two looks, so taps are
-    /// collected as the window reports them.
-    /// </summary>
-    public Controls(GameWindow window) => window.KeyDown += (_, e) => _struck.Add(e.Key);
+    public static Tile[] Belt { get; } =
+        [Blade, Tile.Dirt, Tile.Sand, Tile.Stone, Tile.Deepstone, Tile.Wood, Tile.Lamp, Tile.Copper, Tile.Iron, Tile.Silver, Tile.Gold, Tile.ClaimStone];
 
-    public static Tile[] Belt { get; } = [Tile.Dirt, Tile.Sand, Tile.Stone, Tile.Deepstone, Tile.Wood, Tile.Copper, Tile.Iron, Tile.Silver, Tile.Gold, Tile.ClaimStone];
+    private int _heldBefore = 1;
 
     public Dial Dial { get; private set; } = Dial.Grass;
     public int Held { get; private set; }
     public Spot? Aim { get; private set; }
-    public bool Leave => Tapped(Keys.Escape);
-    public bool FullScreen => Tapped(Keys.F11);
-    public bool ToggleHelp => Tapped(Keys.H);
-    public bool ToggleStrangers => Tapped(Keys.T);
-    public bool ToggleSpeed => Tapped(Keys.F3);
 
-    public Intent Read(View view, bool active)
+    public Intent Read(View view, Busy busy)
     {
-        (_before, _mouseBefore) = (_keys, _mouse);
-        (_keys, _mouse) = active ? (Keyboard.GetState(), Mouse.GetState()) : (default, default);
-        _tapped.Clear();
-        foreach (var key in _struck) if (!_before.IsKeyDown(key)) _tapped.Add(key); // Not the repeats of a key held down.
-        _struck.Clear();
+        Aim = input.Active && busy != Busy.Typing ? view.SpotAt(input.Mouse) : null;
+        if (busy == Busy.Typing) return new Intent();
 
-        if (Tapped(Keys.Q)) Dial = Next(-1);
-        if (Tapped(Keys.E)) Dial = Next(1);
-        for (var n = 0; n < 9; n++) if (Tapped(Keys.D1 + n)) Held = n;
-        // C takes out the claim stone, and puts it away for whatever was in hand before.
-        var stone = Belt.Length - 1;
-        if (Tapped(Keys.C)) (Held, _heldBefore) = Held == stone ? (_heldBefore, stone) : (stone, Held);
-        var wheel = Math.Sign(_mouse.ScrollWheelValue - _mouseBefore.ScrollWheelValue);
-        if (active && wheel != 0 && _mouseBefore != default) Held = (Held - wheel + Belt.Length) % Belt.Length;
+        if (input.Tapped(Keys.Q)) Dial = Next(-1);
+        if (input.Tapped(Keys.E)) Dial = Next(1);
+        if (busy == Busy.No) for (var n = 0; n < 9; n++) if (input.Tapped(Keys.D1 + n)) Hold(n);
+        // X draws the blade and C takes out the claim stone, and each puts it away again for whatever was in hand before.
+        if (input.Tapped(Keys.X)) Hold(Belt[Held] == Blade ? _heldBefore : 0);
+        if (input.Tapped(Keys.C)) Hold(Belt[Held] == Tile.ClaimStone ? _heldBefore : Belt.Length - 1);
+        if (input.Wheel != 0) Hold((Held - input.Wheel + Belt.Length) % Belt.Length);
 
-        // You lay a row of squares by holding the button, but set the claim stone down once.
-        var fresh = _mouseBefore.RightButton == ButtonState.Released;
-
-        Aim = active ? view.SpotAt(new Point(_mouse.X, _mouse.Y)) : null;
-        var turn = (Down(Keys.R) ? 1 : 0) - (Down(Keys.F) ? 1 : 0);
+        var held = Belt[Held];
+        var turn = (input.Down(Keys.R) ? 1 : 0) - (input.Down(Keys.F) ? 1 : 0);
         return new Intent
         {
-            Walk = (Down(Keys.D, Keys.Right) ? 1 : 0) - (Down(Keys.A, Keys.Left) ? 1 : 0),
-            Run = Down(Keys.LeftShift, Keys.RightShift),
-            Jump = Down(Keys.Space, Keys.W, Keys.Up),
+            Walk = (input.Down(Keys.D, Keys.Right) ? 1 : 0) - (input.Down(Keys.A, Keys.Left) ? 1 : 0),
+            Run = input.Down(Keys.LeftShift, Keys.RightShift),
+            Jump = input.Down(Keys.Space, Keys.W, Keys.Up),
             Turning = turn == 0 ? null : new Turning(Dial, turn),
-            Dig = _mouse.LeftButton == ButtonState.Pressed ? Aim : null,
-            Place = _mouse.RightButton == ButtonState.Pressed && (fresh || Held != stone) ? Aim : null,
-            Holding = Belt[Held],
+            Dig = input.Left && held != Blade ? Aim : null,
+            Strike = input.Left && held == Blade ? Aim : null,
+            // You lay a row of squares by holding the button, but set the claim stone down once.
+            Place = input.Right && held != Blade && (input.RightClicked || held != Tile.ClaimStone) ? Aim : null,
+            Holding = held,
         };
     }
 
+    private void Hold(int slot)
+    {
+        if (slot != Held) (Held, _heldBefore) = (slot, Held);
+    }
+
     private Dial Next(int way) => (Dial)(((int)Dial + way + DimensionId.Dials) % DimensionId.Dials);
-    private bool Tapped(Keys key) => _tapped.Contains(key);
-    private bool Down(Keys key, Keys orKey = Keys.None, Keys orThis = Keys.None) =>
-        _keys.IsKeyDown(key) || (orKey != Keys.None && _keys.IsKeyDown(orKey)) || (orThis != Keys.None && _keys.IsKeyDown(orThis));
 }

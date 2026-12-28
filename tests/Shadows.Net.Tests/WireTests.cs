@@ -1,0 +1,147 @@
+using System.Net.Sockets;
+using Shadows.Core.Dimensions;
+using Shadows.Core.Play;
+using Shadows.Core.Worlds;
+
+namespace Shadows.Net.Tests;
+
+public class WireTests
+{
+    private static readonly Gen<DimensionId> Id = Gen.ULong[0, DimensionId.Count - 1].Select(c => new DimensionId(c));
+    private static readonly Gen<Spot> Spots = Gen.Select(Gen.Int[-900_000, 900_000], Gen.Int[-5, 1100], (x, row) => new Spot(x, row));
+
+    [Fact]
+    public void Wants_arrive_as_they_were_sent() =>
+        Gen.Select(Gen.Float[-1, 1], Gen.Int[0, 63], Spots, Spots, Spots, Gen.Int[0, 17], Gen.Int[0, 11]).Sample((walk, flags, a, b, c, tile, dial) =>
+        {
+            var want = Wire.AsSent(new Intent
+            {
+                Walk = walk, Run = (flags & 1) != 0, Jump = (flags & 2) != 0, Holding = (Tile)tile, Turning = (flags & 4) != 0 ? new Turning((Dial)dial, (flags & 1) == 0 ? 1 : -1) : null,
+                Dig = (flags & 8) != 0 ? a : null, Place = (flags & 16) != 0 ? b : null, Strike = (flags & 32) != 0 ? c : null,
+            });
+            var back = Assert.IsType<Ask.Act>(Wire.ReadAsk(Wire.Write(new Ask.Act(77, [want, want]))));
+            Assert.Equal((77u, 2), (back.First, back.Wants.Count));
+            Assert.Equal(want, back.Wants[1]);
+        });
+
+    [Fact]
+    public void A_moment_arrives_as_it_was_sent() =>
+        Gen.Select(Id, Id, Gen.Int[0, Curtain.Span], Gen.Double[-1e6, 1e6], Gen.Int[0, 4]).Sample((a, b, split, x, kind) =>
+        {
+            Sighting[] others = [new(3, null, "birch", a, 12.5, 300.25, -1), new(4, (BeastKind)kind, "", b, -7, 299, 1) { Grounded = false }];
+            var sent = new Tell.Moment(9, new BodyState(x, 301.5, -3, 0.25, true, -1),
+                new CurtainState((int)x, 5, -1, b, true, [.. Enumerable.Range(0, Curtain.Span).Select(n => n < split ? a : b)]), 55.5f, 0, others);
+            var back = Assert.IsType<Tell.Moment>(Wire.ReadTell(Wire.Write(sent)));
+            Assert.Equal(sent.Body, back.Body);
+            Assert.Equal(sent.Curtain.Stamps, back.Curtain.Stamps);
+            Assert.Equal(sent.Curtain with { Stamps = back.Curtain.Stamps }, back.Curtain);
+            Assert.Equal(others, back.Others);
+        });
+
+    [Fact]
+    public void No_bytes_from_a_stranger_can_do_worse_than_be_refused() =>
+        Gen.Select(Gen.Byte[0, 14], Gen.Byte.Array[0, 200]).Sample((kind, rest) =>
+        {
+            byte[] message = [kind, .. rest];
+            try { Wire.ReadAsk(message); }
+            catch (InvalidDataException) { }
+            try { Wire.ReadTell(message); }
+            catch (InvalidDataException) { }
+        }, iter: 20_000);
+
+    [Fact]
+    public void A_host_survives_whatever_a_guest_sends() =>
+        Gen.Select(Gen.Byte[0, 7], Gen.Byte.Array[0, 60]).Array[1, 12].Sample(messages =>
+        {
+            using var table = new Table();
+            var honest = table.Seat("honest");
+            var (here, there) = MemoryLink.Pair();
+            table.Host.Accept(here);
+            table.Run(2);
+            foreach (var (kind, rest) in messages) there.Send([kind, .. rest]);
+            table.Run(3);
+            Assert.Equal(GuestState.Inside, honest.State);
+        }, iter: 60);
+
+    [Fact]
+    public async Task Two_computers_can_play_together_over_the_internet()
+    {
+        var folder = Directory.CreateTempSubdirectory("shadows-");
+        try
+        {
+            using var host = new Host(new Realm(random: new Random(5)) { Arrivals = (Table.Middle, 0) }, new HostRules { Password = "tea" });
+            using var door = new Door(host, 0, Path.Combine(folder.FullName, "host.key"));
+            var known = new KnownHosts(Path.Combine(folder.FullName, "known.txt"));
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var ashKey = Identity.Keep(Path.Combine(folder.FullName, "ash.key"));
+            using var ashAgain = Identity.Keep(Path.Combine(folder.FullName, "ash.key"));
+            Assert.Equal(ashKey.Key, ashAgain.Key);
+            using var birchKey = Identity.New();
+            using var ash = new Guest(await TlsLink.Dial("localhost", door.Port, known, stop.Token), ashKey, "ash", "tea");
+            using var birch = new Guest(await TlsLink.Dial("localhost", door.Port, known, stop.Token), birchKey, "birch", "tea");
+            using var cedar = new Guest(await TlsLink.Dial("localhost", door.Port, known, stop.Token), birchKey, "cedar", "coffee");
+            Guest[] all = [ash, birch, cedar];
+
+            for (var n = 0; n < 400; n++)
+            {
+                foreach (var guest in all)
+                {
+                    guest.Hear();
+                    guest.Act(new Intent { Walk = guest == ash && n > 100 ? 1 : 0, Jump = n % 40 < 12 });
+                }
+                host.Step();
+                await Task.Delay(5, stop.Token);
+            }
+            Assert.Equal((GuestState.Inside, GuestState.Inside), (ash.State, birch.State));
+            Assert.Equal("That isn't the password.", cedar.Ending);
+            Assert.True(ash.Journey!.Body.X > 2);
+            // Seen a moment late, so a stride or two behind.
+            Assert.InRange(birch.Others.Single(o => o.Name == "ash").X, ash.Journey.Body.X - 5, ash.Journey.Body.X);
+            if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(folder.FullName, "ash.key")));
+
+            // Something else answering at the same address is noticed.
+            var port = door.Port;
+            Assert.Contains($"localhost:{port} ", await File.ReadAllTextAsync(known.Path, stop.Token));
+            await File.WriteAllTextAsync(known.Path, $"localhost:{port} {new string('0', 64)}\n", stop.Token);
+            var refused = await Assert.ThrowsAsync<InvalidDataException>(() => TlsLink.Dial("localhost", port, known, stop.Token));
+            Assert.Contains("isn't the server it was", refused.Message);
+
+            // Someone who says nothing sensible is dropped, and everyone else plays on.
+            using var rude = new TcpClient();
+            await rude.ConnectAsync("localhost", port, stop.Token);
+            await rude.GetStream().WriteAsync("GET / HTTP/1.1\r\n\r\n"u8.ToArray(), stop.Token);
+            for (var n = 0; n < 60; n++)
+            {
+                ash.Hear();
+                ash.Act(new Intent());
+                host.Step();
+                await Task.Delay(5, stop.Token);
+            }
+            Assert.Equal(GuestState.Inside, ash.State);
+
+            host.Dispose();
+            for (var n = 0; n < 200 && ash.State == GuestState.Inside; n++)
+            {
+                await Task.Delay(10, stop.Token);
+                ash.Hear();
+            }
+            Assert.Equal("The host has closed.", ash.Ending);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("example.com", "example.com", Door.UsualPort)]
+    [InlineData(" 192.168.1.5:9000 ", "192.168.1.5", 9000)]
+    [InlineData("[::1]:9000", "::1", 9000)]
+    [InlineData("::1", "::1", Door.UsualPort)]
+    [InlineData("", null, 0)]
+    [InlineData(":80", null, 0)]
+    [InlineData("a b", null, 0)]
+    [InlineData("example.com:99999", null, 0)]
+    public void Addresses_are_read_the_way_people_write_them(string text, string? host, int port)
+    {
+        Assert.Equal(host is not null, Door.TryParse(text, out var gotHost, out var gotPort));
+        if (host is not null) Assert.Equal((host, port), (gotHost, gotPort));
+    }
+}

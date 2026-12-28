@@ -32,7 +32,7 @@ internal sealed class View
         var (x, y) = (body.X * Sheet.Unit, (body.Feet - 2.5) * Sheet.Unit);
         if (!_placed) (_x, _y, _placed) = (x, y, true);
         _x = x; // Held dead centre: the curtain is measured from the walker.
-        _y += (y - _y) * (1 - Math.Exp(-dt * 9));
+        _y = Math.Abs(y - _y) > 60 * Sheet.Unit ? y : _y + (y - _y) * (1 - Math.Exp(-dt * 9)); // Woken somewhere else, not fallen there.
         Corner = new Point((int)Math.Floor(_x) - Size.X / 2, (int)Math.Floor(_y) - Size.Y * 9 / 16);
     }
 

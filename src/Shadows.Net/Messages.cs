@@ -1,0 +1,286 @@
+using Shadows.Core.Dimensions;
+using Shadows.Core.Generation;
+using Shadows.Core.Play;
+using Shadows.Core.Worlds;
+
+namespace Shadows.Net;
+
+/// <summary>Something a guest says to the host.</summary>
+public abstract record Ask
+{
+    /// <summary>Who I am, what I'm called here, and proof of both that and the password.</summary>
+    public sealed record Enter(int Protocol, string Name, byte[] PublicKey, byte[] Signature, byte[] Password) : Ask;
+    /// <summary>What I wanted, tick by tick, counted from the first.</summary>
+    public sealed record Act(uint First, IReadOnlyList<Intent> Wants) : Ask;
+    public sealed record Talk(Trade To) : Ask;
+    public sealed record Take(Trade From, int Which) : Ask;
+    public sealed record GiveUp(int Which) : Ask;
+    public sealed record Say(string Words) : Ask;
+}
+
+/// <summary>Something the host says to a guest.</summary>
+public abstract record Tell
+{
+    public sealed record Hello(int Protocol, int Land, byte[] Nonce, bool Password) : Tell;
+    /// <summary>You can't come in, or you have to go.</summary>
+    public sealed record Refused(string Why) : Tell;
+    /// <param name="Beat">Ticks between one <see cref="Moment"/> and the next.</param>
+    public sealed record Welcome(ulong Seed, string Name, int Beat) : Tell;
+    /// <summary>Everything ever changed in one dimension.</summary>
+    public sealed record Page(DimensionId Id, byte[] Changes) : Tell;
+    /// <summary>You have left this dimension so far behind that you won't be told about it any more.</summary>
+    public sealed record Forget(DimensionId Id) : Tell;
+    public sealed record Edit(DimensionId Id, int X, int Row, Tile Tile) : Tell;
+    public sealed record ClaimIs(Claim Claim) : Tell;
+    public sealed record ClaimGone(string Holder) : Tell;
+    /// <summary>How things stood after the host had done everything you wanted up to a tick.</summary>
+    public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, IReadOnlyList<Sighting> Others) : Tell;
+    public sealed record PackIs(IReadOnlyCollection<(Tile Tile, int Count)> Pack) : Tell;
+    public sealed record QuestsAre(int Finished, IReadOnlyCollection<(Quest Quest, int Slain)> Quests) : Tell;
+    public sealed record Told(Notice Notice) : Tell;
+    /// <summary>Someone spoke, or with no name, the host did.</summary>
+    public sealed record Said(string Who, string Words) : Tell;
+}
+
+/// <summary>Messages as bytes. Reading trusts nothing: whatever arrives, it gives a sound message or <see cref="InvalidDataException"/>.</summary>
+public static class Wire
+{
+    /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
+    public const int Protocol = 1;
+    /// <summary>The most ticks a guest may send at once.</summary>
+    public const int MostWants = 32;
+    public const int LongestSaying = 200;
+    private const int MostOthers = 2000;
+
+    /// <summary>What someone wants after a trip over the wire, so their own computer works with exactly what the host will.</summary>
+    public static Intent AsSent(Intent want) => want with { Walk = MathF.Round(Math.Clamp(want.Walk, -1, 1) * 127) / 127 };
+
+    public static byte[] Write(Ask ask) => Write(w =>
+    {
+        switch (ask)
+        {
+            case Ask.Enter m: w.Write((byte)1); w.Write(m.Protocol); w.Write(m.Name); Bytes(w, m.PublicKey); Bytes(w, m.Signature); Bytes(w, m.Password); break;
+            case Ask.Act m: w.Write((byte)2); w.Write(m.First); w.Write((byte)m.Wants.Count); foreach (var want in m.Wants) Put(w, want); break;
+            case Ask.Talk m: w.Write((byte)3); w.Write((byte)m.To); break;
+            case Ask.Take m: w.Write((byte)4); w.Write((byte)m.From); w.Write((byte)m.Which); break;
+            case Ask.GiveUp m: w.Write((byte)5); w.Write((byte)m.Which); break;
+            case Ask.Say m: w.Write((byte)6); w.Write(m.Words); break;
+            default: throw new ArgumentOutOfRangeException(nameof(ask));
+        }
+    });
+
+    public static byte[] Write(Tell tell) => Write(w =>
+    {
+        switch (tell)
+        {
+            case Tell.Hello m: w.Write((byte)1); w.Write(m.Protocol); w.Write(m.Land); Bytes(w, m.Nonce); w.Write(m.Password); break;
+            case Tell.Refused m: w.Write((byte)2); w.Write(m.Why); break;
+            case Tell.Welcome m: w.Write((byte)3); w.Write(m.Seed); w.Write(m.Name); w.Write((byte)m.Beat); break;
+            case Tell.Page m: w.Write((byte)4); w.Write(m.Id.Code); Bytes(w, m.Changes); break;
+            case Tell.Forget m: w.Write((byte)5); w.Write(m.Id.Code); break;
+            case Tell.Edit m: w.Write((byte)6); w.Write(m.Id.Code); w.Write((ushort)m.X); w.Write((ushort)m.Row); w.Write((byte)m.Tile); break;
+            case Tell.ClaimIs m: w.Write((byte)7); Put(w, m.Claim); break;
+            case Tell.ClaimGone m: w.Write((byte)8); w.Write(m.Holder); break;
+            case Tell.Moment m: w.Write((byte)9); Put(w, m); break;
+            case Tell.PackIs m: w.Write((byte)10); SavedRealm.WritePack(w, m.Pack); break;
+            case Tell.QuestsAre m: w.Write((byte)11); SavedRealm.WriteQuests(w, m.Finished, m.Quests); break;
+            case Tell.Told m: w.Write((byte)12); w.Write((byte)m.Notice.Kind); w.Write(m.Notice.Who); w.Write(m.Notice.A); w.Write(m.Notice.B); break;
+            case Tell.Said m: w.Write((byte)13); w.Write(m.Who); w.Write(m.Words); break;
+            default: throw new ArgumentOutOfRangeException(nameof(tell));
+        }
+    });
+
+    public static Ask ReadAsk(byte[] message) => Read<Ask>(message, r => r.ReadByte() switch
+    {
+        1 => new Ask.Enter(r.ReadInt32(), r.ReadString(), Bytes(r), Bytes(r), Bytes(r)),
+        2 => new Ask.Act(r.ReadUInt32(), Many(r, r.ReadByte(), MostWants, Want)),
+        3 => new Ask.Talk(One<Trade>(r)),
+        4 => new Ask.Take(One<Trade>(r), r.ReadByte()),
+        5 => new Ask.GiveUp(r.ReadByte()),
+        6 => new Ask.Say(r.ReadString()),
+        _ => throw new InvalidDataException("Nobody asks that."),
+    });
+
+    public static Tell ReadTell(byte[] message) => Read<Tell>(message, r => r.ReadByte() switch
+    {
+        1 => new Tell.Hello(r.ReadInt32(), r.ReadInt32(), Bytes(r), r.ReadBoolean()),
+        2 => new Tell.Refused(r.ReadString()),
+        3 => new Tell.Welcome(r.ReadUInt64(), r.ReadString(), Math.Clamp((int)r.ReadByte(), 1, 60)),
+        4 => new Tell.Page(SavedRealm.Id(r), Bytes(r)),
+        5 => new Tell.Forget(SavedRealm.Id(r)),
+        6 => new Tell.Edit(SavedRealm.Id(r), Below(r.ReadUInt16(), Land.Width), Below(r.ReadUInt16(), Column.Height), One<Tile>(r)),
+        7 => new Tell.ClaimIs(SavedRealm.ReadClaim(r)),
+        8 => new Tell.ClaimGone(r.ReadString()),
+        9 => ReadMoment(r),
+        10 => new Tell.PackIs(SavedRealm.ReadPack(r)),
+        11 => SavedRealm.ReadQuests(r) is var q ? new Tell.QuestsAre(q.Finished, q.Quests) : null!,
+        12 => new Tell.Told(new Notice(One<NoticeKind>(r), r.ReadString(), r.ReadInt32(), r.ReadInt32())),
+        13 => new Tell.Said(r.ReadString(), r.ReadString()),
+        _ => throw new InvalidDataException("No host says that."),
+    });
+
+    private static void Put(BinaryWriter w, in Intent want)
+    {
+        var flags = (want.Run ? 1 : 0) | (want.Jump ? 2 : 0) | (want.Turning is null ? 0 : 4) | (want.Dig is null ? 0 : 8) | (want.Place is null ? 0 : 16) | (want.Strike is null ? 0 : 32);
+        w.Write((byte)flags);
+        w.Write((sbyte)MathF.Round(Math.Clamp(want.Walk, -1, 1) * 127));
+        w.Write((byte)want.Holding);
+        if (want.Turning is { } turn)
+        {
+            w.Write((byte)turn.Dial);
+            w.Write((sbyte)Math.Sign(turn.Way));
+        }
+        foreach (var spot in new[] { want.Dig, want.Place, want.Strike })
+        {
+            if (spot is not { } s) continue;
+            w.Write(s.X);
+            w.Write(s.Row);
+        }
+    }
+
+    private static Intent Want(BinaryReader r)
+    {
+        var flags = r.ReadByte();
+        var want = new Intent { Run = (flags & 1) != 0, Jump = (flags & 2) != 0, Walk = Math.Max(-127, (int)r.ReadSByte()) / 127f, Holding = One<Tile>(r) };
+        if ((flags & 4) != 0)
+        {
+            var (dial, way) = (r.ReadByte(), Math.Sign(r.ReadSByte()));
+            if (dial >= DimensionId.Dials || way == 0) throw new InvalidDataException("There is no such dial.");
+            want = want with { Turning = new Turning((Dial)dial, way) };
+        }
+        Spot? Next(int flag) => (flags & flag) == 0 ? null : new Spot(Within(r.ReadInt32()), Within(r.ReadInt32()));
+        return want with { Dig = Next(8), Place = Next(16), Strike = Next(32) };
+    }
+
+    private static void Put(BinaryWriter w, Claim c)
+    {
+        w.Write(c.Holder);
+        w.Write(c.Dimension.Code);
+        w.Write(c.X);
+        w.Write(c.Row);
+        w.Write(c.West);
+        w.Write(c.East);
+    }
+
+    private static void Put(BinaryWriter w, Tell.Moment m)
+    {
+        w.Write(m.Upto);
+        w.Write(m.Body.X);
+        w.Write(m.Body.Feet);
+        w.Write(m.Body.SpeedX);
+        w.Write(m.Body.SpeedY);
+        w.Write(m.Body.Grounded);
+        w.Write((sbyte)m.Body.Facing);
+        w.Write(m.Curtain.Centre);
+        w.Write((byte)m.Curtain.Run);
+        w.Write((sbyte)m.Curtain.Way);
+        w.Write(m.Curtain.HeldByClaim);
+        w.Write(m.Curtain.Heading.Code);
+        // Nearly always one or two dimensions, so runs of them are far shorter than a list.
+        for (var n = 0; n < Curtain.Span;)
+        {
+            var (id, length) = (m.Curtain.Stamps[n], 1);
+            while (n + length < Curtain.Span && m.Curtain.Stamps[n + length] == id) length++;
+            w.Write((byte)length);
+            w.Write(id.Code);
+            n += length;
+        }
+        w.Write(m.Health);
+        w.Write(m.Fallen);
+        w.Write((ushort)m.Others.Count);
+        foreach (var o in m.Others)
+        {
+            w.Write(o.Id);
+            w.Write(o.Kind is { } kind ? (byte)(kind + 1) : (byte)0);
+            if (o.Kind is null) w.Write(o.Name);
+            w.Write(o.Dimension.Code);
+            w.Write((float)Land.Between(0.0, o.X));
+            w.Write((float)o.Feet);
+            w.Write((sbyte)o.Facing);
+            w.Write((byte)(Math.Clamp(o.Health, 0, 1) * 255));
+            w.Write((byte)(Math.Clamp(o.Swing, 0, 1) * 255));
+            w.Write(o.Grounded);
+        }
+    }
+
+    private static Tell.Moment ReadMoment(BinaryReader r)
+    {
+        var upto = r.ReadUInt32();
+        var body = new BodyState(Real(r.ReadDouble()), Real(r.ReadDouble()), Real(r.ReadDouble()), Real(r.ReadDouble()), r.ReadBoolean(), r.ReadSByte() < 0 ? -1 : 1);
+        var (centre, run, way, held, heading) = (Within(r.ReadInt32()), r.ReadByte(), Math.Sign(r.ReadSByte()), r.ReadBoolean(), SavedRealm.Id(r));
+        var stamps = new List<DimensionId>(Curtain.Span);
+        while (stamps.Count < Curtain.Span)
+        {
+            var (length, id) = (r.ReadByte(), SavedRealm.Id(r));
+            if (length == 0 || stamps.Count + length > Curtain.Span) throw new InvalidDataException("That curtain doesn't fit.");
+            stamps.AddRange(Enumerable.Repeat(id, length));
+        }
+        var (health, fallen) = ((float)Real(r.ReadSingle()), (float)Real(r.ReadSingle()));
+        var others = Many(r, r.ReadUInt16(), MostOthers, r =>
+        {
+            var (id, kind) = (r.ReadInt32(), r.ReadByte());
+            if (kind > 0 && !Enum.IsDefined((BeastKind)(kind - 1))) throw new InvalidDataException("There is no such beast.");
+            var name = kind == 0 ? r.ReadString() : "";
+            return new Sighting(id, kind == 0 ? null : (BeastKind)(kind - 1), name, SavedRealm.Id(r), Real(r.ReadSingle()), Real(r.ReadSingle()), r.ReadSByte() < 0 ? -1 : 1)
+            {
+                Health = r.ReadByte() / 255f, Swing = r.ReadByte() / 255f, Grounded = r.ReadBoolean(),
+            };
+        });
+        return new Tell.Moment(upto, body, new CurtainState(centre, run, way, heading, held, stamps), health, fallen, others);
+    }
+
+    private static byte[] Write(Action<BinaryWriter> write)
+    {
+        using var to = new MemoryStream();
+        using (var w = new BinaryWriter(to)) write(w);
+        return to.ToArray();
+    }
+
+    private static T Read<T>(byte[] message, Func<BinaryReader, T> read)
+    {
+        try
+        {
+            using var r = new BinaryReader(new MemoryStream(message));
+            var result = read(r);
+            return r.BaseStream.Position == message.Length ? result : throw new InvalidDataException("There is more here than there should be.");
+        }
+        catch (Exception e) when (e is EndOfStreamException or ArgumentException or FormatException or IOException)
+        {
+            throw new InvalidDataException("That message is damaged.", e);
+        }
+    }
+
+    private static void Bytes(BinaryWriter w, byte[] bytes)
+    {
+        w.Write(bytes.Length);
+        w.Write(bytes);
+    }
+
+    private static byte[] Bytes(BinaryReader r)
+    {
+        var length = r.ReadInt32();
+        if (length < 0 || length > r.BaseStream.Length - r.BaseStream.Position) throw new InvalidDataException("That message is damaged.");
+        return r.ReadBytes(length);
+    }
+
+    private static List<T> Many<T>(BinaryReader r, int count, int most, Func<BinaryReader, T> read)
+    {
+        if (count > most) throw new InvalidDataException("That is too many at once.");
+        var all = new List<T>(count);
+        for (var n = 0; n < count; n++) all.Add(read(r));
+        return all;
+    }
+
+    private static T One<T>(BinaryReader r) where T : struct, Enum
+    {
+        var value = (T)Enum.ToObject(typeof(T), r.ReadByte());
+        return Enum.IsDefined(value) ? value : throw new InvalidDataException($"There is no such {typeof(T).Name}.");
+    }
+
+    private static int Below(int value, int limit) => value < limit ? value : throw new InvalidDataException("That is off the edge of the world.");
+
+    /// <summary>Nobody walks this far, and sums with numbers this size can't overflow.</summary>
+    private static int Within(int value) => value is > -1_000_000_000 and < 1_000_000_000 ? value : throw new InvalidDataException("That is nowhere.");
+
+    private static double Real(double value) => Math.Abs(value) < 1e9 ? value : throw new InvalidDataException("That is nowhere.");
+}

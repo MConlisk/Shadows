@@ -59,53 +59,59 @@ public class WorldTests
     }
 
     [Fact]
-    public void A_save_brings_everything_back()
+    public void A_save_brings_everything_and_everyone_back()
     {
-        var (journey, edits, claims, _) = Any.NewJourney();
-        claims.Place("ash", Any.Middle, 9, 300);
-        claims.Grow("ash", 12);
-        claims.Place("birch", Any.Middle.Turn(Dial.Ore, 2), 700, 310);
-        journey.Pack.Add(Tile.Wood, 12);
-        edits.Record(Any.Middle, 3, 250, Tile.Wood);
-        edits.Record(Any.Middle.Turn(Dial.Air, 1), 4, 260, Tile.Air);
+        var realm = Any.NewRealm();
+        var ash = Any.Enter(realm, "ash");
+        var birch = Any.Enter(realm, "birch");
+        realm.Claims.Place("ash", Any.Middle, 9, 300);
+        realm.Claims.Grow("ash", 12);
+        realm.Claims.Place("birch", Any.Middle.Turn(Dial.Ore, 2), 700, 310);
+        ash.Journey.Pack.Add(Tile.Wood, 12);
+        Assert.True(ash.Quests.TryTake(ash.Quests.Offers("ash", Trade.Hunting)[1]));
+        realm.Edits.Record(Any.Middle, 3, 250, Tile.Wood);
+        realm.Edits.Record(Any.Middle.Turn(Dial.Air, 1), 4, 260, Tile.Air);
+        realm.Leave(birch);
 
-        var bytes = Write();
-        var back = SavedGame.Read(new MemoryStream(bytes));
-        Assert.Equal(1UL, back.Seed);
-        Assert.Equal((journey.Here, journey.Body.X, journey.Body.Feet), (back.Journey.Here, back.Journey.Body.X, back.Journey.Body.Feet));
-        Assert.Equal(12, back.Journey.Pack[Tile.Wood]);
-        Assert.Equal(Tile.Wood, back.Journey.TileAt(3, 250));
-        Assert.Equal(claims.All.OrderBy(c => c.Holder), back.Claims.All.OrderBy(c => c.Holder));
+        var back = SavedRealm.Read(new MemoryStream(Bytes(realm)));
+        Assert.Empty(back.Here);
+        Assert.Equal(Entry.Welcome, back.Join("key of ash", "ash", false, out var again));
+        Assert.Equal((ash.Journey.Here, ash.Journey.Body.X, ash.Journey.Body.Feet), (again!.Journey.Here, again.Journey.Body.X, again.Journey.Body.Feet));
+        Assert.Equal(12, again.Journey.Pack[Tile.Wood]);
+        Assert.Equal(ash.Quests.Taken, again.Quests.Taken);
+        Assert.Equal(Tile.Wood, back.Lands.At(Any.Middle, 3)[250]);
+        Assert.Equal(realm.Claims.All.OrderBy(c => c.Holder), back.Claims.All.OrderBy(c => c.Holder));
         Assert.Equal(ClaimBook.FirstReach + 12, back.Claims.ReachOf("ash"));
-
-        byte[] Write()
-        {
-            var to = new MemoryStream();
-            SavedGame.Write(to, 1, edits, claims, journey);
-            return to.ToArray();
-        }
+        Assert.Equal(Entry.NameTaken, back.Join("another key", "Birch", false, out _));
     }
 
     [Fact]
     public void A_damaged_save_is_refused_and_never_crashes()
     {
-        var (journey, edits, claims, _) = Any.NewJourney();
-        claims.Place("ash", Any.Middle, 9, 300);
-        claims.Grow("ash", 12);
-        journey.Pack.Add(Tile.Stone, 3);
-        edits.Record(Any.Middle, 3, 250, Tile.Wood);
-        var to = new MemoryStream();
-        SavedGame.Write(to, 1, edits, claims, journey);
-        var good = to.ToArray();
+        var realm = Any.NewRealm();
+        var ash = Any.Enter(realm, "ash");
+        realm.Claims.Place("ash", Any.Middle, 9, 300);
+        realm.Claims.Grow("ash", 12);
+        ash.Journey.Pack.Add(Tile.Stone, 3);
+        ash.Quests.TryTake(ash.Quests.Offers("ash", Trade.Gathering)[0]);
+        realm.Edits.Record(Any.Middle, 3, 250, Tile.Wood);
+        var good = Bytes(realm);
 
-        for (var length = 0; length < good.Length; length++) Assert.Throws<InvalidDataException>(() => SavedGame.Read(new MemoryStream(good[..length])));
+        for (var length = 0; length < good.Length; length++) Assert.Throws<InvalidDataException>(() => SavedRealm.Read(new MemoryStream(good[..length])));
         Gen.Select(Gen.Int[0, good.Length - 1], Gen.Byte).Sample((at, value) =>
         {
             var bad = good.ToArray();
             bad[at] = value;
-            try { SavedGame.Read(new MemoryStream(bad)); }
+            try { SavedRealm.Read(new MemoryStream(bad)); }
             catch (InvalidDataException) { }
         }, iter: 400);
+    }
+
+    private static byte[] Bytes(Realm realm)
+    {
+        var to = new MemoryStream();
+        SavedRealm.Write(to, realm);
+        return to.ToArray();
     }
 
     [Fact]
@@ -130,9 +136,13 @@ public class WorldTests
             w.Write(7);
         }
         to.Position = 0;
-        var back = SavedGame.Read(to);
+        var back = SavedRealm.Read(to);
         Assert.Empty(back.Claims.All);
-        Assert.Equal(1, back.Journey.Has(Tile.ClaimStone));
-        Assert.Equal(7, back.Journey.Pack[Tile.Wood]);
+        // It had one player in it, and they are whoever's computer it is on. Nobody who comes calling can be them.
+        back.Join("a guest", "cedar", false, out var guest);
+        Assert.Empty(guest!.Journey.Pack.Counts);
+        Assert.Equal(Entry.Welcome, back.Join("the owner", "Rowan", true, out var owner));
+        Assert.Equal(1, owner!.Journey.Has(Tile.ClaimStone));
+        Assert.Equal(7, owner.Journey.Pack[Tile.Wood]);
     }
 }

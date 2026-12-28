@@ -1,0 +1,291 @@
+using System.Security.Cryptography;
+using Shadows.Core.Dimensions;
+using Shadows.Core.Generation;
+using Shadows.Core.Play;
+
+namespace Shadows.Net;
+
+public sealed record HostRules
+{
+    /// <summary>What guests must know to come in, or null for anyone.</summary>
+    public string? Password { get; init; }
+    public int MostPlayers { get; init; } = 16;
+}
+
+/// <summary>
+/// Runs a realm for whoever is linked to it. The same thing runs inside the game when you play alone, inside it when friends
+/// join you, and by itself on a rented server.
+///
+/// Guests are told only about dimensions near them. Sending everything would be simpler, but then anyone who changed
+/// their copy of the game could read off where every stronghold is, and the combination would be no secret at all.
+/// </summary>
+public sealed class Host : IDisposable
+{
+    /// <summary>Told about dimensions this near what they can see. The extra is for what comes into sight before word can reach them.</summary>
+    private const int Near = Sight.Reach + 2;
+    /// <summary>And told to forget them this far off. The gap stops one being sent over and over at the edge.</summary>
+    private const int Far = 14;
+    private const int Beat = 3, Tending = 15;
+    private const int SilentTooLong = 20 * 60, SlowToEnter = 15 * 60;
+    /// <summary>Ticks someone may catch up on after their connection stalls. Any more, and time was made up.</summary>
+    private const double MostSaved = 30;
+    private const int MostQueued = 90;
+
+    private readonly HostRules _rules;
+    private readonly List<Session> _sessions = [];
+    private readonly System.Collections.Concurrent.ConcurrentQueue<ILink> _arriving = new();
+    private long _tick;
+
+    private sealed class Session(ILink link, bool owner, long since)
+    {
+        public ILink Link { get; } = link;
+        public bool IsOwner { get; } = owner;
+        public byte[] Nonce { get; } = RandomNumberGenerator.GetBytes(32);
+        public Traveller? Traveller { get; set; }
+        public Queue<(uint Tick, Intent Want)> Wants { get; } = new();
+        public uint Done { get; set; }
+        /// <summary>Ticks they are owed. Grows as fast as time does, so nobody can act faster than time.</summary>
+        public double Owed { get; set; }
+        public HashSet<DimensionId> Known { get; } = [];
+        public DimensionId Heading { get; set; }
+        public long LastHeard { get; set; } = since;
+        public long LastSpoke { get; set; } = long.MinValue / 2;
+        public int PackSent { get; set; } = -1;
+        public int QuestsSent { get; set; } = -1;
+
+        public void Send(Tell tell) => Link.Send(Wire.Write(tell));
+    }
+
+    public Host(Realm realm, HostRules? rules = null)
+    {
+        ArgumentNullException.ThrowIfNull(realm);
+        (Realm, _rules) = (realm, rules ?? new HostRules());
+        realm.Told += (who, notice) => _sessions.Find(s => s.Traveller == who)?.Send(new Tell.Told(notice));
+        realm.Lands.Changed += (id, x, row, tile) =>
+        {
+            foreach (var s in _sessions)
+                if (s.Known.Contains(id)) s.Send(new Tell.Edit(id, x, row, tile));
+                else if (IsNear(s, id)) Share(s, id);
+        };
+        realm.Claims.Changed += claim =>
+        {
+            var stands = realm.Claims.Of(claim.Holder) == claim;
+            foreach (var s in _sessions)
+                if (s.Known.Contains(claim.Dimension) || s.Traveller?.Name == claim.Holder) s.Send(stands ? new Tell.ClaimIs(claim) : new Tell.ClaimGone(claim.Holder));
+                else if (stands && IsNear(s, claim.Dimension)) Share(s, claim.Dimension);
+        };
+    }
+
+    public Realm Realm { get; }
+
+    /// <summary>Raised with a line for whoever runs the host to read.</summary>
+    public event Action<string>? Logged;
+
+    public int Players => Realm.Here.Count;
+
+    /// <summary>Takes a new link. Safe to call from any thread.</summary>
+    public void Accept(ILink link) => _arriving.Enqueue(link);
+
+    /// <summary>A link for whoever is playing on the host itself.</summary>
+    public ILink LinkOwner()
+    {
+        var (here, there) = MemoryLink.Pair();
+        Welcome(here, owner: true);
+        return there;
+    }
+
+    /// <summary>One tick: hear everyone, move everyone, tell everyone.</summary>
+    public void Step()
+    {
+        _tick++;
+        while (_arriving.TryDequeue(out var link)) Welcome(link, owner: false);
+        foreach (var s in _sessions.ToArray()) Hear(s);
+        foreach (var s in _sessions) if (s.Traveller is { } t) Play(s, t);
+        Realm.Step();
+        foreach (var s in _sessions) if (s.Traveller is { } t) Inform(s, t);
+        foreach (var s in _sessions.Where(s => !s.Link.IsOpen).ToArray()) PartFrom(s);
+    }
+
+    /// <summary>Says something to everyone, as the host.</summary>
+    public void Announce(string words) => Tell("", words);
+
+    public bool Kick(string name)
+    {
+        if (_sessions.Find(s => s.Traveller?.Name.Equals(name, StringComparison.OrdinalIgnoreCase) == true && !s.IsOwner) is not { } s) return false;
+        TurnAway(s, "The host asked you to leave.");
+        return true;
+    }
+
+    public void Dispose()
+    {
+        foreach (var s in _sessions.ToArray())
+        {
+            if (!s.IsOwner) TurnAway(s, "The host has closed.");
+            PartFrom(s);
+        }
+        while (_arriving.TryDequeue(out var link)) link.Dispose();
+    }
+
+    private void Welcome(ILink link, bool owner)
+    {
+        var s = new Session(link, owner, _tick);
+        _sessions.Add(s);
+        s.Send(new Tell.Hello(Wire.Protocol, Land.Version, s.Nonce, _rules.Password is not null && !owner));
+        // Room for a few to be on the doorstep, but not for a crowd that never comes in.
+        if (!owner && _sessions.Count > _rules.MostPlayers + 16) TurnAway(s, "The host is full.");
+    }
+
+    private void Hear(Session s)
+    {
+        try
+        {
+            while (s.Link.IsOpen && s.Link.TryReceive(out var message))
+            {
+                s.LastHeard = _tick;
+                var ask = Wire.ReadAsk(message);
+                if (s.Traveller is { } t) Answer(s, t, ask);
+                else if (ask is Ask.Enter enter) Admit(s, enter);
+                else throw new InvalidDataException("Nobody spoke to them yet.");
+            }
+        }
+        catch (InvalidDataException e) { TurnAway(s, $"Your game sent something this host can't read. {e.Message}"); }
+        if (s.IsOwner || !s.Link.IsOpen) return;
+        if (_tick - s.LastHeard > (s.Traveller is null ? SlowToEnter : SilentTooLong)) TurnAway(s, "Nothing was heard from you for too long.");
+    }
+
+    private void Admit(Session s, Ask.Enter enter)
+    {
+        if (enter.Protocol != Wire.Protocol)
+        {
+            TurnAway(s, enter.Protocol < Wire.Protocol ? "Your game is older than this host. Update it to join." : "This host is older than your game. Its owner needs to update it.");
+            return;
+        }
+        if (Identity.Verify(enter.PublicKey, enter.Signature, s.Nonce, s.Link.Binding.Span, enter.Name) is not { } key)
+        {
+            TurnAway(s, "You couldn't prove who you are.");
+            return;
+        }
+        if (_rules.Password is { } password && !s.IsOwner && !CryptographicOperations.FixedTimeEquals(enter.Password, Identity.ProvePassword(password, s.Nonce, s.Link.Binding.Span)))
+        {
+            TurnAway(s, "That isn't the password.");
+            return;
+        }
+        if (!s.IsOwner && Realm.Here.Count >= _rules.MostPlayers)
+        {
+            TurnAway(s, "The host is full.");
+            return;
+        }
+        switch (Realm.Join(key, enter.Name, s.IsOwner, out var traveller))
+        {
+            case Entry.BadName: TurnAway(s, "You need a name, with letters or numbers in it."); return;
+            case Entry.NameTaken: TurnAway(s, $"Someone else is called {enter.Name} here. Choose another name."); return;
+            case Entry.AlreadyHere: TurnAway(s, "You are already here, from another window or computer."); return;
+        }
+        s.Traveller = traveller;
+        s.Send(new Tell.Welcome(Realm.Seed, traveller!.Name, s.IsOwner ? 1 : Beat));
+        if (Realm.Claims.Of(traveller.Name) is { } home) s.Send(new Tell.ClaimIs(home));
+        Tend(s, traveller);
+        if (!s.IsOwner) Tell("", $"{traveller.Name} is here.");
+    }
+
+    private void Answer(Session s, Traveller t, Ask ask)
+    {
+        switch (ask)
+        {
+            case Ask.Act act:
+                for (var n = 0; n < act.Wants.Count; n++)
+                {
+                    var tick = act.First + (uint)n;
+                    if (tick > s.Done && (s.Wants.Count == 0 || tick > s.Wants.Last().Tick)) s.Wants.Enqueue((tick, act.Wants[n]));
+                }
+                // Too far behind to catch up honestly. They lose the oldest of it and are put right.
+                while (s.Wants.Count > MostQueued) s.Done = s.Wants.Dequeue().Tick;
+                break;
+            case Ask.Talk talk: Realm.Talk(t, talk.To); break;
+            case Ask.Take take: Realm.Take(t, take.From, take.Which); break;
+            case Ask.GiveUp give: Realm.GiveUp(t, give.Which); break;
+            case Ask.Say say when _tick - s.LastSpoke > 20:
+                var words = new string([.. say.Words.Where(c => !char.IsControl(c)).Take(Wire.LongestSaying)]).Trim();
+                if (words.Length == 0) break;
+                s.LastSpoke = _tick;
+                Tell(t.Name, words);
+                break;
+        }
+    }
+
+    private void Play(Session s, Traveller t)
+    {
+        // A shade over one, because no two clocks quite agree and a queue must be able to empty.
+        s.Owed = Math.Min(MostSaved, s.Owed + 1.02);
+        while (s.Owed >= 1 && s.Wants.TryDequeue(out var next))
+        {
+            s.Owed--;
+            Realm.Act(t, next.Want);
+            s.Done = next.Tick;
+        }
+    }
+
+    private void Inform(Session s, Traveller t)
+    {
+        if (_tick % Tending == 0 || t.Journey.Curtain.Heading != s.Heading) Tend(s, t);
+        if (s.PackSent != t.Journey.Pack.Changes)
+        {
+            s.PackSent = t.Journey.Pack.Changes;
+            s.Send(new Tell.PackIs([.. t.Journey.Pack.Counts.Select(c => (c.Key, c.Value))]));
+        }
+        if (s.QuestsSent != t.Quests.Changes)
+        {
+            s.QuestsSent = t.Quests.Changes;
+            s.Send(new Tell.QuestsAre(t.Quests.Finished, t.Quests.Taken));
+        }
+        if (!s.IsOwner && _tick % Beat != 0) return;
+        s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, [.. Realm.Around(t)]));
+    }
+
+    /// <summary>Tells a guest about dimensions they have come near, and to forget those they have left.</summary>
+    private void Tend(Session s, Traveller t)
+    {
+        s.Heading = t.Journey.Curtain.Heading;
+        var view = t.Journey.Curtain.InView.ToArray();
+        foreach (var id in s.Known.Where(id => view.All(v => v.ClicksTo(id) > Far)).ToArray())
+        {
+            s.Known.Remove(id);
+            s.Send(new Tell.Forget(id));
+        }
+        foreach (var id in Realm.Edits.Touched.Concat(Realm.Claims.All.Select(c => c.Dimension)).ToArray())
+            if (!s.Known.Contains(id) && Array.Exists(view, v => v.ClicksTo(id) <= Near)) Share(s, id);
+    }
+
+    private bool IsNear(Session s, DimensionId id) => s.Traveller is { } t && t.Journey.Curtain.InView.Any(v => v.ClicksTo(id) <= Near);
+
+    private void Share(Session s, DimensionId id)
+    {
+        if (!s.Known.Add(id)) return;
+        s.Send(new Tell.Page(id, Realm.Edits.Pack(id)));
+        foreach (var claim in Realm.Claims.All) if (claim.Dimension == id) s.Send(new Tell.ClaimIs(claim));
+    }
+
+    private void Tell(string who, string words)
+    {
+        foreach (var s in _sessions) if (s.Traveller is not null) s.Send(new Tell.Said(who, words));
+        Logged?.Invoke(who.Length == 0 ? words : $"<{who}> {words}");
+    }
+
+    private void TurnAway(Session s, string why)
+    {
+        s.Send(new Tell.Refused(why));
+        s.Link.Close(why);
+        Logged?.Invoke($"Turned away {s.Traveller?.Name ?? "someone at the door"}: {why}");
+    }
+
+    private void PartFrom(Session s)
+    {
+        if (!_sessions.Remove(s)) return;
+        if (s.Traveller is { } t)
+        {
+            Realm.Leave(t);
+            if (!s.IsOwner) Tell("", $"{t.Name} has gone.");
+        }
+        s.Link.Dispose();
+    }
+}

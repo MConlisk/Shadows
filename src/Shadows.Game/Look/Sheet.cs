@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Shadows.Core.Generation;
+using Shadows.Core.Play;
 using Shadows.Core.Worlds;
 
 namespace Shadows.Game.Look;
@@ -20,6 +21,7 @@ internal sealed class Sheet : IDisposable
         PaintTiles();
         PaintCrowns();
         PaintFigure();
+        PaintBeasts();
         for (var y = 0; y < 64; y++) Set(200, 160 + y, Color.White * (y / 63f));
         for (var y = 0; y < 8; y++) for (var x = 0; x < 8; x++) Set(208 + x, 160 + y, Color.White);
         for (var y = 0; y < 24; y++)
@@ -41,6 +43,9 @@ internal sealed class Sheet : IDisposable
     public static Rectangle Bedrock(uint roll) => Cell(12 + (int)(roll & 1), 0);
     public static Rectangle Planks(int row) => Cell(14 + (row & 1), 0);
     public static Rectangle ClaimStone => Cell(12, 1);
+    public static Rectangle Lamp => Cell(13, 1);
+    /// <summary>A blade lying flat, its handle to the left.</summary>
+    public static Rectangle Blade => new(112, 8, 16, 5);
     public static Rectangle Trunk(uint roll) => Cell(16 + (int)(roll & 1), 0);
     public static Rectangle Sod(uint roll) => Cell(18 + (int)(roll & 3), 0);
     public static Rectangle Tuft(uint roll) => Cell(22 + (int)(roll & 3), 0);
@@ -52,6 +57,30 @@ internal sealed class Sheet : IDisposable
 
     /// <summary>Frames: 0 stand, 1 to 4 walk, 5 leap. The cloak is its own layer, so everyone can wear their own colour.</summary>
     public static Rectangle Figure(int frame, bool cloak) => new(frame * 16, 160 + (cloak ? 32 : 0), FigureWide, FigureTall);
+
+    /// <summary>Frames: 0 and 1. All face east, with their feet along the bottom.</summary>
+    public static Rectangle Beast(BeastKind kind, int frame)
+    {
+        var (x, wide, tall) = kind switch
+        {
+            BeastKind.Tusker => (0, 26, 16),
+            BeastKind.Skitter => (52, 16, 9),
+            BeastKind.Lampmoth => (84, 20, 12),
+            BeastKind.Gloamhound => (124, 24, 14),
+            _ => (172, 16, 25),
+        };
+        return new(x + frame * wide, 18, wide, tall);
+    }
+
+    /// <summary>Where a beast's eye is on its picture, and what it looks like in the dark.</summary>
+    public static (int X, int Y, int Wide, Color Glow) Eye(BeastKind kind) => kind switch
+    {
+        BeastKind.Tusker => (20, 6, 1, new Color(255, 110, 70)),
+        BeastKind.Skitter => (13, 4, 2, new Color(255, 220, 110)),
+        BeastKind.Lampmoth => (8, 5, 2, new Color(255, 240, 190)),
+        BeastKind.Gloamhound => (18, 3, 2, new Color(190, 236, 255)),
+        _ => (6, 2, 4, new Color(170, 255, 205)),
+    };
 
     public static Color OreColour(Tile ore) => ore switch
     {
@@ -108,6 +137,14 @@ internal sealed class Sheet : IDisposable
         {
             'g' => new Color(150, 156, 178), 'L' => new Color(112, 118, 142), 'd' => new Color(74, 78, 100), 'y' => new Color(255, 226, 140), _ => null,
         });
+
+        string[] lamp = ["...dd...", "...dd...", "..dddd..", ".dyyyyd.", ".dywwyd.", ".dyyyyd.", "..dddd..", "........"];
+        Fill(13, 1, (x, y) => lamp[y][x] switch { 'd' => new Color(86, 70, 58), 'y' => new Color(255, 204, 104), 'w' => new Color(255, 246, 214), _ => null });
+
+        string[] blade = ["....g...........", "bbbbgssssssssss.", "dbdbgsssssssssss", "bbbbgSSSSSSSSSS.", "....g..........."];
+        for (var y = 0; y < blade.Length; y++)
+            for (var x = 0; x < blade[y].Length; x++)
+                if (blade[y][x] != '.') Set(Blade.X + x, Blade.Y + y, blade[y][x] switch { 'b' => new Color(110, 78, 52), 'd' => new Color(80, 54, 38), 'g' => new Color(214, 176, 90), 's' => new Color(236, 242, 250), _ => new Color(150, 160, 182) });
 
         static bool Speck(int x, int y, int n) => y >= 0 && ((x - 2 - n % 2) * (x - 2 - n % 2) + (y - 2) * (y - 2) < 3 || (x - 5) * (x - 5) + (y - 5 + n / 2) * (y - 5 + n / 2) < 3);
     }
@@ -202,6 +239,56 @@ internal sealed class Sheet : IDisposable
                     };
                     if (ink.A > 0) Set(frame * 16 + x, 160 + (cloak ? 32 : 0) + y, ink);
                 }
+        }
+    }
+
+    private void PaintBeasts()
+    {
+        Paint(BeastKind.Tusker,
+            [
+                "..........................", ".......kkkkkkkk...........", ".....kkbbbbbbbbkk.........", "....kbbbbbbbbbbbbkkk.k....",
+                "...kbbbBBBBBbbbbbbbbkk....", "..kbbbBBBBBBBbbbbbbbbbbk..", ".kbbbbBBBBBBBbbbbbbbebbbk.", "k.bbbbbBBBBBbbbbbbbbbbbbnn",
+                "..bbbbbbbbbbbbbbbbbbbbtnnn", "..dbbbbbbbbbbbbbbbbbbttd..", "...ddbbbbbbbbbbbbbddtt....", "....dddddddddddddddd......",
+            ],
+            ["...ddd.ddd...ddd.ddd......", "...dd...dd...dd...dd......", "...dd...dd...dd...dd......", "...hh...hh...hh...hh......"],
+            ["...dddddd.....dddddd......", "..dd...ddd...dd....dd.....", ".dd.....dd..dd......dd....", ".hh......hh.hh.......hh..."],
+            c => c switch { 'k' => new Color(52, 38, 36), 'b' => new Color(122, 88, 66), 'B' => new Color(148, 110, 82), 'd' => new Color(82, 58, 48), 'e' => new Color(255, 96, 64), 'n' => new Color(208, 142, 128), 't' => new Color(240, 232, 208), _ => new Color(40, 32, 32) });
+        Paint(BeastKind.Skitter,
+            ["................", ".....dddddd.....", "...ddgGGGGgdd...", "..dgGGGGGGGGgdd.", ".dgggggggggggede", "..ddddddddddddd."],
+            [".l.l..l..l..l.l.", "l..l..l..l..l..l", "l.....l..l.....l"],
+            ["..l.l..ll..l.l..", ".l..l..ll..l..l.", ".l...l....l...l."],
+            c => c switch { 'd' => new Color(44, 40, 58), 'g' => new Color(96, 88, 118), 'G' => new Color(134, 126, 158), 'e' => new Color(255, 214, 96), _ => new Color(60, 54, 74) });
+        Paint(BeastKind.Lampmoth, [],
+            ["ww..............ww..", "wWww..........wwWw..", ".wWWww......wwWWw...", "..wWWWw....wWWWw....", "...wWWWwggwWWWw.....", "....wwWgGGgWww......", ".......gGGg.........", ".......gGGg.........", "........gg..........", "........gg..........", "....................", "...................."],
+            ["....................", "....................", "....................", "........gg..........", "...wwwwgGGgwwww.....", ".wwWWWWgGGgWWWWww...", "wWWWWw.gGGg.wWWWWw..", "wWWw...gGGg...wWWw..", ".ww.....gg.....ww...", "........gg..........", "....................", "...................."],
+            c => c switch { 'w' => new Color(146, 122, 160), 'W' => new Color(214, 196, 224), 'g' => new Color(255, 196, 92), _ => new Color(255, 246, 206) });
+        Paint(BeastKind.Gloamhound,
+            [
+                ".................k..k...", ".................kkkk...", "................kKKKKkk.", "k..............kKKKeKKKk", "kk...kkkkkkkkkkkKKKKKkkk", ".kk.kKKKKKKKKKKKKKKKk...",
+                "..kkKKKKKKKKKKKKKKKk....", "...kKKKKKKKKKKKKKKk.....", "...kKKkkkkkkkKKKKk......",
+            ],
+            ["...kKk.......kKkk.......", "..kKk........kKk........", "..kk..........kk........", "..kk..........kk........", "..kkk.........kkk......."],
+            ["..kKKk........kKkk......", ".kKk.kk......kk.kKk.....", "kk....kk....kk....kk....", "k......kk..kk......kk...", "........................"],
+            c => c switch { 'k' => new Color(28, 30, 48), 'K' => new Color(62, 68, 98), _ => new Color(190, 236, 255) });
+        Paint(BeastKind.Husk,
+            [
+                "......ssss......", ".....sSSSSs.....", ".....sySSys.....", ".....sSSSSs.....", "......sSSs......", "....ssSSSSss....", "...sSSSSSSSSs...", "..sSSSSSSSSSSs..", "..sSSSyyyySSSs..",
+                "..sSsSyYYySsSs..", "..sSsSyYYySsSs..", "..sSs.SyyS.sSs..", "..sSs.SSSS.sSs..", "..sSs.SSSS.sSs..", "..sSs.sSSs.sSs..", "..ss..sSSs..ss..", "..ss..sSSs..ss..", "..sss.SSSS.sss..",
+            ],
+            ["......SSSS......", ".....sSs.Ss.....", ".....sSs.sSs....", ".....sSs.sSs....", ".....sSs.sSs....", ".....sss.sss....", "....ssss.ssss..."],
+            ["......SSSS......", ".....sSssSs.....", "....sSs..sSs....", "....sSs...sSs...", "...sSs....sSs...", "...sss.....sss..", "..ssss.....ssss."],
+            c => c switch { 's' => new Color(74, 70, 66), 'S' => new Color(120, 114, 104), 'y' => new Color(150, 255, 190), _ => new Color(226, 255, 236) });
+
+        void Paint(BeastKind kind, string[] body, string[] legs, string[] stride, Func<char, Color> ink)
+        {
+            for (var frame = 0; frame < 2; frame++)
+            {
+                var place = Beast(kind, frame);
+                string[] rows = [.. body, .. frame == 0 ? legs : stride];
+                for (var y = 0; y < place.Height; y++)
+                    for (var x = 0; x < rows[y].Length; x++)
+                        if (rows[y][x] != '.') Set(place.X + x, place.Y + y, ink(rows[y][x]));
+            }
         }
     }
 }

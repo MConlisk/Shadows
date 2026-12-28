@@ -20,6 +20,8 @@ public readonly record struct Intent
     public Turning? Turning { get; init; }
     public Spot? Dig { get; init; }
     public Spot? Place { get; init; }
+    /// <summary>Swing a blade toward here.</summary>
+    public Spot? Strike { get; init; }
     /// <summary>What to place.</summary>
     public Tile Holding { get; init; }
 }

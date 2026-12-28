@@ -57,6 +57,8 @@ public sealed class Column(DimensionId dimension, int x)
         (_indoors ??= new BitArray(Height))[row] = indoors;
     }
 
+    internal bool IsSameAs(Column other) => _tiles.AsSpan().SequenceEqual(other._tiles) && Surface == other.Surface;
+
     /// <summary>A column that can be changed without changing this one.</summary>
     internal Column Copy()
     {

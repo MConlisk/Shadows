@@ -1,0 +1,159 @@
+using Shadows.Core.Dimensions;
+using Shadows.Core.Generation;
+using Shadows.Core.Worlds;
+
+namespace Shadows.Core.Play;
+
+/// <summary>One beast, alive.</summary>
+public sealed class Beast
+{
+    internal Beast(int id, BeastKind kind, DimensionId dimension, double x, double feet)
+    {
+        (Id, Kind, Dimension, Nature) = (id, kind, dimension, Bestiary.Of(kind));
+        Body = new Body(x, feet, Nature.Build);
+        Health = FullHealth = Nature.Health * Bestiary.Toughness(dimension);
+    }
+
+    public int Id { get; }
+    public BeastKind Kind { get; }
+    public Nature Nature { get; }
+    /// <summary>Beasts can't walk in shadow. They live and die in one dimension.</summary>
+    public DimensionId Dimension { get; }
+    public Body Body { get; }
+    public double FullHealth { get; }
+    public double Health { get; internal set; }
+
+    /// <summary>Everyone who has drawn blood. A kill counts for all of them.</summary>
+    internal HashSet<string> HurtBy { get; } = new(StringComparer.Ordinal);
+    internal double Mood { get; set; }
+    internal int Way { get; set; } = 1;
+    internal bool Pushing { get; set; }
+    internal double Stunned { get; set; }
+}
+
+/// <summary>Every beast awake near a player: where they come from, what they do, and when they are forgotten.</summary>
+internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
+{
+    /// <summary>Beasts one player's surroundings will hold.</summary>
+    private const int Crowd = 4;
+    private const int Sight = 34;
+    private const int Lost = 130;
+    /// <summary>Rows above and below someone that they might be able to see.</summary>
+    private const int SightTall = 34;
+    private const double BetweenArrivals = 2.5;
+
+    private readonly List<Beast> _all = [];
+    private double _untilArrival = BetweenArrivals;
+    private int _lastId;
+
+    public IReadOnlyList<Beast> All => _all;
+
+    public void Step(IReadOnlyCollection<Journey> people, double dt)
+    {
+        foreach (var beast in _all) Live(beast, people, dt);
+        _all.RemoveAll(b => b.Health <= 0 || !people.Any(p => p.Here.ClicksTo(b.Dimension) <= Dimensions.Sight.Reach && Math.Abs(Land.Between(b.Body.X, p.Body.X)) < Lost));
+        if ((_untilArrival -= dt) > 0) return;
+        _untilArrival = BetweenArrivals;
+        foreach (var person in people) if (person.Fallen <= 0) Arrive(person, people);
+    }
+
+    /// <summary>Puts a beast somewhere, for whoever needs one there.</summary>
+    public Beast Add(BeastKind kind, DimensionId id, double x, double feet)
+    {
+        var beast = new Beast(++_lastId, kind, id, x, feet);
+        beast.Body.LiftClear((c, r) => lands.At(id, c)[r]);
+        _all.Add(beast);
+        return beast;
+    }
+
+    /// <summary>
+    /// Beasts follow the first rule of shadow too: nothing appears where somebody is looking. They start past the edge
+    /// of sight, in whatever dimension lies there, and walk in.
+    /// </summary>
+    private void Arrive(Journey person, IReadOnlyCollection<Journey> people)
+    {
+        var x = person.Body.Column + (random.Next(2) * 2 - 1) * (Curtain.Reach + random.Next(2, 12));
+        var id = person.Curtain.Heading;
+        if (_all.Count(b => b.Dimension == id && Math.Abs(Land.Between(b.Body.X, person.Body.X)) < Lost / 2.0) >= Crowd) return;
+        if (claims.At(id, x) is not null || lands.Town.Covers(person.Here, person.Body.Column)) return;
+
+        var column = lands.At(id, x);
+        var depth = (int)person.Body.Feet - lands.At(person.Here, person.Body.Column).Surface;
+        var row = depth < 12 ? column.Surface : FloorNear(column, (int)person.Body.Feet);
+        if (row is null || column[row.Value - 1] == Tile.Water) return;
+        var kinds = Bestiary.LivingIn(id, row.Value - column.Surface).ToArray();
+        var kind = kinds[random.Next(kinds.Length)];
+        if (people.Any(p => p.Here.ClicksTo(id) <= Dimensions.Sight.Reach && Math.Abs(Land.Between(p.Body.X, x)) <= Curtain.Reach && Math.Abs(p.Body.Feet - row.Value) < SightTall)) return;
+        Add(kind, id, x + 0.5, row.Value - (Bestiary.Of(kind).Flies ? 6 : 0));
+    }
+
+    /// <summary>Somewhere in a cave with room to stand.</summary>
+    private static int? FloorNear(Column column, int row)
+    {
+        for (var off = 0; off < 40; off++)
+            foreach (var r in new[] { row + off, row - off })
+                if (r > column.Surface + 12 && column[r].IsSolid() && column[r - 1] == Tile.Air && column[r - 2] == Tile.Air && column[r - 3] == Tile.Air) return r;
+        return null;
+    }
+
+    private void Live(Beast beast, IReadOnlyCollection<Journey> people, double dt)
+    {
+        Tile TileAt(int x, int row) => lands.At(beast.Dimension, x)[row];
+        var body = beast.Body;
+        beast.Mood -= dt;
+        beast.Stunned -= dt;
+        if (beast.Stunned > 0)
+        {
+            if (beast.Nature.Flies) body.Fly(TileAt, 0, 0, dt);
+            else body.Step(TileAt, 0, false, false, dt);
+            return;
+        }
+
+        var prey = people.Where(p => IsFair(p, beast.Dimension) && Math.Abs(Land.Between(body.X, p.Body.X)) < Sight && Math.Abs(p.Body.Feet - body.Feet) < Sight * 0.7)
+            .MinBy(p => Math.Abs(Land.Between(body.X, p.Body.X)));
+        var (dx, dy) = prey is null ? (0.0, 0.0) : (Land.Between(body.X, prey.Body.X), prey.Body.Waist - body.Waist);
+
+        if (beast.Nature.Flies) Flutter(beast, TileAt, prey is not null, dx, dy, dt);
+        else Prowl(beast, TileAt, prey is not null, dx, dy, dt);
+
+        // Having struck, it hangs back a moment.
+        if (prey is not null && body.Touches(prey.Body) && prey.Hurt(beast.Nature.Harm * Bestiary.Fierceness(beast.Dimension), dx < 0 ? -1 : 1, "", beast.Kind)) beast.Stunned = 0.6;
+    }
+
+    /// <summary>Someone who can be reached: in the same dimension, on their feet, and not in the town.</summary>
+    public bool IsFair(Journey person, DimensionId from) => person.Here == from && person.Fallen <= 0 && !lands.Town.Covers(person.Here, person.Body.Column);
+
+    private void Prowl(Beast beast, Func<int, int, Tile> tileAt, bool hunting, double dx, double dy, double dt)
+    {
+        var body = beast.Body;
+        if (hunting)
+        {
+            // A charge can't be steered, so a tusker can be stepped aside from.
+            if (beast.Kind != BeastKind.Tusker || beast.Mood <= 0)
+            {
+                if (Math.Abs(dx) > 0.4) beast.Way = Math.Sign(dx);
+                if (beast.Kind == BeastKind.Tusker) beast.Mood = 1.1;
+            }
+        }
+        else if (beast.Mood <= 0) (beast.Way, beast.Mood) = (random.Next(-1, 2), 1 + 3 * random.NextDouble());
+
+        // No beast sets foot in the town.
+        if (lands.Town.Covers(beast.Dimension, body.Column + beast.Way * 3)) beast.Way = -beast.Way;
+        var blocked = beast.Pushing && beast.Way != 0 && body.SpeedX == 0;
+        var leap = beast.Kind == BeastKind.Gloamhound && Math.Abs(dx) is > 3 and < 8 && random.NextDouble() < 3 * dt;
+        var climb = dy < -3 && Math.Abs(dx) < 7 && random.NextDouble() < 2 * dt;
+        body.Step(tileAt, beast.Way * (hunting ? 1 : 0.5f), hunting, blocked || (hunting && (leap || climb)) || body.SpeedY < 0 || body.Swimming, dt);
+        beast.Pushing = beast.Way != 0;
+    }
+
+    private void Flutter(Beast beast, Func<int, int, Tile> tileAt, bool hunting, double dx, double dy, double dt)
+    {
+        if (beast.Mood <= 0) (beast.Way, beast.Mood) = (random.Next(2) * 2 - 1, 0.5 + random.NextDouble());
+        var speed = hunting ? beast.Nature.Build.Run : beast.Nature.Build.Walk;
+        if (lands.Town.Covers(beast.Dimension, beast.Body.Column + beast.Way * 3)) (hunting, beast.Way) = (false, -beast.Way);
+        var far = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+        // Never quite straight at you.
+        if (hunting) beast.Body.Fly(tileAt, dx / far * speed, dy / far * speed + beast.Way * 4, dt);
+        else beast.Body.Fly(tileAt, beast.Way * speed, Math.Clamp(lands.At(beast.Dimension, beast.Body.Column).Surface - 7 - beast.Body.Feet, -3, 3), dt);
+    }
+}

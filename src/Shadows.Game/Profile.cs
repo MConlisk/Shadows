@@ -1,0 +1,45 @@
+using Shadows.Core.Play;
+using Shadows.Net;
+
+namespace Shadows.Game;
+
+/// <summary>What the game remembers about whoever plays it, in a folder of their own. The key in it is who they are everywhere.</summary>
+internal sealed class Profile : IDisposable
+{
+    private readonly string _settings;
+
+    public Profile(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        (Folder, _settings) = (folder, Path.Combine(folder, "settings.txt"));
+        Me = Identity.Keep(Path.Combine(folder, "me.key"));
+        Known = new KnownHosts(Path.Combine(folder, "known-hosts.txt"));
+        var said = File.Exists(_settings)
+            ? File.ReadLines(_settings).Select(l => l.Split('=', 2)).Where(l => l.Length == 2).GroupBy(l => l[0].Trim()).ToDictionary(g => g.Key, g => g.Last()[1].Trim())
+            : [];
+        // Not the name on the computer's account, which would show it to strangers. This can be changed before anyone sees it.
+        Name = Realm.CleanName(said.GetValueOrDefault("name")) ?? $"Walker {Random.Shared.Next(100, 1000)}";
+        Address = said.GetValueOrDefault("address") ?? "";
+    }
+
+    public static string UsualFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shadows");
+
+    public string Folder { get; }
+    public Identity Me { get; }
+    public KnownHosts Known { get; }
+    public string WorldPath => Path.Combine(Folder, "world.sav");
+    public string HostKeyPath => Path.Combine(Folder, "host.key");
+
+    public string Name { get; private set; }
+    /// <summary>The last host joined.</summary>
+    public string Address { get; private set; }
+
+    public void Remember(string name, string address)
+    {
+        (Name, Address) = (name, address);
+        try { File.WriteAllLines(_settings, [$"name={Name}", $"address={Address}"]); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Only a convenience.
+    }
+
+    public void Dispose() => Me.Dispose();
+}
