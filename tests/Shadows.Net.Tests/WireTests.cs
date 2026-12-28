@@ -58,6 +58,23 @@ public class WireTests
         });
 
     [Fact]
+    public void Land_and_company_arrive_as_they_were_sent()
+    {
+        Claim[] claims = [new("ash", Table.Middle, 4095, 300, 24, 31), new("birch", Table.Middle, 0, 301, 0, 512)];
+        var land = Assert.IsType<Tell.LandIs>(Wire.ReadTell(Wire.Write(new Tell.LandIs(Stronghold.From(claims)!)))).Land;
+        Assert.Equal(claims, land.Claims);
+        Assert.Equal((4071, 24 + 31 + 512 + 2), (land.First, land.Wide));
+        Person[] people = [new("birch", Bond.Teammate, false, true), new("ash", Bond.You, true, true), new("elm", Bond.AskedYou, true, false)];
+        Assert.Equal(people, Assert.IsType<Tell.CompanyIs>(Wire.ReadTell(Wire.Write(new Tell.CompanyIs(people)))).People);
+        Assert.Equal(new Ask.TeamUp("elm"), Wire.ReadAsk(Wire.Write(new Ask.TeamUp("elm"))));
+        Assert.Equal(new Ask.PartWith("ash"), Wire.ReadAsk(Wire.Write(new Ask.PartWith("ash"))));
+        // The bytes of a stronghold that nobody could hold: the same, but with both of its stones one person's.
+        var bytes = Wire.Write(new Tell.LandIs(land));
+        var second = bytes.AsSpan().IndexOf("birch"u8);
+        Assert.Throws<InvalidDataException>(() => Wire.ReadTell([.. bytes[..(second - 1)], 3, .. "ash"u8, .. bytes[(second + 5)..]]));
+    }
+
+    [Fact]
     public void No_bytes_from_a_stranger_can_do_worse_than_be_refused() =>
         Gen.Select(Gen.Byte[0, 20], Gen.Byte.Array[0, 200]).Sample((kind, rest) =>
         {

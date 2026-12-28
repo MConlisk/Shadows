@@ -11,8 +11,9 @@ namespace Shadows.Game.Look;
 /// <param name="Swing">The way your blade is going, and how far through its swing it is.</param>
 /// <param name="Ready">Villagers you have something finished for.</param>
 /// <param name="Beside">The villager near enough to talk to.</param>
+/// <param name="WouldBe">All the land there would be if the claim stone in hand were set down where you are pointing.</param>
 internal readonly record struct Sights(Journey Journey, ClaimBook Claims, Town Town, IReadOnlyList<(Sighting Who, float Clarity)> Others,
-    Spot? Aim, (float Way, float Share)? Swing, IReadOnlyCollection<Trade> Ready, Trade? Beside, bool Hurt, double Time);
+    Spot? Aim, (float Way, float Share)? Swing, IReadOnlyCollection<Trade> Ready, Trade? Beside, bool Hurt, double Time, Stronghold? WouldBe = null);
 
 /// <summary>Draws the land. Every column wears its own dimension's colours, so shadow is visible as you cross it.</summary>
 internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet sheet, Pen pen, People people) : IDisposable
@@ -36,7 +37,7 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
 
     public void Draw(RenderTarget2D to, View view, in Sights sights)
     {
-        var (journey, claims, time) = (sights.Journey, sights.Claims, sights.Time);
+        var (journey, time) = (sights.Journey, sights.Time);
         var others = sights.Others;
         var (left, top) = (View.FloorTile(view.Corner.X) - 1, View.FloorTile(view.Corner.Y) - 1);
         var (wide, tall) = (view.Size.X / U + 3, view.Size.Y / U + 3);
@@ -94,7 +95,7 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
             var ground = journey.ColumnAt(left + n).Surface * U - view.Corner.Y;
             if (p.HazeDepth > 0) batch.Draw(sheet.Texture, new Rectangle((left + n) * U - view.Corner.X, ground - 260, U, 260), Sheet.Fade, p.Haze * (p.HazeDepth * 0.7f));
         }
-        for (var x = left; x < left + wide; x++) DrawBorder(journey, claims, view, x, time);
+        for (var x = left; x < left + wide; x++) DrawBorder(sights, view, x);
         var (heaps, canPickUp) = (new List<Sighting>(), false);
         foreach (var (who, clarity) in others)
         {
@@ -112,7 +113,7 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
             }
             if (who.Kind is null) DrawAura(who, clarity, view, time);
             else DrawEye(who, clarity, view);
-            DrawLabel(who, clarity, view);
+            DrawLabel(who, clarity, view, who.Kind is null && journey.Team.Contains(who.Name));
         }
         if (canPickUp) DrawKey("Z", (int)(body.X * U) - view.Corner.X, (int)(body.Feet * U) - view.Corner.Y - Figure.Tall - 18 - 9 * heaps.Count(h => Math.Abs(h.Feet - body.Feet) < 2.5));
         foreach (var (who, x, clarity) in villagers)
@@ -241,7 +242,10 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
                 case Tile.Sand: Put(view, Sheet.Sand(roll), x, row, Color.Lerp(new Color(228, 206, 148), p.Rock, 0.18f)); break;
                 case Tile.Stone: Put(view, Sheet.Rock(roll), x, row, p.Rock); break;
                 case Tile.Wood: Put(view, Sheet.Planks(x), x, row, Color.White); break;
-                case Tile.ClaimStone: Put(view, Sheet.ClaimStone, x, row, Color.White); break;
+                case Tile.ClaimStone:
+                    Put(view, Sheet.ClaimStone, x, row, Color.White);
+                    DrawTies(sights, view, x, row);
+                    break;
                 case Tile.Lamp: Put(view, Sheet.Lamp, x, row, Color.White); break;
                 case Tile.Ladder: Put(view, Sheet.Ladder, x, row, Color.White); break;
                 case Tile.Brick or Tile.BoundBrick: Put(view, Sheet.Brick(tile == Tile.BoundBrick), x, row, Color.White); break;
@@ -288,7 +292,9 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
     {
         var (journey, id) = (sights.Journey, sights.Journey.Curtain.At(spot.X));
         if (IsIn(journey.Body.X, journey.Body.Feet) && sights.Claims.MayBuild(journey.Name, id, spot.X)) return true;
-        foreach (var (who, _) in sights.Others) if (who is { Kind: null, IsBundle: false } && who.Dimension == id && IsIn(who.X, who.Feet) && sights.Claims.MayBuild(who.Name, id, spot.X)) return true;
+        // You aren't told who is in anybody else's team, but only someone a door opens for can be standing in it.
+        foreach (var (who, _) in sights.Others)
+            if (who is { Kind: null, IsBundle: false } && who.Dimension == id && IsIn(who.X, who.Feet) && (sights.Claims.MayBuild(who.Name, id, spot.X) || Math.Abs(who.X - spot.X - 0.5) < 0.7)) return true;
         return false;
 
         bool IsIn(double x, double feet) => Math.Abs(x - spot.X - 0.5) < 1.9 && spot.Row < feet && spot.Row + 1 > feet - Build.Person.Height - 0.5;
@@ -309,15 +315,33 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         batch.Draw(sheet.Texture, where, Sheet.Crown(column.TreeKind, roll), ink, 0, Vector2.Zero, 1, flip, 0);
     }
 
-    /// <summary>A thread of light up from the ground wherever claimed land begins, gold for your own, white for the town's and red for anyone else's.</summary>
-    private void DrawBorder(Journey journey, ClaimBook claims, View view, int x, double time)
+    /// <summary>Light between claim stones that touch, so that it can be seen which of them stand together.</summary>
+    private void DrawTies(in Sights sights, View view, int x, int row)
     {
-        var id = journey.Curtain.At(x);
-        if (claims.At(id, x) is not { } claim) return;
-        var off = Land.Between(claim.X, x);
-        if (off != -claim.West && off != claim.East) return;
-        var ink = claim.IsCommon ? new Color(214, 226, 255) : claim.Holder == journey.Name ? Pen.Lit : Pen.Bad;
-        var (px, ground) = (x * U - view.Corner.X + (off < 0 ? 0 : U - 1), journey.ColumnAt(x).Surface * U - view.Corner.Y);
+        var id = sights.Journey.Curtain.At(x);
+        if (sights.Claims.At(id, x) is not { Claims.Count: > 1 } land || land.StoneAt(x, row) is null) return;
+        var ink = (sights.Journey.IsTheirs(land) ? Pen.Lit : Pen.Bad) * (0.75f + 0.25f * MathF.Sin((float)sights.Time * 3));
+        var (px, py) = (x * U + U / 2 - view.Corner.X, row * U + U / 2 - view.Corner.Y);
+        // The other half of each tie is drawn from the other end of it.
+        foreach (var (dx, dy) in Touching)
+            if (land.StoneAt(x + dx, row + dy) is not null)
+                for (var n = 0; n <= U / 2; n++) batch.Draw(sheet.Texture, new Rectangle(px + dx * n - 1, py + dy * n - 1, 2, 2), Sheet.White, ink);
+    }
+
+    private static readonly (int X, int Y)[] Touching = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)];
+
+    /// <summary>
+    /// A thread of light up from the ground wherever claimed land begins: gold for your own and your team's, white for the
+    /// town's and red for anyone else's. Green is where it would be if you set your stone down now.
+    /// </summary>
+    private void DrawBorder(in Sights sights, View view, int x)
+    {
+        var (journey, id, time) = (sights.Journey, sights.Journey.Curtain.At(x), sights.Time);
+        var land = sights.Claims.At(id, x) is { } held && IsEdge(held) ? held : sights.WouldBe is { } next && next.Dimension == id && IsEdge(next) ? next : null;
+        if (land is null) return;
+        var ink = land == sights.WouldBe ? Pen.Good : land.IsCommon ? new Color(214, 226, 255) : journey.IsTheirs(land) ? Pen.Lit : Pen.Bad;
+        var (px, ground) = (x * U - view.Corner.X + (Land.Around(x - land.First) == 0 ? 0 : U - 1), journey.ColumnAt(x).Surface * U - view.Corner.Y);
+        bool IsEdge(Stronghold land) => Land.Around(x - land.First) is var into && (into == 0 || into == land.Wide - 1);
         batch.Draw(sheet.Texture, new Rectangle(px, ground - 72, 1, 72), Sheet.Fade, ink * 0.7f);
         for (var n = 0; n < 4; n++)
         {
@@ -387,11 +411,11 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         pen.Box(left + (who.Facing < 0 ? at.Width - x - wide : x), (int)Math.Round(who.Feet * U) - at.Height - view.Corner.Y + y, wide, 1, glow * clarity);
     }
 
-    private void DrawLabel(Sighting who, float clarity, View view)
+    private void DrawLabel(Sighting who, float clarity, View view, bool isTeammate)
     {
         var tall = who.Kind is { } kind ? Sheet.Beast(kind, 0).Height : Figure.Tall;
         var (x, y) = ((int)(who.X * U) - view.Corner.X, (int)(who.Feet * U) - view.Corner.Y - tall);
-        if (who.Kind is null) pen.Centred(who.Name, x, y - 11, Pen.Ink * clarity, Pen.Small);
+        if (who.Kind is null) pen.Centred(who.Name, x, y - 11, (isTeammate ? Pen.Good : Pen.Ink) * clarity, Pen.Small);
         if (who.Health is >= 1 or <= 0) return;
         pen.Box(x - 9, y - 4, 18, 3, Color.Black * (0.6f * clarity));
         pen.Box(x - 8, y - 3, (int)Math.Ceiling(16 * who.Health), 1, Pen.Bad * clarity);

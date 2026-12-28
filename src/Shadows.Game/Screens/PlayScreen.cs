@@ -52,6 +52,7 @@ internal sealed class PlayScreen : IScreen
         if (_sitting.Guest is not { Journey: { } journey, Lands: { } lands } guest)
             return _shell.Input.Tapped(Keys.Escape) ? new TitleScreen(_shell, _sitting.Leave()) : this;
         if (!_begun) Begin(guest);
+        Stage.TeamPanel.Know(guest.Company, Home(guest) is { } at ? guest.Claims.StrongholdOf(at.Holder) : null);
 
         if (_draft is not null) Type(guest);
         else if (_shell.Input.Tapped(Keys.Escape))
@@ -72,7 +73,7 @@ internal sealed class PlayScreen : IScreen
             else if (Panel is { } panel) Choose(guest, journey, panel);
             else if (_shell.Input.Tapped(Keys.Enter)) _draft = "";
             else if (_shell.Input.RightClicked) TryOpen(guest, journey, Stage.View.SpotAt(_shell.Input.Mouse));
-            foreach (var (key, opens) in new (Keys, IPanel)[] { (Keys.T, Stage.Workshop), (Keys.I, Stage.PackPanel), (Keys.K, Stage.CharacterPanel) })
+            foreach (var (key, opens) in new (Keys, IPanel)[] { (Keys.T, Stage.Workshop), (Keys.I, Stage.PackPanel), (Keys.K, Stage.CharacterPanel), (Keys.P, Stage.TeamPanel) })
             {
                 if (!_shell.Input.Tapped(key) || journey.Fallen > 0) continue;
                 var wasOpen = opens.IsOpen;
@@ -117,11 +118,13 @@ internal sealed class PlayScreen : IScreen
         _frameTime += (dt - _frameTime) * 0.05;
         view.Follow(journey.Body, dt);
         var aim = _controls.Aim is { } a && Near(journey, a) && !_controls.Held.Fights ? _controls.Aim : null;
+        // Before a claim stone is set down, what it would do can be seen.
+        var claim = aim is { } set && _want.Holding == Tile.ClaimStone ? journey.ForeseeClaim(set) : null;
         Stage.Scene.Draw(Stage.Frame, view, new Sights(journey, guest.Claims, lands.Town, [.. journey.InSight(guest.Others)], aim,
             journey.Swing < 1 ? (_swingWay, (float)journey.Swing) : null, Ready(guest.Quests, journey),
-            _talking is null && journey.Fallen <= 0 ? lands.Town.Beside(journey.Here, journey.Body.X, journey.Body.Feet)?.Trade : null, _time - _hurtAt < 0.14, _time));
+            _talking is null && journey.Fallen <= 0 ? lands.Town.Beside(journey.Here, journey.Body.X, journey.Body.Feet)?.Trade : null, _time - _hurtAt < 0.14, _time, claim?.Land));
 
-        var home = guest.Claims.Of(guest.Named);
+        var home = Home(guest);
         Stage.Hud.Draw(journey, view, new HudState
         {
             Dial = _controls.Dial, Turning = _want.Turning, Belt = _controls.Belt, Held = _controls.At(_controls.Held), Mode = guest.Mode, Panel = Panel, Chest = journey.Opened is null ? null : Stage.ChestPanel, Quests = guest.Quests,
@@ -133,7 +136,7 @@ internal sealed class PlayScreen : IScreen
             },
             Talk = _talking is { } trade ? Conversation(trade, guest, lands.Town) : null,
             Said = [.. _said.TakeLast(12).Select(s => (s.Who, s.Words, _draft is not null ? 1f : (float)Math.Clamp(SaidTime - (_time - s.At), 0, 1))).Where(s => s.Item3 > 0)],
-            Draft = _draft, Message = _message, FelledBy = _felledBy, Help = _help,
+            Draft = _draft, Message = claim is var (outcome, land) ? Words.Foreseen(outcome, land, guest.Named) : _message, Waiting = guest.Company.FirstOrDefault(p => p.Bond == Bond.AskedYou && !(p.HasTeam && journey.Team.Count > 0)).Name, FelledBy = _felledBy, Help = _help,
             Speed = _showSpeed ? $"{1 / _frameTime:0} frames a second. Column {journey.Body.Column}, row {journey.Body.Feet:0}. Put right {guest.Corrections} times." : null,
         }, Stage.Scene.PaletteOf, dt);
     }
@@ -143,7 +146,7 @@ internal sealed class PlayScreen : IScreen
     private void Begin(Guest guest)
     {
         _begun = true;
-        var home = guest.Claims.Of(guest.Named);
+        var home = Home(guest);
         _help = home is null && guest.Quests is { Finished: 0, Taken.Count: 0 };
         _guide = home is null ? Guide.Off : Guide.Home;
         _healthBefore = guest.Journey!.Health;
@@ -184,7 +187,7 @@ internal sealed class PlayScreen : IScreen
             PutAway(guest, journey);
             guest.Open(spot);
         }
-        else if (journey.Fallen <= 0 && guest.Claims.At(journey.Curtain.At(spot.X), spot.X) is { } land) Say(Words.Shut(land.Holder, guest.Mode));
+        else if (journey.Fallen <= 0 && guest.Claims.At(journey.Curtain.At(spot.X), spot.X) is { } land) Say(Words.Shut(land, guest.Mode));
     }
 
     /// <summary>Asks for whatever was chosen in the panel that is open.</summary>
@@ -200,6 +203,12 @@ internal sealed class PlayScreen : IScreen
             var order = workshop.Step(_shell.Input, Stage.View, journey);
             if (order.Upgrade is { } station) guest.Upgrade(station);
             if (order.Make is { } recipe) for (var n = 0; n < order.Times; n++) guest.Make(recipe);
+        }
+        else if (panel is TeamPanel team)
+        {
+            var (with, without) = team.Step(_shell.Input, Stage.View);
+            if (with is not null) guest.TeamUp(with);
+            if (without is not null) guest.PartWith(without);
         }
         else if (panel is PackPanel pack && pack.Step(_shell.Input, Stage.View, journey) is var (item, count)) guest.Drop(item, count);
         else if (panel is CharacterPanel character)
@@ -226,11 +235,14 @@ internal sealed class PlayScreen : IScreen
     }
 
     /// <summary>On someone's land in a world where nothing there can be broken.</summary>
-    private static bool IsShutIn(Guest guest, Journey journey) => guest.Mode == Mode.Normal && journey.Ground is { IsCommon: false } claim && claim.Holder != guest.Named;
+    private static bool IsShutIn(Guest guest, Journey journey) => guest.Mode == Mode.Normal && journey.Ground is { IsCommon: false } land && !journey.IsTheirs(land);
+
+    /// <summary>Where the way home leads: to your own claim stone, or while you carry it, to your team's.</summary>
+    private static Claim? Home(Guest guest) => guest.Claims.HomeOf(guest.Named);
 
     private void TurnGuide(Guest guest)
     {
-        _guide = _guide switch { Guide.Off when guest.Claims.Of(guest.Named) is not null => Guide.Home, Guide.Off or Guide.Home => Guide.Town, _ => Guide.Off };
+        _guide = _guide switch { Guide.Off when Home(guest) is not null => Guide.Home, Guide.Off or Guide.Home => Guide.Town, _ => Guide.Off };
         Say(_guide switch { Guide.Home => "The numbers under the dials lead home.", Guide.Town => "The numbers under the dials lead to town.", _ => "The way is hidden." });
     }
 
@@ -295,7 +307,7 @@ internal sealed class PlayScreen : IScreen
             var words = Words.Of(notice, guest.Named);
             if (notice.Kind == NoticeKind.Fell) _felledBy = words;
             else if (told.LastOrDefault() != words) told.Add(words);
-            if (notice.Kind == NoticeKind.Claimed) _guide = Guide.Home;
+            if (notice.Kind is NoticeKind.Claimed || notice is { Kind: NoticeKind.Combined, Who: "" }) _guide = Guide.Home;
         }
         if (told.Count > 0) Say(string.Join(' ', told));
         if (journey.Health < _healthBefore) _hurtAt = _time;
@@ -312,10 +324,11 @@ internal sealed class PlayScreen : IScreen
         if (_shell.Input.RightClicked && _want.Holding == Tile.ClaimStone && _want.Place is { } set && journey.Has(Tile.ClaimStone) > 0 && Near(journey, set)
             && guest.Claims.MayBuild(guest.Named, journey.Curtain.At(set.X), set.X) && !journey.TileAt(set.X, set.Row).IsChest() && !journey.CanPlace(set, Tile.ClaimStone)) Say("Set your claim stone in an open space, on the ground or against a wall.");
         if (_want.Dig is { } hard && journey.Lacks(hard) is var (tool, least)) Say($"That is too hard. It takes {Words.Some(new Item(tool, least), 1)} or better{(journey.Pack.Best(tool) >= least ? $", and {least.Asks()} skill to use one" : "")}.");
-        if (_want.Dig is { } dig && journey.Digging is not null && guest.Claims.At(journey.Curtain.At(dig.X), dig.X) is { } theirs && theirs.Holder != guest.Named)
-            Say($"This is {theirs.Holder}'s land. You can break in, but it is slow, and you can't build here.");
-        else if (_shell.Input.LeftClicked && _want.Dig is { } tried && Near(journey, tried) && journey.TileAt(tried.X, tried.Row).DigTime() is not null && guest.Claims.At(journey.Curtain.At(tried.X), tried.X) is { } held && held.Holder != guest.Named)
-            Say(held.IsCommon ? "Nobody may dig up the town." : $"This is {held.Holder}'s land, and their claim stone protects it.{(IsShutIn(guest, journey) ? " Press G to be let out." : "")}");
+        if (_want.Dig is { } dig && journey.Digging is not null && guest.Claims.At(journey.Curtain.At(dig.X), dig.X) is { } theirs && !journey.IsTheirs(theirs))
+            Say($"This is {Words.Whose(theirs)} land. You can break in, but it is slow, and you can't build here.");
+        else if (_shell.Input.LeftClicked && _want.Dig is { } stone && Near(journey, stone) && journey.TeammatesStone(stone) is { } mate) Say($"That is {mate.Holder}'s claim stone. Only they can take it up.");
+        else if (_shell.Input.LeftClicked && _want.Dig is { } tried && Near(journey, tried) && journey.TileAt(tried.X, tried.Row).DigTime() is not null && guest.Claims.At(journey.Curtain.At(tried.X), tried.X) is { } held && !journey.IsTheirs(held))
+            Say(held.IsCommon ? "Nobody may dig up the town." : $"This is {Words.Whose(held)} land, and {(held.Claims.Count == 1 ? "their claim stone protects" : "their claim stones protect")} it.{(IsShutIn(guest, journey) ? " Press G to be let out." : "")}");
         if (journey.Curtain.HeldByClaim) Say(guest.Lands!.Town.IsNear(journey.Body.Column, Curtain.Reach + 1) && journey.Here == Town.Dimension
             ? "The town holds together. Shadow opens again past its gates." : "A claim holds the land ahead in one piece. Shadow opens again on its far side.");
     }

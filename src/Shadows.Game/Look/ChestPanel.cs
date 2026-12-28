@@ -68,7 +68,7 @@ internal sealed class ChestPanel(SpriteBatch batch, Sheet sheet, Pen pen)
             var note = isFull ? about.IsStored ? "You can't carry any more." : "There is no more room for it." : $"Click or Enter: {(about.IsStored ? "take" : "put in")} {(about.Count > 1 ? "a pile" : "it")}. Right click: one. Shift: all";
             pen.Text(note, left + Wide - Edge - pen.Width(note), foot, isFull ? Pen.Bad : Pen.Quiet);
         }
-        pen.Text(Words.Keeping(journey.LandOf(chest), mode), left + Edge, foot + Line, Pen.Quiet);
+        pen.Text(Words.Keeping(journey.LandOf(chest), mode, journey.Team.Count > 0), left + Edge, foot + Line, Pen.Quiet);
     }
 
     private Thing? Chosen(List<Thing> all)

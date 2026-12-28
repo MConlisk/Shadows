@@ -36,8 +36,8 @@ public sealed class Lands
     {
         (_land, _edits, _claims, _roomy) = (land, edits, claims, roomy);
         claims.Reserve(land.Town.Plot);
-        // A claim shuts echoes out, so starting or ending one changes the land in it.
-        claims.Changed += c => Refresh(c.X - ClaimBook.LastReach, 2 * ClaimBook.LastReach + 1, id => id == c.Dimension);
+        // Claimed land shuts echoes out, so what is there changes when it is claimed and when it is let go.
+        claims.Changed += (_, land) => Refresh(land.First, land.Wide, id => id == land.Dimension);
     }
 
     /// <summary>Raised with every square anyone changes.</summary>

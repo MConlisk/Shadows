@@ -57,6 +57,8 @@ public sealed class Guest : IDisposable
     /// <summary>Why it is over, once it is.</summary>
     public string? Ending { get; private set; }
     public ClaimBook Claims { get; } = new();
+    /// <summary>Your team, and whoever else is here.</summary>
+    public IReadOnlyList<Person> Company { get; private set; } = [];
     public Mode Mode => Claims.Mode;
     public QuestLog Quests { get; } = new();
     public Lands? Lands { get; private set; }
@@ -120,6 +122,8 @@ public sealed class Guest : IDisposable
     public void Drop(Item item, int count) => Say(new Ask.Drop(item, count));
     public void PickUp() => Say(new Ask.PickUp());
     public void Dress(Looks looks) => Say(new Ask.Dress(looks));
+    public void TeamUp(string with) => Say(new Ask.TeamUp(with));
+    public void PartWith(string who) => Say(new Ask.PartWith(who));
 
     /// <summary>Asks to see in a chest. It is open once <see cref="Journey.Opened"/> says so.</summary>
     public void Open(Spot at)
@@ -167,14 +171,18 @@ public sealed class Guest : IDisposable
             case Tell.Page m: Demand(Lands?.TryLoad(m.Id, m.Changes) == true); break;
             case Tell.Forget m:
                 Lands?.Unload(m.Id);
-                foreach (var claim in Claims.All.Where(c => c.Dimension == m.Id && c.Holder != Named).ToArray()) Claims.Remove(claim.Holder);
+                foreach (var claim in Claims.All.Where(c => c.Dimension == m.Id && !Claims.Teams.AreTogether(c.Holder, Named)).ToArray()) Claims.Remove(claim.Holder);
                 break;
             case Tell.Edit m: Lands?.Change(m.Id, m.X, m.Row, m.Tile); break;
-            case Tell.ClaimIs m:
-                Claims.Remove(m.Claim.Holder);
-                Demand(Claims.Restore(m.Claim));
+            case Tell.LandIs m:
+                foreach (var claim in m.Land.Claims) Claims.Remove(claim.Holder);
+                Demand(Claims.Restore(m.Land));
                 break;
             case Tell.ClaimGone m: Claims.Remove(m.Holder); break;
+            case Tell.CompanyIs m:
+                Company = m.People;
+                Demand(Claims.Teams.Replace([.. m.People.Where(p => p.Bond is Bond.You or Bond.Teammate).Select(p => p.Name)]));
+                break;
             case Tell.Moment m: Settle(m); break;
             case Tell.PackIs m: _pack = m.Pack; Journey?.Pack.Replace(m.Pack); break;
             case Tell.CharacterIs m: Demand(_character.TryRestore(m.Character)); break;

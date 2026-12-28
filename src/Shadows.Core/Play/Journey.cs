@@ -64,14 +64,14 @@ public sealed class Journey
     /// <summary>What came of trying to set down the claim stone this step, if you did.</summary>
     public ClaimOutcome? Claimed { get; private set; }
 
-    /// <summary>Whose claim stone was dug out this step, if one was.</summary>
-    public string? Unclaimed { get; private set; }
+    /// <summary>The claim whose stone was dug out this step, if one was, and how many columns are wild again for it.</summary>
+    internal (Claim Claim, int Lost)? Unclaimed { get; private set; }
 
     /// <summary>The chest they have open.</summary>
     public Chest? Opened { get; private set; }
 
     /// <summary>Things came out of a chest dug up this step: whether half of it still stands, and whose land it was on.</summary>
-    internal (bool HalfIsLeft, string? Whose)? Emptied { get; private set; }
+    internal (bool HalfIsLeft, Stronghold? On)? Emptied { get; private set; }
 
     /// <summary>Who or what hurt them last: a person by name, or a kind of beast.</summary>
     internal (string Name, BeastKind? Kind) Foe { get; private set; } = ("", null);
@@ -157,9 +157,9 @@ public sealed class Journey
         return true;
     }
 
-    /// <summary>Whoever falls wakes beside their claim stone, or in the town if they haven't set one.</summary>
+    /// <summary>Whoever falls wakes beside their claim stone, or one of their team's, or in the town if there is none.</summary>
     internal (DimensionId Id, int X, int Row) WakesAt =>
-        _claims.Of(Name) is { } home ? (home.Dimension, home.X, home.Row) : (Town.Dimension, _lands.Town.Middle, _lands.Town.Level);
+        _claims.HomeOf(Name) is { } home ? (home.Dimension, home.X, home.Row) : (Town.Dimension, _lands.Town.Middle, _lands.Town.Level);
 
     private void Wake()
     {
@@ -173,12 +173,16 @@ public sealed class Journey
     /// </summary>
     internal bool TryLeaveLand()
     {
-        if (Fallen > 0 || Ground is not { IsCommon: false } claim || claim.Holder == Name) return false;
-        var (id, off) = (claim.Dimension, Land.Between(claim.X, Body.Column));
-        var way = off + claim.West < claim.East - off ? -1 : 1;
-        var x = claim.X;
-        while (_claims.At(id, x) is { IsCommon: false } theirs && theirs.Holder != Name) x += way;
-        Arrive(id, Land.Around(x), StandingAt(_lands, id, x));
+        if (Fallen > 0 || Ground is not { IsCommon: false } land || IsTheirs(land)) return false;
+        var (id, x, way) = (land.Dimension, Body.Column, Land.Around(Body.Column - land.First) < land.Wide / 2 ? -1 : 1);
+        for (var past = 0; past < Land.Width; past++, x += way)
+        {
+            if (_claims.At(id, x) is { IsCommon: false } held && !IsTheirs(held)) continue;
+            Arrive(id, Land.Around(x), StandingAt(_lands, id, x));
+            return true;
+        }
+        // It is claimed all the way round, so there is nowhere left in it to be put down.
+        Arrive(WakesAt.Id, WakesAt.X, WakesAt.Row);
         return true;
     }
 
@@ -221,7 +225,21 @@ public sealed class Journey
     internal static bool AreClose((double X, double Feet) one, (double X, double Feet) other) => Math.Abs(Land.Between(one.X, other.X)) < 1.8 && Math.Abs(one.Feet - other.Feet) < 2.5;
 
     /// <summary>The land under your feet, if it is somebody's.</summary>
-    public Claim? Ground => _claims.At(Here, Body.Column);
+    public Stronghold? Ground => _claims.At(Here, Body.Column);
+
+    /// <summary>Whether land is their own, or their team's.</summary>
+    public bool IsTheirs(Stronghold land) => _claims.IsTheirs(Name, land);
+
+    /// <summary>Everyone in their team, themselves too. Empty if they are on their own.</summary>
+    public IReadOnlyList<string> Team => _claims.Teams.Of(Name);
+
+    /// <summary>What would come of setting their claim stone down at a spot, or null if it can't be put there at all.</summary>
+    public (ClaimOutcome Outcome, Stronghold? Land)? ForeseeClaim(Spot spot) =>
+        !CanPlace(spot, Tile.ClaimStone) ? null : Curtain.IsWhole ? _claims.Foresee(Name, Here, spot.X, spot.Row) : (ClaimOutcome.InShadow, null);
+
+    /// <summary>The claim at a spot, if the stone standing there is a teammate's. Only they may take it up.</summary>
+    public Claim? TeammatesStone(Spot spot) =>
+        TileAt(spot.X, spot.Row) == Tile.ClaimStone && _claims.At(Curtain.At(spot.X), spot.X)?.StoneAt(spot.X, spot.Row) is { } claim && claim.Holder != Name && _claims.Teams.AreTogether(claim.Holder, Name) ? claim : null;
 
     public bool CanPlace(Spot spot, Tile tile) =>
         tile.IsPlaceable() && Has(tile) > 0
@@ -277,7 +295,7 @@ public sealed class Journey
     public bool CanOpen(Spot spot) => Fallen <= 0 && Near(spot) && TileAt(spot.X, spot.Row).IsChest() && Allows(_claims.MayBuild, spot);
 
     /// <summary>Whose land a chest is on, if either half of it is on anybody's.</summary>
-    public Claim? LandOf(Chest chest) => _claims.At(chest.Dimension, chest.X) ?? (chest.IsDouble ? _claims.At(chest.Dimension, chest.X + 1) : null);
+    public Stronghold? LandOf(Chest chest) => _claims.At(chest.Dimension, chest.X) ?? (chest.IsDouble ? _claims.At(chest.Dimension, chest.X + 1) : null);
 
     /// <summary>The nearest chest they could open.</summary>
     public Spot? ChestNear()
@@ -407,26 +425,27 @@ public sealed class Journey
         foreach (var (item, count) in _chests.Break(id, spot.X, spot.Row, tile).OrderByDescending(h => h.Item))
         {
             Gain(item, count);
-            Emptied = (tile.OtherHalf() is not null, _claims.At(id, spot.X)?.Holder);
+            Emptied = (tile.OtherHalf() is not null, _claims.At(id, spot.X));
         }
         if (tile.OtherHalf() is { } off && _lands.At(id, spot.X + off)[spot.Row].OtherHalf() == -off) _lands.Change(id, spot.X + off, spot.Row, Tile.Chest);
     }
 
     private void ReturnStone(Spot spot)
     {
-        if (_claims.At(Curtain.At(spot.X), spot.X) is { } claim && claim.X == Land.Around(spot.X) && claim.Row == spot.Row && _claims.Remove(claim.Holder)) Unclaimed = claim.Holder;
+        if (_claims.At(Curtain.At(spot.X), spot.X) is not { } land || land.StoneAt(spot.X, spot.Row) is not { } claim || !_claims.Remove(claim.Holder)) return;
+        Unclaimed = (claim, land.Wide - (land.Without(claim.Holder)?.Wide ?? 0));
     }
 
     /// <summary>A change belongs to the dimension of the column it was made in, even when the next column is somewhere else.</summary>
     private void Change(Spot spot, Tile tile) => _lands.Change(Curtain.At(spot.X), spot.X, spot.Row, tile);
 
-    /// <summary>A door is no obstacle to whoever may build there: on claimed land its holder, and on wild land anyone.</summary>
+    /// <summary>A door is no obstacle to whoever may build there: on claimed land its holders and their team, and on wild land anyone.</summary>
     private Tile PassableAt(int x, int row) => TileAt(x, row) is var tile && tile == Tile.Door && _claims.MayBuild(Name, Curtain.At(x), x) ? Tile.Air : tile;
 
     private bool IsTooHard(Spot spot) => ColumnAt(spot.X) is var column && !Tools.CanBreak(column[spot.Row], column.IsNatural(spot.Row), Pack, Character);
 
     private bool MightDig(Spot spot) =>
-        spot.Row is >= 0 and < Column.Height && Near(spot) && TileAt(spot.X, spot.Row).DigTime() is not null && Allows(_claims.MayDig, spot);
+        spot.Row is >= 0 and < Column.Height && Near(spot) && TileAt(spot.X, spot.Row).DigTime() is not null && Allows(_claims.MayDig, spot) && TeammatesStone(spot) is null;
 
     /// <summary>Whether a rule about land allows them something at a square. A double chest is on the land of both its halves.</summary>
     private bool Allows(Func<string, DimensionId, int, bool> rule, Spot spot) =>

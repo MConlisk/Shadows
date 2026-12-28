@@ -145,7 +145,7 @@ public class FightTests(ITestOutputHelper output)
         Assert.Equal(Entry.NameTaken, realm.Join("a thief", "alder", false, out _));
         // The same person under a new name still holds their land.
         Assert.Equal(Entry.Welcome, realm.Join("key of ash", "Aspen", false, out var aspen));
-        Assert.Equal("Aspen", realm.Claims.At(Any.Middle, 9)!.Holder);
+        Assert.Equal("Aspen", realm.Claims.At(Any.Middle, 9)!.Claims[0].Holder);
         Assert.Equal(0, aspen!.Journey.Has(Tile.ClaimStone));
         Assert.Equal(Entry.Welcome, realm.Join("a thief", "ash", false, out _));
         Assert.Null(realm.Claims.Of("ash"));

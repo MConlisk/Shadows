@@ -127,13 +127,13 @@ public class WorldTests
     {
         var realm = Any.NewRealm(mode: Mode.Hardcore);
         realm.Leave("birch", Any.Middle, 7.5, 300, [(Tile.Gold, 2)]);
-        // The same as now, but for its number and the count of chests at its end.
-        var before = Bytes(realm)[..^4];
+        // The same as now, but for its number and the counts of chests and of teams at its end.
+        var before = Bytes(realm)[..^8];
         before[3] = (byte)'4';
         var back = SavedRealm.Read(new MemoryStream(before));
         Assert.Equal((Mode.Hardcore, 1), (back.Mode, back.Bundles.Count));
         Assert.Empty(back.Chests.Filled);
-        before[3] = (byte)'8';
+        before[3] = (byte)'9';
         Assert.Contains("newer", Assert.Throws<InvalidDataException>(() => SavedRealm.Read(new MemoryStream(before))).Message);
     }
 
@@ -144,9 +144,9 @@ public class WorldTests
         var ash = Any.Enter(realm, "ash");
         ash.Quests.Restore(3, []);
         ash.Journey.Pack.Add(Tile.Stone, 5000);
-        // The same as now, but for its number and the last seventeen bytes about its one player.
+        // The same as now, but for its number, the last seventeen bytes about its one player, and the count of teams at its end.
         var now = Bytes(realm);
-        byte[] before = [.. now[..^25], .. now[^8..]];
+        byte[] before = [.. now[..^29], .. now[^12..^4]];
         before[3] = (byte)'5';
         var back = SavedRealm.Read(new MemoryStream(before));
         Assert.Equal(Entry.Welcome, back.Join("key of ash", "ash", false, out var again));
@@ -166,8 +166,8 @@ public class WorldTests
         realm.Dress(ash, chosen);
         var now = Bytes(realm);
         Assert.Equal(ash.Journey.Character.State, Back(now));
-        // From before anyone could choose: the same, but for its number and the last eight bytes about its one player.
-        byte[] before = [.. now[..^16], .. now[^8..]];
+        // From before anyone could choose: the same, but for its number, the last eight bytes about its one player, and the count of teams at its end.
+        byte[] before = [.. now[..^20], .. now[^12..^4]];
         before[3] = (byte)'6';
         Assert.Equal(ash.Journey.Character.State with { Looks = Looks.Of("ash") }, Back(before));
 

@@ -9,9 +9,9 @@ public static class SavedRealm
 {
     /// <summary>"SHW", and after it a digit for the version.</summary>
     private const uint Mark = 0x574853;
-    private const int Version = 7;
+    private const int Version = 8;
     /// <summary>The version that first had each of these. Before stones a claim was a whole dimension, with no spot to put one on.</summary>
-    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6, Appearances = 7;
+    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6, Appearances = 7, Teams = 8;
     /// <summary>What a job done before there was anything to learn from it counts for now.</summary>
     private const int OldJob = 50;
     private const int Most = 1 << 24;
@@ -24,16 +24,8 @@ public static class SavedRealm
         w.Write(Land.Version);
         w.Write(realm.Seed);
         w.Write((byte)realm.Mode);
-        w.Write(realm.Claims.All.Count);
-        foreach (var claim in realm.Claims.All)
-        {
-            w.Write(claim.Holder);
-            w.Write(claim.Dimension.Code);
-            w.Write(claim.X);
-            w.Write(claim.Row);
-            w.Write(claim.West);
-            w.Write(claim.East);
-        }
+        w.Write(realm.Claims.Strongholds.Count());
+        foreach (var land in realm.Claims.Strongholds) WriteStronghold(w, land);
         w.Write(realm.Claims.Grown.Count);
         foreach (var (player, reach) in realm.Claims.Grown)
         {
@@ -74,6 +66,12 @@ public static class SavedRealm
         var chests = realm.Chests.Filled.ToArray();
         w.Write(chests.Length);
         foreach (var chest in chests) WriteChest(w, chest);
+        w.Write(realm.Claims.Teams.All.Count());
+        foreach (var team in realm.Claims.Teams.All)
+        {
+            w.Write(team.Count);
+            foreach (var player in team) w.Write(player);
+        }
     }
 
     /// <summary>Reads a save. Throws <see cref="InvalidDataException"/>, and nothing else, if it can't be trusted.</summary>
@@ -93,7 +91,7 @@ public static class SavedRealm
             var shared = version >= ManyPlayers;
 
             var claims = new ClaimBook();
-            if (version >= Stones) ReadClaims(r, claims);
+            if (version >= Stones) ReadClaims(r, claims, version >= Teams);
             else
             {
                 // Their stones go back to their hands, to be set down where they choose.
@@ -136,6 +134,13 @@ public static class SavedRealm
                     : edits.At(chest.Dimension, chest.X, chest.Row) == Tile.Chest;
                 Demand(stands && realm.Chests.Restore(chest), "There is no chest where one was filled.");
             }
+            for (var n = version >= Teams ? Count(r) : 0; n > 0; n--)
+            {
+                var team = new List<string>();
+                for (var m = Count(r); m > 0 && team.Count <= TeamBook.Most; m--) team.Add(r.ReadString());
+                Demand(claims.Teams.Restore(team), "A team is damaged.");
+            }
+            Demand(claims.Strongholds.All(l => l.Claims.All(c => claims.Teams.AreTogether(c.Holder, l.Claims[0].Holder))), "A stronghold is held by people who aren't together.");
             return realm;
         }
         catch (Exception e) when (e is EndOfStreamException or ArgumentException or FormatException or IOException)
@@ -231,7 +236,27 @@ public static class SavedRealm
         return (finished, quests);
     }
 
-    internal static Claim ReadClaim(BinaryReader r) => new(r.ReadString(), Id(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
+    internal static void WriteStronghold(BinaryWriter w, Stronghold land)
+    {
+        w.Write((byte)land.Claims.Count);
+        foreach (var claim in land.Claims)
+        {
+            w.Write(claim.Holder);
+            w.Write(claim.Dimension.Code);
+            w.Write(claim.X);
+            w.Write(claim.Row);
+            w.Write(claim.West);
+            w.Write(claim.East);
+        }
+    }
+
+    /// <param name="isShared">Before there were teams every stone stood alone, and nothing was said about how many there were.</param>
+    internal static Stronghold ReadStronghold(BinaryReader r, bool isShared = true)
+    {
+        var claims = new Claim[isShared ? Math.Min((int)r.ReadByte(), TeamBook.Most + 1) : 1];
+        for (var n = 0; n < claims.Length; n++) claims[n] = new(r.ReadString(), Id(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
+        return Stronghold.From(claims) ?? throw new InvalidDataException("Nobody could hold that land.");
+    }
 
     internal static DimensionId Id(BinaryReader r)
     {
@@ -240,9 +265,9 @@ public static class SavedRealm
         return new DimensionId(code);
     }
 
-    private static void ReadClaims(BinaryReader r, ClaimBook claims)
+    private static void ReadClaims(BinaryReader r, ClaimBook claims, bool areShared)
     {
-        for (var n = Count(r); n > 0; n--) Demand(claims.Restore(ReadClaim(r)), "Two claims conflict.");
+        for (var n = Count(r); n > 0; n--) Demand(claims.Restore(ReadStronghold(r, areShared)), "Two claims conflict.");
         for (var n = Count(r); n > 0; n--) Demand(claims.RestoreReach(r.ReadString(), r.ReadInt32()), "A player's reach is damaged.");
     }
 

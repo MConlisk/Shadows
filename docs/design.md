@@ -8,6 +8,7 @@
 - There are two modes. In **hardcore** you drop everything when you die, and your stronghold can be attacked. In **normal**
   you keep your things, and your claim stone protects your stronghold.
 - Things are made at workstations, and workstations can be upgraded to make better things.
+- Players can team up, and set their claim stones side by side to hold a bigger stronghold together.
 - Anyone can host a world, on their own computer or on a server online. There is no official server.
 - Whatever is built shows in the dimensions around it, less like itself with every click.
 - Dimensions work like a combination lock. With enough dials and enough notches there are more than anyone could use up.
@@ -65,19 +66,55 @@ where the vault is, turn the dial back and be standing inside. So if the border 
 a claim, it waits and falls at the claim's far edge. You can still walk to a claim from anywhere, but you arrive outside
 it and have to deal with its walls. A test plays that raider, with a claim and without one.
 
-- Only the holder can build on claimed land.
-- In a normal world only the holder can dig there either. In a hardcore one anyone can, but others take six times as long:
+- Only the holder, and the holder's [team](#teams), can build on claimed land.
+- In a normal world only they can dig there either. In a hardcore one anyone can, but others take six times as long:
   breaking in is always possible and never quick.
 - A claim starts 24 squares wide on each side of the stone and can grow to 256. Finishing quests is what makes it grow.
 - Growth belongs to the player and not to the stone, so it isn't lost when the stone is broken or moved.
 - Several people can hold land in one dimension, but claims never overlap, and growth stops where a neighbour's begins.
+- With your claim stone in hand, green lights show where the land would end if you set it down where you are pointing.
+
+## Teams
+
+P shows who else is here. Ask someone to team up, and when they say yes you are a team.
+
+![A team of four, whose claim stones hold 303 squares together](team.png)
+
+**Claim stones that touch are one stronghold.** Where a stone is set decides where its land goes, and its owner's level
+decides how much there is:
+
+| Set | What it adds |
+|---|---|
+| to the east of the others | all its land on the east: twice what it holds on each side when it stands alone |
+| to the west | the same, on the west |
+| above, below or between them | its usual land on each side |
+| where one side has no room left | all of it on the other side |
+
+So stones in a row hold exactly what they would hold apart, and the team chooses which way to grow. Corners count as touching.
+
+**Break one stone, and only the land it added is lost.** What each stone adds is settled when it is set down, and only its
+owner's jobs change it. The land shrinks from the edge by that much, and the other stones keep all of theirs, even
+if the one that is gone stood between them. A test builds strongholds at random, breaks
+any one of the stones, and checks.
+
+- Everyone in a team can build, dig, and open doors and chests on the land of any of them. They can't hurt each other.
+- Nobody can take up a teammate's stone. Only its owner can, or in a hardcore world somebody from outside who breaks it.
+- Whoever has no stone standing wakes at the team's stronghold, and B leads them there.
+- Everyone in the team who is playing hears of it when a stone is broken or a chest is robbed.
+- A team has at most 8 people, and nobody is in two. Whoever asked first leads it. Anyone in it can ask others in, anyone can
+  leave, and only the leader can send someone away. When the leader goes, whoever has been in it longest leads it.
+- Whoever leaves takes their stone with them if it stood with the others, and its land is wild again. A stone that stands alone stays.
+- A stronghold can be half as wide as its dimension at most, which leaves room for others, and for getting there.
+- The stones of one stronghold stand within 8 columns. Otherwise a team could stretch its land across a dimension by taking up one stone after
+  another and setting it down further along.
+- The only teams a guest is told about are their own. Of everyone else they learn only whether they have one.
 
 ## Two modes
 
 | | Normal | Hardcore |
 |---|---|---|
 | When you fall | you keep all you carry | it all stays where you fell, and whoever picks it up has it |
-| Your land | nobody else can break anything on it | anyone can break in, slowly |
+| Your land, and your team's | nobody else can break anything on it | anyone can break in, slowly |
 | Your chests | nobody else can open or break them | nobody else can open them, but anyone can break them, slowly |
 | Fighting other people | anywhere but the town and claimed land | anywhere but the town |
 | Everything else, and how much you can carry | the same | the same |
@@ -173,7 +210,7 @@ what the next level is for before paying for it.
 | Builder's bench | work bench | 3 | ladders, doors and lamps; then brick and glass; then bound brick |
 
 - A bench is upgraded where it stands, and keeps its level when it is dug up and moved.
-- You can work at someone else's bench, if they let you in, but not upgrade it on their land.
+- You can work at someone else's bench, if they let you in, but not upgrade it on their land unless you are in their team.
 - Enhancing takes half as much again of the metal, and coal. Hide takes shell instead.
 - Hide and shell come from beasts: hide from tuskers and gloamhounds, shell from skitters and husks. Lampmoths leave a
   dust that makes better lamps.
@@ -199,7 +236,7 @@ A weapon has to be in your hand, because swinging and digging are the same butto
 one more line and one more level on each bench. A test starts with bare hands and nothing else, and checks that
 everything in the game can be reached.
 
-Doors open to whoever holds the land, and on wild land to anyone. Beasts can't open them. In echoes a door wears down to an
+Doors open to whoever holds the land and to their team, and on wild land to anyone. Beasts can't open them. In echoes a door wears down to an
 opening like any other. Ladders hold you where you stop, and a hole one square wide is enough to climb through.
 
 ## Keeping things
@@ -212,9 +249,9 @@ A chest is made at a work bench from 10 wood and wants a floor to stand on. It h
 **Two side by side become one,** with 40 places. A third beside them stands alone until it has a neighbour of its own. It
 is in the land itself which half is which, so everyone sees the same pairs and nothing has to be worked out again.
 
-- A chest opens to whoever may build where it stands, just as a door does: on claimed land its holder, and on wild land anyone.
+- A chest opens to whoever may build where it stands, just as a door does: on claimed land its holder and their team, and on wild land anyone.
 - Anyone else has to dig it up. In a normal world they can't, and in a hardcore one it takes them six times as long. Its
-  holder is told, if they are playing.
+  holder and their team are told, if they are playing.
 - Digging up a chest gives you what was in it, and what you can't carry lies at your feet. Dig up half of a double one and the other half keeps all it has room for, so
   a raider after everything has to break both.
 - If a border runs between two halves, both are on the claimed side of it. Two chests with a border between them never join.
@@ -296,8 +333,8 @@ Where a beast lives is read off the dials, so finding one means turning the righ
 ## Fighting
 
 A weapon hits what is in front of it, in your own dimension, with no wall between. The same goes for people, except in town, and
-in a normal world except on claimed land. Whoever falls lies still for a few seconds, then wakes at their claim stone, or in
-town.
+in a normal world except on claimed land. Teammates can't hurt each other. Whoever falls lies still for a few seconds, then wakes at their claim stone, or
+at their team's if they carry theirs, or in town.
 
 A sword is quicker, and a spear reaches further. Two people in the same grade of sword and armor take about ten blows to settle it, whatever
 the grade, and more if they are tough. Armor that is worth 100 halves a blow, and 300 quarters it, so more always helps but nobody can't be hurt.
@@ -318,8 +355,8 @@ the tests, 30 seconds of running, jumping and shifting over a slow connection ne
 blow taken.
 
 **The combination stays secret.** Guests are told only about dimensions within six clicks of what they can see, and
-forget them again at fourteen. Sending everything would be simpler, but then a changed copy of the game could list every
-stronghold and how to reach it.
+forget them again at fourteen. Their own and their team's strongholds are the exception: those they always know. Sending
+everything would be simpler, but then a changed copy of the game could list every stronghold and how to reach it.
 
 **Little is sent.** Land is made at both ends, so only changes travel: about 3 to 5 KB a second for each player. It goes over
 TCP, because all of it matters and has to arrive in order, and one TCP port is the easiest thing to open on a home router.
@@ -352,12 +389,9 @@ the one player they held.
 ## Where it stands
 
 Working: finding, shifting, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
-quests, beasts, fighting, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, both modes, hosting, joining, talking, saving.
+quests, beasts, fighting, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, teams, both modes, hosting, joining, talking, saving.
 
-Next: teams. Players who team up set their claim stones next to each other, and the land they hold together is worked out
-from how the stones are arranged and the level of each.
-
-After that: building parts that move and work, which only builders can make. A back wall with a track on it, and a platform
+Next: building parts that move and work, which only builders can make. A back wall with a track on it, and a platform
 fixed to the track, make an elevator. Buttons and detectors go on back walls too, and set off elevators, lights,
 drawbridges and the like.
 
@@ -379,6 +413,8 @@ These are placeholders until they are chosen properly:
 - **What the attributes and classes are.** That strength sets how much you can carry, that attributes decide what you can use and
   make, and that class decides what you can make as well, was chosen. The other three attributes, the four classes, how they grow
   and every number are guesses. That only builders will make the parts that move was chosen too.
-- **Who else your doors and chests open to.** Only you, for now. Teams will want more.
+- **How teams work.** That stones set side by side make one stronghold, that its size comes from how they are arranged and the level of
+  each, and that a broken stone costs only its own share, was chosen. Which way each adds its land, 8 to a team, half a dimension at most, who can
+  send others away, and that doors and chests open to the whole team are guesses.
 - **How much land each quest is worth,** and how many it takes. Now 3 to 12 squares each side a quest, up to 256.
 - **The beasts.** Their kinds, names, strength and homes.

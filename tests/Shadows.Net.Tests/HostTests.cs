@@ -140,6 +140,110 @@ public class HostTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_team_is_told_where_its_strongholds_are_and_nobody_else_is()
+    {
+        var realm = new Realm(random: new Random(5)) { Arrivals = (Table.Middle, 0) };
+        var secret = Table.Middle.Turn(Dial.Ore, 5).Turn(Dial.Soil, 5);
+        using var table = new Table(realm);
+        var (ash, birch, cedar) = (table.Seat("ash", () => 3), table.Seat("birch", () => 4), table.Seat("cedar"));
+        table.Run(30);
+        realm.Claims.Place("ash", secret, 3000, 299);
+        table.Run(20);
+        Assert.Equal((1, null, null), (ash.Claims.All.Count(), birch.Claims.Of("ash"), cedar.Claims.Of("ash")));
+
+        ash.TeamUp("birch");
+        table.Run(20);
+        Assert.Equal(Bond.AskedYou, Assert.Single(birch.Company, p => p.Name == "ash").Bond);
+        Assert.Equal(new Notice(NoticeKind.TeamAsked, "ash"), Notices(birch).Last());
+        birch.TeamUp("ash");
+        table.Run(20);
+        Assert.Equal(["ash", "birch"], birch.Claims.Teams.Of("birch"));
+        Assert.Equal(secret, birch.Claims.HomeOf("birch")!.Dimension);
+        realm.Claims.Place("birch", secret, 3001, 299);
+        realm.Claims.Grow("ash", 10);
+        table.Run(20);
+        foreach (var guest in new[] { ash, birch }) Assert.Equal(realm.Claims.StrongholdOf("ash")!.Claims, guest.Claims.StrongholdOf("birch")!.Claims);
+        Assert.Empty(cedar.Claims.All);
+        // Where it is, but not what has been built there, until they come near.
+        realm.Lands.Change(secret, 3002, 300, Tile.Stone);
+        table.Run(10);
+        Assert.Empty(birch.Edits!.Touched);
+
+        // Going there and far away again, they still know of it. Someone else only knew while they were near.
+        foreach (var name in new[] { "birch", "cedar" }) table[name].Journey.Curtain.Jump(secret, 0);
+        table.Run(30);
+        Assert.Equal((2, 1), (birch.Claims.All.Count(), cedar.Claims.Strongholds.Count()));
+        foreach (var name in new[] { "birch", "cedar" }) table[name].Journey.Curtain.Jump(secret.Turn(Dial.Hills, 6).Turn(Dial.Water, 8).Turn(Dial.Crags, 7), 0);
+        table.Run(60);
+        Assert.Equal((2, 0), (birch.Claims.All.Count(), cedar.Claims.All.Count()));
+
+        birch.PartWith("birch");
+        table.Run(20);
+        Assert.Empty(birch.Claims.All);
+        Assert.Empty(birch.Claims.Teams.All);
+        Assert.Equal((1, 1), (birch.Journey!.Has(Tile.ClaimStone), ash.Claims.All.Count()));
+        Assert.Equal(realm.Claims.StrongholdOf("ash")!.Wide, ash.Claims.StrongholdOf("ash")!.Wide);
+        Assert.Equal([GuestState.Inside, GuestState.Inside, GuestState.Inside], new[] { ash, birch, cedar }.Select(g => g.State));
+
+        static List<Notice> Notices(Guest guest)
+        {
+            var all = new List<Notice>();
+            while (guest.TryGetNotice(out var notice)) all.Add(notice);
+            return all;
+        }
+    }
+
+    /// <summary>Teams form and break up, stones come and go and people jump between dimensions, and every guest's own book of claims goes on agreeing with the host's.</summary>
+    [Fact]
+    public void Whatever_teams_do_every_guest_knows_just_what_they_should() =>
+        Gen.Select(Gen.Int[0, 3], Gen.Int[0, 9], Gen.Int[0, 3], Gen.Int[0, 6], Gen.Int[0, 25]).Array[10, 50].Sample(deeds =>
+        {
+            var realm = new Realm(random: new Random(5)) { Arrivals = (Table.Middle, 0) };
+            // Near enough to each other in part to be told of together, and the rest far away.
+            DimensionId[] places = [Table.Middle, Table.Middle.Turn(Dial.Ore, 1), Table.Middle.Turn(Dial.Ore, 5).Turn(Dial.Soil, 5), Table.Middle.Turn(Dial.Hills, 6).Turn(Dial.Water, 8).Turn(Dial.Crags, 7)];
+            using var table = new Table(realm);
+            string[] names = ["ash", "birch", "cedar", "elm"];
+            Guest[] guests = [table.Seat("ash", () => 2), table.Seat("birch"), table.Seat("cedar"), table.SeatOwner("elm")];
+            table.Run(8);
+            foreach (var (who, deed, with, x, wait) in deeds)
+            {
+                switch (deed)
+                {
+                    case < 3:
+                        guests[who].TeamUp(names[with]);
+                        guests[with].TeamUp(names[who]);
+                        break;
+                    case 3: guests[who].PartWith(names[with]); break;
+                    case 4: realm.Claims.Remove(names[who]); break;
+                    case 5: realm.Claims.Grow(names[who], 5); break;
+                    case 6: table[names[who]].Journey.Curtain.Jump(places[with], 0); break;
+                    default:
+                        var beside = realm.Claims.Of(names[with]);
+                        realm.Claims.Place(names[who], beside?.Dimension ?? places[with], beside is null ? 40 * x : beside.X + x % 3 - 1, beside is null ? 300 : beside.Row + 1);
+                        break;
+                }
+                table.Run(wait);
+            }
+            table.Run(40);
+            for (var n = 0; n < guests.Length; n++)
+            {
+                Assert.True(guests[n].State == GuestState.Inside, guests[n].Ending);
+                var (host, view) = (realm.Claims, table[names[n]].Journey.Curtain.InView.ToArray());
+                Assert.Equal(host.Teams.Of(names[n]), guests[n].Claims.Teams.Of(names[n]));
+                foreach (var land in host.Strongholds)
+                {
+                    var known = guests[n].Claims.Strongholds.SingleOrDefault(l => l.Claims[0] == land.Claims[0]);
+                    if (known is not null) Assert.Equal(land.Claims, known.Claims);
+                    else Assert.False(host.IsTheirs(names[n], land) || view.Any(v => v.ClicksTo(land.Dimension) <= 6), $"{names[n]} wasn't told of {land.Claims[0]}");
+                    // They have been far from it for long enough, and it isn't their team's.
+                    if (!host.IsTheirs(names[n], land) && view.All(v => v.ClicksTo(land.Dimension) > 14)) Assert.Null(known);
+                }
+                // And they know of nothing that isn't so.
+                Assert.All(guests[n].Claims.All, c => Assert.Equal(c, host.Of(c.Holder)));
+            }
+        }, iter: 60);
+
+    [Fact]
     public void Nobody_can_move_faster_than_time()
     {
         using var table = new Table();

@@ -26,6 +26,7 @@ internal sealed class Stage : IDisposable
         PackPanel = new PackPanel(_batch, _sheet, Pen);
         CharacterPanel = new CharacterPanel(_batch, _sheet, Pen, _people);
         Creator = new Creator(_batch, _sheet, Pen, _people);
+        TeamPanel = new TeamPanel(Pen);
     }
 
     public View View { get; } = new();
@@ -37,8 +38,9 @@ internal sealed class Stage : IDisposable
     public PackPanel PackPanel { get; }
     public CharacterPanel CharacterPanel { get; }
     public Creator Creator { get; }
+    public TeamPanel TeamPanel { get; }
     /// <summary>Everything a key opens over the land.</summary>
-    public IReadOnlyList<IPanel> Panels => [Workshop, PackPanel, CharacterPanel, Creator];
+    public IReadOnlyList<IPanel> Panels => [Workshop, PackPanel, CharacterPanel, Creator, TeamPanel];
     public RenderTarget2D Frame => _frame ?? throw new InvalidOperationException("The stage isn't set yet.");
 
     public void Set()

@@ -34,6 +34,8 @@ internal sealed record HudState
     /// <summary>What you are in the middle of typing, if you are.</summary>
     public string? Draft { get; init; }
     public string? Message { get; init; }
+    /// <summary>Someone who would like to be in a team with you, and is waiting to hear.</summary>
+    public string? Waiting { get; init; }
     public string? FelledBy { get; init; }
     public string? Speed { get; init; }
     public bool Help { get; init; }
@@ -116,7 +118,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
     private void DrawPlace(Journey journey, View view, HudState s)
     {
         var here = journey.Here;
-        var whose = journey.Ground is not { } claim ? "wild" : claim.IsCommon ? "the town" : claim.Holder == journey.Name ? "yours" : $"{claim.Holder}'s";
+        var whose = journey.Ground is not { } land ? "wild" : land.IsCommon ? "the town" : !journey.IsTheirs(land) ? Words.Whose(land) : land.Claims.Count == 1 && land.Of(journey.Name) is not null ? "yours" : "your team's";
         pen.Text($"{here}", 6, view.Size.Y - 19, Pen.Ink);
         if (!journey.Curtain.IsWhole) pen.Text($"{journey.Curtain.Heading}  ahead", 6, view.Size.Y - 33, Pen.Quiet);
 
@@ -179,13 +181,21 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
         }
     }
 
-    /// <summary>Says so for as long as there is something to decide about yourself.</summary>
+    /// <summary>Says so for as long as there is something to decide about yourself, or somebody to answer.</summary>
     private void DrawPromise(Journey journey, View view, HudState s)
     {
         var you = journey.Character;
-        if (s.Panel is not null || s.Chest is not null || s.Talk is not null || s.Help || (you.Class != CharacterClass.None && !Character.Attributes.Any(you.CanRaise))) return;
-        var words = you.Class == CharacterClass.None ? "K  choose what you are" : $"K  {Words.Count(you.Unspent, "point")} to spend";
-        pen.Text(words, view.Size.X - 6 - pen.Width(words), 66, Pen.Lit);
+        if (s.Panel is not null || s.Chest is not null || s.Talk is not null || s.Help) return;
+        var y = 66;
+        if (s.Waiting is { } who) Say($"P  {who} wants to team up", Pen.Good);
+        if (you.Class == CharacterClass.None) Say("K  choose what you are", Pen.Lit);
+        else if (Character.Attributes.Any(you.CanRaise)) Say($"K  {Words.Count(you.Unspent, "point")} to spend", Pen.Lit);
+
+        void Say(string words, Color ink)
+        {
+            pen.Text(words, view.Size.X - 6 - pen.Width(words), y, ink);
+            y += Line;
+        }
     }
 
     private void DrawSaid(View view, HudState s)
@@ -266,7 +276,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
             "T  make things: start by cutting trees for a work bench",
             "X  your weapon, or put it away: left click swings it",
             "C  take out your claim stone, then right click to claim land",
-            "K  what you are, and points to spend      I  what you carry",
+            "K  what you are      I  what you carry      P  your team, and who is here",
             "V  talk, or open a chest      Z  pick up what is lying here",
             "B  show the way home, or to town",
             "Enter  speak to others      F11  full screen      Esc  leave",

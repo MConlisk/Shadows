@@ -171,7 +171,7 @@ public sealed class Town
     private const int Apron = 8;
     private static int Length => Street.Sum(p => p[0].Length) + Gap * (Street.Length - 1) + 2 * Apron;
 
-    public bool Covers(DimensionId id, int x) => id == Dimension && Plot.Covers(x);
+    public bool Covers(DimensionId id, int x) => id == Dimension && IsNear(x, 0);
 
     public bool IsNear(int x, int within) => Land.Around(x - West + within) < Wide + 2 * within;
 

@@ -56,6 +56,9 @@ public sealed class Host : IDisposable
         public int QuestsSent { get; set; } = -1;
         public int CharacterSent { get; set; } = -1;
         public (Chest? Chest, int Changes) ChestSent { get; set; }
+        public int CompanySent { get; set; } = -1;
+        /// <summary>Whose claims they are told of wherever those are: their own, and their team's as they last heard who was in it.</summary>
+        public HashSet<string> Ours { get; } = [];
 
         public void Send(Tell tell) => Link.Send(Wire.Write(tell));
     }
@@ -71,12 +74,12 @@ public sealed class Host : IDisposable
                 if (s.Known.Contains(id)) s.Send(new Tell.Edit(id, x, row, tile));
                 else if (IsNear(s, id)) Share(s, id);
         };
-        realm.Claims.Changed += claim =>
+        realm.Claims.Changed += (claim, _) =>
         {
-            var stands = realm.Claims.Of(claim.Holder) == claim;
+            var land = realm.Claims.StrongholdOf(claim.Holder);
             foreach (var s in _sessions)
-                if (s.Known.Contains(claim.Dimension) || s.Traveller?.Name == claim.Holder) s.Send(stands ? new Tell.ClaimIs(claim) : new Tell.ClaimGone(claim.Holder));
-                else if (stands && IsNear(s, claim.Dimension)) Share(s, claim.Dimension);
+                if (s.Known.Contains(claim.Dimension) || s.Ours.Contains(claim.Holder) || land?.Claims.Any(c => s.Ours.Contains(c.Holder)) == true) s.Send(land is not null ? new Tell.LandIs(land) : new Tell.ClaimGone(claim.Holder));
+                else if (land is not null && IsNear(s, claim.Dimension)) Share(s, claim.Dimension);
         };
     }
 
@@ -187,7 +190,7 @@ public sealed class Host : IDisposable
         }
         s.Traveller = traveller;
         s.Send(new Tell.Welcome(Realm.Seed, Realm.Mode, traveller!.Name, s.IsOwner ? 1 : Beat));
-        if (Realm.Claims.Of(traveller.Name) is { } home) s.Send(new Tell.ClaimIs(home));
+        Introduce(s, traveller);
         Tend(s, traveller);
         if (!s.IsOwner) Tell("", $"{traveller.Name} is here.");
     }
@@ -220,6 +223,8 @@ public sealed class Host : IDisposable
             case Ask.Drop drop: Realm.Drop(t, drop.Item, drop.Count); break;
             case Ask.PickUp: Realm.PickUp(t); break;
             case Ask.Dress dress: Realm.Dress(t, dress.Looks); break;
+            case Ask.TeamUp team: Realm.TeamUp(t, team.With); break;
+            case Ask.PartWith part: Realm.PartWith(t, part.Who); break;
             case Ask.Say say when _tick - s.LastSpoke > 20:
                 var words = new string([.. say.Words.Where(c => !char.IsControl(c)).Take(Wire.LongestSaying)]).Trim();
                 if (words.Length == 0) break;
@@ -243,6 +248,7 @@ public sealed class Host : IDisposable
 
     private void Inform(Session s, Traveller t)
     {
+        if (s.CompanySent != Realm.CompanyChanges) Introduce(s, t);
         if (_tick % Tending == 0 || t.Journey.Curtain.Heading != s.Heading) Tend(s, t);
         if (s.CharacterSent != t.Journey.Character.Changes)
         {
@@ -269,6 +275,23 @@ public sealed class Host : IDisposable
         s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, [.. Realm.Around(t)]));
     }
 
+    /// <summary>
+    /// Tells a guest who else there is. They are told where their own team's strongholds are, however far off, and to
+    /// forget those of anyone who is no longer in it.
+    /// </summary>
+    private void Introduce(Session s, Traveller t)
+    {
+        s.CompanySent = Realm.CompanyChanges;
+        var company = Realm.Company(t);
+        s.Send(new Tell.CompanyIs(company));
+        var ours = company.Where(p => p.Bond is Bond.You or Bond.Teammate).Select(p => p.Name).ToHashSet();
+        bool IsSecret(string holder) => Realm.Claims.Of(holder) is { } claim && !s.Known.Contains(claim.Dimension);
+        foreach (var holder in s.Ours.Except(ours)) if (IsSecret(holder)) s.Send(new Tell.ClaimGone(holder));
+        foreach (var land in ours.Except(s.Ours).Where(IsSecret).Select(Realm.Claims.StrongholdOf).Distinct()) s.Send(new Tell.LandIs(land!));
+        s.Ours.Clear();
+        s.Ours.UnionWith(ours);
+    }
+
     /// <summary>Tells a guest about dimensions they have come near, and to forget those they have left.</summary>
     private void Tend(Session s, Traveller t)
     {
@@ -289,7 +312,7 @@ public sealed class Host : IDisposable
     {
         if (!s.Known.Add(id)) return;
         s.Send(new Tell.Page(id, Realm.Edits.Pack(id)));
-        foreach (var claim in Realm.Claims.All) if (claim.Dimension == id) s.Send(new Tell.ClaimIs(claim));
+        foreach (var land in Realm.Claims.Strongholds) if (land.Dimension == id) s.Send(new Tell.LandIs(land));
     }
 
     private void Tell(string who, string words)

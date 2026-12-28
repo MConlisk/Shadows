@@ -36,6 +36,10 @@ public abstract record Ask
     public sealed record PickUp : Ask;
     /// <summary>This is how I look from now on.</summary>
     public sealed record Dress(Looks Looks) : Ask;
+    /// <summary>I would like to be in a team with them. If they have asked me already, then we are.</summary>
+    public sealed record TeamUp(string With) : Ask;
+    /// <summary>Take them out of my team. It may be me.</summary>
+    public sealed record PartWith(string Who) : Ask;
 }
 
 /// <summary>Something the host says to a guest.</summary>
@@ -51,8 +55,12 @@ public abstract record Tell
     /// <summary>You have left this dimension so far behind that you won't be told about it any more.</summary>
     public sealed record Forget(DimensionId Id) : Tell;
     public sealed record Edit(DimensionId Id, int X, int Row, Tile Tile) : Tell;
-    public sealed record ClaimIs(Claim Claim) : Tell;
+    /// <summary>A stronghold, as it is now. Whatever else you knew of its holders' claims is over.</summary>
+    public sealed record LandIs(Stronghold Land) : Tell;
+    /// <summary>Someone's stone no longer stands, and what it added is wild. Any stones beside it hold what they held.</summary>
     public sealed record ClaimGone(string Holder) : Tell;
+    /// <summary>Everyone in your team, and everyone else who is here.</summary>
+    public sealed record CompanyIs(IReadOnlyList<Person> People) : Tell;
     /// <summary>How things stood after the host had done everything you wanted up to a tick.</summary>
     public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, IReadOnlyList<Sighting> Others) : Tell;
     public sealed record CharacterIs(CharacterState Character) : Tell;
@@ -69,7 +77,7 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 5;
+    public const int Protocol = 6;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
@@ -102,6 +110,8 @@ public static class Wire
             case Ask.Drop m: w.Write((byte)16); w.Write(m.Item.Code); w.Write(m.Count); break;
             case Ask.PickUp: w.Write((byte)17); break;
             case Ask.Dress m: w.Write((byte)18); w.Write(m.Looks.Code); break;
+            case Ask.TeamUp m: w.Write((byte)19); w.Write(m.With); break;
+            case Ask.PartWith m: w.Write((byte)20); w.Write(m.Who); break;
             default: throw new ArgumentOutOfRangeException(nameof(ask));
         }
     });
@@ -116,7 +126,7 @@ public static class Wire
             case Tell.Page m: w.Write((byte)4); w.Write(m.Id.Code); Bytes(w, m.Changes); break;
             case Tell.Forget m: w.Write((byte)5); w.Write(m.Id.Code); break;
             case Tell.Edit m: w.Write((byte)6); w.Write(m.Id.Code); w.Write((ushort)m.X); w.Write((ushort)m.Row); w.Write((byte)m.Tile); break;
-            case Tell.ClaimIs m: w.Write((byte)7); Put(w, m.Claim); break;
+            case Tell.LandIs m: w.Write((byte)7); SavedRealm.WriteStronghold(w, m.Land); break;
             case Tell.ClaimGone m: w.Write((byte)8); w.Write(m.Holder); break;
             case Tell.Moment m: w.Write((byte)9); Put(w, m); break;
             case Tell.PackIs m: w.Write((byte)10); SavedRealm.WritePack(w, m.Pack); break;
@@ -125,6 +135,7 @@ public static class Wire
             case Tell.Said m: w.Write((byte)13); w.Write(m.Who); w.Write(m.Words); break;
             case Tell.ChestIs m: w.Write((byte)14); w.Write(m.Chest is not null); if (m.Chest is { } chest) SavedRealm.WriteChest(w, chest); break;
             case Tell.CharacterIs m: w.Write((byte)15); SavedRealm.WriteCharacter(w, m.Character); break;
+            case Tell.CompanyIs m: w.Write((byte)16); w.Write((ushort)m.People.Count); foreach (var p in m.People) { w.Write(p.Name); w.Write((byte)p.Bond); w.Write(p.IsHere); w.Write(p.HasTeam); } break;
             default: throw new ArgumentOutOfRangeException(nameof(tell));
         }
     });
@@ -149,6 +160,8 @@ public static class Wire
         16 => new Ask.Drop(Thing(r), r.ReadInt32()),
         17 => new Ask.PickUp(),
         18 => new Ask.Dress(SavedRealm.ReadLooks(r)),
+        19 => new Ask.TeamUp(r.ReadString()),
+        20 => new Ask.PartWith(r.ReadString()),
         _ => throw new InvalidDataException("Nobody asks that."),
     });
 
@@ -160,7 +173,7 @@ public static class Wire
         4 => new Tell.Page(SavedRealm.Id(r), Bytes(r)),
         5 => new Tell.Forget(SavedRealm.Id(r)),
         6 => new Tell.Edit(SavedRealm.Id(r), Below(r.ReadUInt16(), Land.Width), Below(r.ReadUInt16(), Column.Height), One<Tile>(r)),
-        7 => new Tell.ClaimIs(SavedRealm.ReadClaim(r)),
+        7 => new Tell.LandIs(SavedRealm.ReadStronghold(r)),
         8 => new Tell.ClaimGone(r.ReadString()),
         9 => ReadMoment(r),
         10 => new Tell.PackIs(SavedRealm.ReadPack(r)),
@@ -169,6 +182,7 @@ public static class Wire
         13 => new Tell.Said(r.ReadString(), r.ReadString()),
         14 => new Tell.ChestIs(r.ReadBoolean() ? SavedRealm.ReadChest(r) : null),
         15 => new Tell.CharacterIs(SavedRealm.ReadCharacter(r)),
+        16 => new Tell.CompanyIs(Many(r, r.ReadUInt16(), MostOthers, r => new Person(r.ReadString(), One<Bond>(r), r.ReadBoolean(), r.ReadBoolean()))),
         _ => throw new InvalidDataException("No host says that."),
     });
 
@@ -203,16 +217,6 @@ public static class Wire
         }
         Spot? Next(int flag) => (flags & flag) == 0 ? null : Place(r);
         return want with { Dig = Next(8), Place = Next(16), Strike = Next(32) };
-    }
-
-    private static void Put(BinaryWriter w, Claim c)
-    {
-        w.Write(c.Holder);
-        w.Write(c.Dimension.Code);
-        w.Write(c.X);
-        w.Write(c.Row);
-        w.Write(c.West);
-        w.Write(c.East);
     }
 
     private static void Put(BinaryWriter w, Tell.Moment m)

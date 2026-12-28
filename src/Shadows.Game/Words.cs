@@ -14,13 +14,24 @@ internal static class Words
         NoticeKind.Claimed => $"This land is yours, {n.A} squares of it. Shadow can't cross it now.",
         NoticeKind.StoneInUse => "Your claim stone is already standing. Dig it up to move it.",
         NoticeKind.TooClose => "Someone else's land is here, or too near.",
+        NoticeKind.SetBeside => "This is your team's land already. Set your stone so that it touches one of theirs, and it adds to it.",
+        NoticeKind.Widest => "Your team's stronghold is as wide as one can be: half of the dimension.",
+        NoticeKind.Combined => $"{(n.Who.Length > 0 ? $"{n.Who} has set a claim stone with your team's. It" : "Your claim stone stands with your team's, and")} adds {n.B} squares. Together you hold {n.A}.",
+        NoticeKind.TeamStoneGone => $"{n.Who}'s claim stone has been {(n.B == 1 ? "broken!" : "taken up.")} The {n.A} squares it held are wild again.",
+        NoticeKind.TeamAsked => $"{n.Who} {(n.A == 1 ? "would like you in their team" : "wants to team up with you")}. Press P to say yes.",
+        NoticeKind.TeamJoined when n.A == 1 => $"You are in a team with {n.Who} now. What any of you claims, you can all build on.",
+        NoticeKind.TeamJoined => $"{n.Who} is in your team now. What any of you claims, you can all build on.",
+        NoticeKind.TeamLeft => $"{n.Who} {(n.A == 1 ? "has been sent away from" : "has left")} your team.",
+        NoticeKind.TeamOver => n.Who.Length > 0 ? $"{n.Who} has sent you away from the team." : "You have left the team.",
+        NoticeKind.TeamFull => $"There are {TeamBook.Most} in that team already, and that is all it can have.",
+        NoticeKind.TeamElsewhere => $"{n.Who} is in another team. One of you would have to leave yours first.",
         NoticeKind.InShadow => "You are between dimensions. Walk on until you have arrived, then claim.",
         NoticeKind.StoneBack when n.Who.Length > 0 => $"{n.Who} has broken your claim stone! It is back in your hands, and the land it held is wild.",
-        NoticeKind.StoneBack => "Your claim stone is back in your hands. The land it held is wild again.",
+        NoticeKind.StoneBack => "Your claim stone is back in your hands, and the land it held is wild again.",
         NoticeKind.Echo => "That was only an echo of something built in a dimension nearby. There is nothing in it to keep.",
         NoticeKind.QuestTaken => "Taken. It is on your list until you bring it back done.",
         NoticeKind.LogFull => $"You have {QuestLog.Most} jobs already. Finish one, or give one up.",
-        NoticeKind.QuestDone => $"Well done! Your claim now reaches {Count(n.A, "square")} further each way, and here {(n.B == 1 ? "is a lamp" : $"are {n.B} lamps")}.",
+        NoticeKind.QuestDone => $"Well done! Your claim stone holds {2 * n.A} squares more from now on, and here {(n.B == 1 ? "is a lamp" : $"are {n.B} lamps")}.",
         NoticeKind.Fell when n.Who.Length > 0 => $"{n.Who} brought you down.",
         NoticeKind.Fell => $"A {Of((BeastKind)(n.A - 1))} brought you down.",
         NoticeKind.Felled => $"You brought down {n.Who}.",
@@ -181,7 +192,7 @@ internal static class Words
             {
                 Tile.Lamp => "light to work by",
                 Tile.Ladder => "W and S climb it",
-                Tile.Door => "stack three. On your own land it opens only to you",
+                Tile.Door => "stack three. On your land it opens only to you and your team",
                 Tile.Brick => $"takes {tile.DigTime() / Tile.Stone.DigTime():0.#} times as long as stone to break",
                 Tile.BoundBrick => $"takes {tile.DigTime() / Tile.Stone.DigTime():0.#} times as long as stone to break",
                 Tile.Glass => "lets the light in",
@@ -213,12 +224,35 @@ internal static class Words
     }
 
     /// <summary>Who can get at what is in a chest.</summary>
-    public static string Keeping(Claim? land, Mode mode) =>
-        land is null ? "This is wild land, so anyone can open it." : mode == Mode.Hardcore ? "It opens only to you, but anyone can break it." : "Nobody else can open it or break it.";
+    public static string Keeping(Stronghold? land, Mode mode, bool hasTeam) => land is null ? "This is wild land, so anyone can open it."
+        : mode == Mode.Hardcore ? $"It opens only to you{(hasTeam ? " and your team" : "")}, but anyone can break it." : $"Nobody {(hasTeam ? "outside your team" : "else")} can open it or break it.";
 
     /// <summary>Why a chest won't open.</summary>
-    public static string Shut(string holder, Mode mode) =>
-        $"This is {holder}'s land, and chests here open to nobody else.{(mode == Mode.Hardcore ? " You could break it." : "")}";
+    public static string Shut(Stronghold land, Mode mode) =>
+        $"This is {Whose(land)} land, and chests here open to nobody else.{(mode == Mode.Hardcore ? " You could break it." : "")}";
+
+    /// <summary>Everyone who has a stone in it, while that is short enough to say.</summary>
+    public static string Whose(Stronghold land) => land.Claims.Count switch
+    {
+        1 => $"{land.Claims[0].Holder}'s",
+        2 => $"{land.Claims[0].Holder} and {land.Claims[1].Holder}'s",
+        _ => $"{land.Claims[0].Holder}'s team's",
+    };
+
+    /// <summary>How much one stone adds to a stronghold, and on which side.</summary>
+    public static string Share(Claim claim) => claim.West == 0 ? $"+{claim.East} east" : claim.East == 0 ? $"+{claim.West} west" : claim.West == claim.East ? $"+{claim.West} each way" : $"+{claim.West} and {claim.East}";
+
+    /// <summary>What setting your claim stone down would do.</summary>
+    public static string Foreseen(ClaimOutcome outcome, Stronghold? land, string you) => outcome switch
+    {
+        ClaimOutcome.Granted when land!.Claims.Count == 1 => $"Set down here, your claim stone would hold {land.Wide} squares.",
+        ClaimOutcome.Granted => $"Set down here, your claim stone would add {land.Of(you) switch { { West: 0 } c => $"{c.East} squares to the east", { East: 0 } c => $"{c.West} squares to the west", { } c => $"{c.West + c.East} squares, on both sides", _ => "nothing" }}. That makes {land.Wide}.",
+        ClaimOutcome.Apart => "This is your team's land. Your stone has to touch one of theirs to add to it.",
+        ClaimOutcome.TooClose => "There is too little room here. Someone else's land is too near.",
+        ClaimOutcome.Widest => "Your team's stronghold is as wide as one can be.",
+        ClaimOutcome.InShadow => "You are between dimensions here. Walk on before you claim.",
+        _ => "",
+    };
 
     public static string About(Mode mode) => mode == Mode.Hardcore
         ? "Hardcore: if you fall, all you carry stays where you fell for anyone to take, and your stronghold can be broken into."
@@ -261,10 +295,11 @@ internal static class Words
         "You learn from every beast you bring down and every job you do. Put what you learn where you need it: the best gear in the world is only weight if you aren't able to use it.",
         "Nobody can carry everything. Strength helps, and so does a chest. What you can't hold lies at your feet, and it's anybody's until you come back for it.",
         "A bench can be bettered where it stands, and dug up and carried off without losing a thing. Stone needs coal to be made better, and so does every metal.",
-        "A chest on your own land opens only to you. Put two side by side and they're one big one. Out in the wild, anybody can help themselves.",
+        "A chest on your own land opens only to you and your team. Put two side by side and they're one big one. Out in the wild, anybody can help themselves.",
         "Each metal breaks the next one down: stone for copper, copper for iron, iron for silver, silver for gold, and gold for crystal.",
         "Twelve dials, sixteen notches each. Hold a dial and walk and it turns, but only past the edge of what you can see. Nothing changes while you look at it.",
         "Remember your combination. It is the only way back, and the only thing between your door and everyone else.",
+        "Two claim stones side by side hold as much as both. Press P and find somebody to team up with. Set yours to the east of theirs and the land grows east, to the west and it grows west.",
         "What you build throws echoes. One click away it's all still there, two and it's half a cave, and by five there's nothing. Follow an echo and you'll find who built it.",
         "Anyone you can see through is standing in another dimension. The fainter they are, the more clicks away.",
         "Armor wants hide, and tuskers and hounds have it. Shell comes from skitters and husks. Whatever you carry, you're wearing the best of it you're able to.",

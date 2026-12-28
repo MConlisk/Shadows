@@ -27,6 +27,11 @@ and stone through copper, iron, silver and gold to crystal:
 
 ![The advanced work bench: tools in ten grades, and what the next level costs](docs/making.png)
 
+Team up, and set your claim stones side by side. They hold their land as one stronghold, and a raider who breaks one stone
+takes only the land it added:
+
+![A team of four, what each of their claim stones adds, and somebody else who would like to join](docs/team.png)
+
 Chests keep what you don't want to carry. Two set down side by side become one, with twice the room:
 
 ![A double chest, open over the house it stands in](docs/storage.png)
@@ -54,8 +59,8 @@ Choose what your world is, then **Play alone** or **Play, and let others join yo
 
 | Your world | If you fall | Your stronghold |
 |---|---|---|
-| **Normal** | you keep all you carry | your claim stone protects it: nobody else can break anything on its land |
-| **Hardcore** | all you carry stays where you fell, for anyone to take | can be broken into, chests and all |
+| **Normal** | you keep all you carry | your claim stone protects it: nobody but you and your team can break anything on its land |
+| **Hardcore** | all you carry stays where you fell, for anyone to take | can be broken into, chests and all, one claim stone at a time |
 
 You have one world of each kind, and can go back and forth between them. [Playing together](docs/hosting.md) says how to host
 on your own computer or on a server online.
@@ -69,10 +74,11 @@ on your own computer or on a server online.
 | Left click, right click, 1 to 9 or wheel | dig, build, choose what is in your hand |
 | T | make things, at whatever benches are near. U upgrades a bench, Tab goes to the next one, Shift makes five |
 | X | take out your weapon, or put it away. With it in hand, left click swings it |
-| C, then right click | set down your claim stone: the land around it is yours. Dig it up to move it |
+| C, then right click | set down your claim stone: the land around it is yours. Dig it up to move it. Set beside a teammate's, it adds to theirs |
 | Right click on a chest, or V beside one | open it. Click a thing to move a pile of it across, right click to move one, Shift and click to move them all |
 | V | in town, talk to whoever is beside you, for work or advice. Talking to them again hands in what you have done |
 | G | in a normal world, be let out of someone else's land |
+| P | your team, and who else is here. Ask someone to team up, or say yes to them. L there leaves the team |
 | B | show the way home, or to town: the number under each dial says how far to turn it |
 | K | what you are: choose your class and how you look, and spend the points each level brings. L there changes how you look |
 | I | what you carry. Click a thing to put a pile of it down, right click to put down one, Shift and click for all |

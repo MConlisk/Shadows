@@ -44,7 +44,34 @@ public enum NoticeKind : byte
     Spilled,
     /// <summary>You have reached a new level. A: which.</summary>
     Levelled,
+    /// <summary>This is your team's land already, and a stone adds to it only beside one that is there.</summary>
+    SetBeside,
+    /// <summary>A claim stone has been set beside your team's. Who: whose, or nobody if it is yours. A: how many columns there are now. B: how many it added.</summary>
+    Combined,
+    /// <summary>A teammate's claim stone is gone from where it stood. Who: whose. A: how many columns went with it. B: 1 if it was broken, and not taken up.</summary>
+    TeamStoneGone,
+    /// <summary>Someone would like to be in a team with you. Who: them. A: 1 if it is their team you would be in.</summary>
+    TeamAsked,
+    /// <summary>Your team has someone new. Who: them. A: 1 if it is you who are new, and then Who is whoever you agreed it with.</summary>
+    TeamJoined,
+    /// <summary>Someone has left your team. Who: them. A: 1 if whoever leads it sent them away.</summary>
+    TeamLeft,
+    /// <summary>You are on your own again. Who: whoever sent you away, or nobody if you left.</summary>
+    TeamOver,
+    TeamFull,
+    /// <summary>You are both in teams. Who: the other one.</summary>
+    TeamElsewhere,
+    /// <summary>Your team's stronghold is as wide as one can be.</summary>
+    Widest,
 }
+
+/// <summary>How someone stands with you.</summary>
+public enum Bond : byte { Stranger, You, Teammate, AskedYou, AskedByYou }
+
+/// <summary>Someone you play with, or could.</summary>
+/// <param name="IsHere">They are playing right now.</param>
+/// <param name="HasTeam">They are in a team, yours or another.</param>
+public readonly record struct Person(string Name, Bond Bond, bool IsHere, bool HasTeam);
 
 /// <summary>Things lying in the world for whoever comes by: what someone let go of, couldn't carry, or had on them when they fell in a hardcore world.</summary>
 internal sealed record Bundle(int Id, string Whose, DimensionId Dimension, double X, double Feet, IReadOnlyList<(Item Item, int Count)> Holds);
@@ -103,7 +130,7 @@ public sealed class Realm
     private readonly List<Journey> _journeys = [];
     private readonly List<Bundle> _bundles = [];
     private readonly Herd _herd;
-    private int _lastId, _lastBundle;
+    private int _lastId, _lastBundle, _comings;
 
     public Realm(ulong seed = Universe, EditBook? edits = null, ClaimBook? claims = null, int roomy = Lands.Roomy, Random? random = null, Mode mode = Mode.Normal)
     {
@@ -122,6 +149,8 @@ public sealed class Realm
     public Town Town => Lands.Town;
     public IReadOnlyList<Traveller> Here => _here;
     public IReadOnlyList<Beast> Beasts => _herd.All;
+    /// <summary>Goes up whenever anyone's <see cref="Company"/> may have changed.</summary>
+    public int CompanyChanges => _comings + Claims.Teams.Changes;
     internal IReadOnlyList<Bundle> Bundles => _bundles;
 
     /// <summary>Raised with something to tell one player.</summary>
@@ -159,7 +188,7 @@ public sealed class Realm
         if (_known.Values.Any(o => o.Key != key && Clashes(o.Name))) return Entry.NameTaken;
         // Land can be held by someone never met here, and taking their name would take it from them.
         var known = _known.TryGetValue(key, out var r);
-        if (Claims.All.Any(c => c.Holder != r?.Name && Clashes(c.Holder))) return Entry.NameTaken;
+        if (Claims.All.Select(c => c.Holder).Concat(Claims.Teams.All.SelectMany(t => t)).Any(n => n != r?.Name && Clashes(n))) return Entry.NameTaken;
 
         Journey journey;
         var quests = new QuestLog();
@@ -185,6 +214,7 @@ public sealed class Realm
         _known[key] = Remember(traveller);
         _here.Add(traveller);
         _journeys.Add(journey);
+        _comings++;
         return Entry.Welcome;
     }
 
@@ -192,6 +222,8 @@ public sealed class Realm
     {
         if (!_here.Remove(traveller)) return;
         _journeys.Remove(traveller.Journey);
+        _comings++;
+        Claims.Teams.Forget(traveller.Name);
         // Someone who only looked in leaves nothing behind, not even their name taken.
         if (HasDoneNothing(traveller)) _known.Remove(traveller.Key);
         else _known[traveller.Key] = Remember(traveller);
@@ -201,7 +233,7 @@ public sealed class Realm
     {
         var (id, x) = Arrivals ?? (Town.Dimension, Town.Middle);
         return t.Journey.Here == id && Math.Abs(Land.Between(x, t.Journey.Body.X)) < 100 && t.Quests is { Finished: 0, Taken.Count: 0 }
-            && Claims.Of(t.Name) is null && Gifts.Count == 0 && t.Journey.Pack.Counts.Count == 0 && t.Journey.Character is { Experience: 0, Class: CharacterClass.None };
+            && Claims.Of(t.Name) is null && t.Journey.Team.Count == 0 && Gifts.Count == 0 && t.Journey.Pack.Counts.Count == 0 && t.Journey.Character is { Experience: 0, Class: CharacterClass.None };
     }
 
     /// <summary>One tick of one player doing what they want.</summary>
@@ -211,22 +243,27 @@ public sealed class Realm
         journey.Step(want, Journey.Tick);
         switch (journey.Claimed)
         {
-            case ClaimOutcome.Granted when Claims.Of(t.Name) is { } land: Told?.Invoke(t, new(NoticeKind.Claimed, A: land.West + land.East + 1)); break;
+            case ClaimOutcome.Granted when Claims.StrongholdOf(t.Name) is { } land:
+                if (land.Claims.Count == 1) Told?.Invoke(t, new(NoticeKind.Claimed, A: land.Wide));
+                else foreach (var o in Team(t.Name)) Told?.Invoke(o, new(NoticeKind.Combined, o == t ? "" : t.Name, land.Wide, land.Wide - land.Without(t.Name)!.Wide));
+                break;
+            case ClaimOutcome.Apart: Told?.Invoke(t, new(NoticeKind.SetBeside)); break;
+            case ClaimOutcome.Widest: Told?.Invoke(t, new(NoticeKind.Widest)); break;
             case ClaimOutcome.StoneInUse: Told?.Invoke(t, new(NoticeKind.StoneInUse)); break;
             case ClaimOutcome.TooClose: Told?.Invoke(t, new(NoticeKind.TooClose)); break;
             case ClaimOutcome.InShadow: Told?.Invoke(t, new(NoticeKind.InShadow)); break;
         }
-        if (journey.Unclaimed is { } holder && _here.Find(o => o.Name == holder) is { } owner)
-            Told?.Invoke(owner, new(NoticeKind.StoneBack, owner == t ? "" : t.Name));
+        if (journey.Unclaimed is var (claim, lost)) TellOfStone(claim.Holder, lost, t.Name == claim.Holder ? "" : t.Name);
         if (journey.DugEcho && !t.ToldOfEchoes)
         {
             t.ToldOfEchoes = true;
             Told?.Invoke(t, new(NoticeKind.Echo));
         }
-        if (journey.Emptied is var (halfIsLeft, whose))
+        if (journey.Emptied is var (halfIsLeft, on))
         {
             Told?.Invoke(t, new(NoticeKind.Emptied, A: halfIsLeft ? 1 : 0));
-            if (whose != t.Name && _here.Find(o => o.Name == whose) is { } robbed) Told?.Invoke(robbed, new(NoticeKind.Robbed, t.Name));
+            if (on is not null && !Claims.IsTheirs(t.Name, on))
+                foreach (var robbed in _here.Where(o => Claims.IsTheirs(o.Name, on))) Told?.Invoke(robbed, new(NoticeKind.Robbed, t.Name));
         }
         Spill(t);
         if (journey.Swung is { } at) Strike(t, at);
@@ -334,6 +371,57 @@ public sealed class Realm
 
     public void GiveUp(Traveller t, int which) => t.Quests.TryGiveUp(which);
 
+    /// <summary>
+    /// Everyone a player might want to know of: their own team, whoever leads it first, or only themselves if they have
+    /// none, and then whoever else is playing.
+    /// </summary>
+    public IReadOnlyList<Person> Company(Traveller t)
+    {
+        var (teams, team) = (Claims.Teams, t.Journey.Team);
+        var ours = team.Select(n => new Person(n, n == t.Name ? Bond.You : Bond.Teammate, _here.Exists(o => o.Name == n), true));
+        var others = _here.Where(o => o != t && !team.Contains(o.Name)).OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase).Select(o => new Person(o.Name,
+            teams.HasAsked(o.Name, t.Name) ? Bond.AskedYou : teams.HasAsked(t.Name, o.Name) ? Bond.AskedByYou : Bond.Stranger, true, o.Journey.Team.Count > 0));
+        return [.. team.Count > 0 ? ours : [new Person(t.Name, Bond.You, true, false)], .. others];
+    }
+
+    /// <summary>Someone would like to be in a team with someone else who is here. If the other has asked them already, they are.</summary>
+    public void TeamUp(Traveller t, string with)
+    {
+        if (_here.Find(o => o.Name == with) is not { } other || other == t) return;
+        var hasTeam = t.Journey.Team.Count > 0;
+        var (newcomer, host) = hasTeam ? (other, t) : (t, other);
+        switch (Claims.Teams.Ask(t.Name, with))
+        {
+            case TeamOutcome.Asked: Told?.Invoke(other, new(NoticeKind.TeamAsked, t.Name, hasTeam ? 1 : 0)); break;
+            case TeamOutcome.Full: Told?.Invoke(t, new(NoticeKind.TeamFull)); break;
+            case TeamOutcome.Elsewhere: Told?.Invoke(t, new(NoticeKind.TeamElsewhere, with)); break;
+            case TeamOutcome.Joined:
+                foreach (var o in Team(t.Name)) Told?.Invoke(o, o == newcomer ? new(NoticeKind.TeamJoined, host.Name, 1) : new(NoticeKind.TeamJoined, newcomer.Name));
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Takes someone out of a team: anyone may leave, and whoever leads it may send others away. A stone that stood with
+    /// the team's goes with whoever it belongs to, and the land it added goes wild. One that stands alone stays.
+    /// </summary>
+    public void PartWith(Traveller t, string who)
+    {
+        var team = t.Journey.Team;
+        if (!team.Contains(who) || (who != t.Name && team[0] != t.Name)) return;
+        if (Claims.StrongholdOf(who) is { Claims.Count: > 1 } land && land.Of(who) is { } claim)
+        {
+            Claims.Remove(who);
+            var above = Lands.At(claim.Dimension, claim.X)[claim.Row - 1];
+            Lands.Change(claim.Dimension, claim.X, claim.Row, above == Tile.Water ? Tile.Water : Tile.Air);
+            TellOfStone(who, land.Wide - (land.Without(who)?.Wide ?? 0), "");
+        }
+        Traveller[] left = [.. Team(who).Where(o => o.Name != who)];
+        Claims.Teams.Leave(who);
+        foreach (var o in left) Told?.Invoke(o, new(NoticeKind.TeamLeft, who, who == t.Name ? 0 : 1));
+        if (_here.Find(o => o.Name == who) is { } gone) Told?.Invoke(gone, new(NoticeKind.TeamOver, gone == t ? "" : t.Name));
+    }
+
     /// <summary>Everyone and everything else a player might be able to see.</summary>
     public IEnumerable<Sighting> Around(Traveller t)
     {
@@ -375,6 +463,15 @@ public sealed class Realm
 
     internal bool Recall(Remembered r) =>
         CleanName(r.Name) == r.Name && new Character().TryRestore(r.Character) && !_known.Values.Any(o => o.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase)) && new QuestLog().Restore(r.Finished, r.Quests) && _known.TryAdd(r.Key, r);
+
+    /// <summary>Whoever is here of someone's team, them too, or only them if they have none.</summary>
+    private Traveller[] Team(string player) => [.. _here.Where(o => Claims.Teams.AreTogether(player, o.Name))];
+
+    /// <param name="by">Whoever broke it, or nobody if its owner took it up.</param>
+    private void TellOfStone(string owner, int lost, string by)
+    {
+        foreach (var o in Team(owner)) Told?.Invoke(o, o.Name == owner ? new(NoticeKind.StoneBack, by) : new(NoticeKind.TeamStoneGone, owner, lost, by.Length > 0 ? 1 : 0));
+    }
 
     private bool IsBeside(Traveller t, Trade trade) => t.Journey.Fallen <= 0 && Town.Beside(t.Journey.Here, t.Journey.Body.X, t.Journey.Body.Feet)?.Trade == trade;
 
@@ -420,7 +517,7 @@ public sealed class Realm
     /// <summary>In a normal world a claim keeps the peace on its land, or its stone would guard a stronghold's walls and nobody in it.</summary>
     private bool IsPeaceful(Journey journey) => Mode == Mode.Normal && journey.Ground is not null;
 
-    /// <summary>A swing hits whatever is in front of it, in this dimension, with no wall between.</summary>
+    /// <summary>A swing hits whatever is in front of it, in this dimension, with no wall between, but never a teammate.</summary>
     private void Strike(Traveller t, Spot at)
     {
         var (body, here, weapon) = (t.Journey.Body, t.Journey.Here, Weapon.Of(t.Journey.Held));
@@ -442,7 +539,7 @@ public sealed class Realm
         }
         foreach (var other in _here)
         {
-            if (other == t || !_herd.IsFair(other.Journey, here) || IsPeaceful(t.Journey) || IsPeaceful(other.Journey) || !Hits(other.Journey.Body)) continue;
+            if (other == t || Claims.Teams.AreTogether(t.Name, other.Name) || !_herd.IsFair(other.Journey, here) || IsPeaceful(t.Journey) || IsPeaceful(other.Journey) || !Hits(other.Journey.Body)) continue;
             var way = Land.Between(body.X, other.Journey.Body.X) < 0 ? -1 : 1;
             if (!other.Journey.Hurt(weapon.Harm, way, t.Name, null) || other.Journey.Fallen <= 0) continue;
             Fall(other);
