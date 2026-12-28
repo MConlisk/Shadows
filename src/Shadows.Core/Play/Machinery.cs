@@ -19,6 +19,8 @@ internal sealed class Machinery(Lands lands, ClaimBook claims)
     /// <summary>In squares a second, and how much faster it gets in each.</summary>
     private const double PlatformTop = 8, CartTop = 13, Gathering = 14, Slowest = 0.6;
     private const double QuarterTurn = 1.1, GateTurn = 0.5;
+    /// <summary>Seconds to go all the way round.</summary>
+    private const double WheelTurn = 5, VaneTurn = 3;
     /// <summary>How far to either side and up or down a detector notices anyone.</summary>
     public const int Notices = 5;
 
@@ -50,8 +52,8 @@ internal sealed class Machinery(Lands lands, ClaimBook claims)
             var (layout, motion) = (lands.LayoutOf(id), machine.Motion);
             if (machine.IsSettled && !motion.IsTurned) continue;
             if (IsAt(motion.At, 0)) return true;
-            // One that turns has to be able to turn back, and one that runs to get to the next square.
-            if (machine.RunsOnTrack ? layout.TrackThrough(motion.At) is { } track && track.PlaceOf(motion.At) + motion.Way is >= 0 and var next && next < track.Length && IsAt(track[next], 0)
+            // One that turns has to be able to turn back, one that spins to go round, and one that runs to get to the next square.
+            if (machine.Spins ? machine.Sweep().Any(p => Is(new Spot(motion.At.X + p.Dx, motion.At.Row + p.Dy))) : machine.RunsOnTrack ? layout.TrackThrough(motion.At) is { } track && track.PlaceOf(motion.At) + motion.Way is >= 0 and var next && next < track.Length && IsAt(track[next], 0)
                 : IsAt(motion.At, motion.Way)) return true;
 
             bool IsAt(Spot at, int turn) => machine.Pieces.Keys.Any(p => Is(machine.SquareOf(p, layout, at, turn)));
@@ -83,7 +85,8 @@ internal sealed class Machinery(Lands lands, ClaimBook claims)
         foreach (var machine in lands.Machines.All.Where(m => !m.IsSettled).OrderBy(m => m.Number).ToArray())
         {
             Passenger[] near = [.. passengers.Where(p => p.Dimension == machine.Dimension)];
-            if (!machine.RunsOnTrack) Turn(machine, near, dt, isGuess);
+            if (machine.Spins) Spin(machine, near, dt, isGuess);
+            else if (!machine.RunsOnTrack) Turn(machine, near, dt, isGuess);
             else if (!isGuess || machine.Motion.Speed > 0) Run(machine, near, dt);
         }
     }
@@ -118,15 +121,20 @@ internal sealed class Machinery(Lands lands, ClaimBook claims)
     /// <summary>
     /// Someone has pressed a button. Whatever runs on a track that its wire crosses comes to where they cross, or if it is
     /// there already goes on to the next place any wire does. Everything else looks to its own wire.
-    /// Returns whether there is anything on the wire to set off.
+    /// Returns what there is to tell whoever pressed it, if they might wonder why nothing has happened.
     /// </summary>
-    public bool Press(DimensionId id, Spot button)
+    public Notice? Press(DimensionId id, Spot button)
     {
         var fitting = lands.At(id, button.X).FittingAt(button.Row);
         lands.Fit(id, button.X, button.Row, fitting.Switch(!fitting.IsOn));
-        if (lands.LayoutOf(id).CircuitAt(button) is not { } circuit) return false;
+        var layout = lands.LayoutOf(id);
+        if (layout.CircuitAt(button) is not { } circuit) return new(NoticeKind.Unwired, A: 0);
         Call(id, circuit, sendsOn: true);
-        return circuit.Parts.Any(s => lands.At(id, s.X).FittingAt(s.Row).Part is var part && (part.IsTrack() || part.IsRotator())) || circuit.Squares.Any(s => lands.At(id, s.X)[s.Row] == Tile.Lamp);
+        if (!circuit.Parts.Any(s => lands.At(id, s.X).FittingAt(s.Row).Part is var part && (part.IsTrack() || part.IsRotator())) && !circuit.Squares.Any(s => lands.At(id, s.X)[s.Row] == Tile.Lamp)) return new(NoticeKind.Unwired, A: 1);
+        if (!layout.IsOn(button)) return null;
+        foreach (var machine in lands.Machines.In(id))
+            if (!machine.RunsOnTrack && machine is { IsSettled: true, Motion.IsTurned: false } && layout.CircuitAt(machine.Motion.At) == circuit && WayFor(machine) == 0) return new(NoticeKind.NoRoom, A: (int)machine.Kind);
+        return null;
     }
 
     private bool Sees(Part detector, DimensionId id, Spot at, Journey[] people, IEnumerable<Beast> beasts)
@@ -288,21 +296,35 @@ internal sealed class Machinery(Lands lands, ClaimBook claims)
             if ((isWhole || (tile.IsSolid() && tile != Tile.Door)) && machine.PlaceOf(off, layout, motion ?? machine.Motion) is var (left, top)) yield return new Box(x + Land.Between(x, left), top);
     }
 
-    /// <summary>Sets something turning. A bridge goes whichever way there is room for it, and up sooner than down.</summary>
+    /// <summary>Sets something turning that hangs from a rotator, or has it come back to how it was built.</summary>
     private void Swing(Machine machine, bool on)
     {
         var motion = machine.Motion;
-        if (on && machine.Kind == MachineKind.Bridge && motion.Progress == 0)
+        // Something that is on its way back already can always go on from there.
+        if (on && motion.Progress == 0)
         {
-            var land = claims.At(machine.Dimension, motion.At.X);
-            var layout = lands.LayoutOf(machine.Dimension);
-            var own = machine.IsShown ? machine.Pieces.Keys.Select(p => machine.SquareOf(p, layout, motion.At, 0)).ToHashSet() : [];
-            int[] ways = machine.Pieces.Keys.Sum(p => p.Dx) > 0 ? [-1, 1] : [1, -1];
-            var way = Array.Find(ways, w => machine.Pieces.Keys.Select(p => machine.SquareOf(p, layout, motion.At, w)).All(s => own.Contains(s) || IsFree(machine, s, land)));
+            var way = WayFor(machine);
             if (way == 0) return;
             motion = motion with { Way = way };
         }
         lands.Move(machine, motion with { IsTurned = on, IsSettled = false });
+    }
+
+    /// <summary>
+    /// Which way there is room for something to turn, or 0 if there is none. A bridge goes up sooner than down, a gate takes
+    /// up no room that it hasn't already, and what spins needs all it will come through to be clear.
+    /// </summary>
+    private int WayFor(Machine machine)
+    {
+        if (machine.Kind == MachineKind.Gate) return 1;
+        var (layout, at) = (lands.LayoutOf(machine.Dimension), machine.Motion.At);
+        var land = claims.At(machine.Dimension, at.X);
+        var own = machine.IsShown ? machine.Pieces.Keys.Select(p => machine.SquareOf(p, layout, at, 0)).ToHashSet() : [];
+        if (machine.Spins) return machine.Sweep().All(p => IsMine(new Spot(at.X + p.Dx, at.Row + p.Dy))) ? 1 : 0;
+        int[] ways = machine.Pieces.Keys.Sum(p => p.Dx) > 0 ? [-1, 1] : [1, -1];
+        return Array.Find(ways, w => machine.Pieces.Keys.All(p => IsMine(machine.SquareOf(p, layout, at, w))));
+
+        bool IsMine(Spot square) => own.Contains(square) || IsFree(machine, square, land);
     }
 
     /// <summary>What is turning is in nobody's way until it is round, and doesn't come to rest on anyone.</summary>
@@ -313,20 +335,29 @@ internal sealed class Machinery(Lands lands, ClaimBook claims)
         var next = motion with { Progress = Math.Clamp(motion.Progress + (motion.IsTurned ? by : -by), 0, 1) };
         var isRound = next.Progress == (motion.IsTurned ? 1 : 0);
         var isEdgeOn = machine.Kind == MachineKind.Gate && motion.IsTurned;
-        if (isRound && !isGuess && (isEdgeOn || IsRoom())) next = next with { IsSettled = true };
+        if (isRound && !isGuess && (isEdgeOn || CanRest(machine, near))) next = next with { IsSettled = true };
         lands.Move(machine, next);
+    }
 
-        // Something may have run in under it since it was last there.
-        bool IsRoom()
+    /// <summary>Round and round while it is switched on. Switched off, it goes on to where it was built, and stops there once there is room.</summary>
+    private void Spin(Machine machine, Passenger[] near, double dt, bool isGuess)
+    {
+        var motion = machine.Motion;
+        var progress = motion.Progress + dt / (machine.Kind == MachineKind.Wheel ? WheelTurn : VaneTurn);
+        var next = motion with { Progress = motion.IsTurned ? progress % 1 : Math.Min(1, progress) };
+        lands.Move(machine, progress >= 1 && !motion.IsTurned && !isGuess && CanRest(machine, near) ? new Motion(motion.At) : next);
+    }
+
+    /// <summary>Whether something that turns can come to rest where its motion says. Something may have run in under it since it was last there.</summary>
+    private bool CanRest(Machine machine, Passenger[] near)
+    {
+        var layout = lands.LayoutOf(machine.Dimension);
+        foreach (var (piece, tile) in machine.Pieces)
         {
-            var layout = lands.LayoutOf(machine.Dimension);
-            foreach (var (piece, tile) in machine.Pieces)
-            {
-                var at = machine.SquareOf(piece, layout);
-                if (lands.At(machine.Dimension, at.X).IsCarried(at.Row) || IsCrossed(machine, at)) return false;
-                if (tile.IsSolid() && near.Any(p => p.Body.Overlaps(new Box(p.Body.X + Land.Between(p.Body.X, at.X), at.Row)))) return false;
-            }
-            return true;
+            var at = machine.SquareOf(piece, layout);
+            if (lands.At(machine.Dimension, at.X).IsCarried(at.Row) || IsCrossed(machine, at)) return false;
+            if (tile.IsSolid() && near.Any(p => p.Body.Overlaps(new Box(p.Body.X + Land.Between(p.Body.X, at.X), at.Row)))) return false;
         }
+        return true;
     }
 }

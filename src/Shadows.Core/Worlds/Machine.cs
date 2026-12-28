@@ -14,13 +14,17 @@ public enum MachineKind : byte
     Bridge,
     /// <summary>On a floor rotator: turns edge on, out of the way, and back.</summary>
     Gate,
+    /// <summary>On a wall spinner: goes round and round, flat against the wall.</summary>
+    Wheel,
+    /// <summary>On a floor spinner: goes round and round, edge on twice each time.</summary>
+    Vane,
 }
 
 /// <summary>Everything about a machine that changes as it runs.</summary>
 /// <param name="At">Where it hangs from: the track or the rotator it is on, or the last square of track it passed.</param>
 public readonly record struct Motion(Spot At)
 {
-    /// <summary>Along the track toward its end (1) or its beginning (-1). For a bridge, which way it swings: 1 is clockwise.</summary>
+    /// <summary>Along the track toward its end (1) or its beginning (-1). For a bridge, which way it swings: 1 is clockwise, as everything goes that spins.</summary>
     public int Way { get; init; } = 1;
     /// <summary>How far it is to the next square of track, or how far round, from 0 to 1.</summary>
     public double Progress { get; init; }
@@ -28,7 +32,7 @@ public readonly record struct Motion(Spot At)
     public double Speed { get; init; }
     /// <summary>The square of track it is on its way to.</summary>
     public Spot? Goal { get; init; }
-    /// <summary>Turned, or turning, away from how it was built.</summary>
+    /// <summary>Turned, or turning, away from how it was built. For what spins, that it is switched on.</summary>
     public bool IsTurned { get; init; }
     /// <summary>Going nowhere. Its blocks fill whole squares, and are as good as any others.</summary>
     public bool IsSettled { get; init; } = true;
@@ -49,6 +53,8 @@ public sealed class Machine
 {
     /// <summary>The most blocks one can carry.</summary>
     public const int Most = 80;
+    /// <summary>How far out from the middle of a wheel anything can be. All of the circle it goes round in has to be kept clear.</summary>
+    public const int WheelReach = 10;
 
     private readonly Dictionary<(int Dx, int Dy), Tile> _pieces;
 
@@ -75,14 +81,39 @@ public sealed class Machine
 
     public bool RunsOnTrack => Kind is MachineKind.Platform or MachineKind.Cart;
 
+    /// <summary>Goes on turning for as long as it is switched on, and never rests but as it was built.</summary>
+    public bool Spins => Kind is MachineKind.Wheel or MachineKind.Vane;
+
+    /// <summary>Turns flat against a wall, with a pin through its first block.</summary>
+    public bool IsPinned => Kind is MachineKind.Bridge or MachineKind.Wheel;
+
     /// <summary>What has to be on the wall or the floor where it hangs.</summary>
     internal static Part PartFor(MachineKind kind) => kind switch
     {
         MachineKind.Platform => Part.WallTrack,
         MachineKind.Cart => Part.GroundTrack,
         MachineKind.Bridge => Part.WallRotator,
+        MachineKind.Wheel => Part.WallSpinner,
+        MachineKind.Vane => Part.FloorSpinner,
         _ => Part.FloorRotator,
     };
+
+    /// <summary>What a rotator makes of the first block put on it.</summary>
+    internal static MachineKind KindOn(Part rotator) => rotator switch
+    {
+        Part.WallRotator => MachineKind.Bridge,
+        Part.FloorRotator => MachineKind.Gate,
+        Part.WallSpinner => MachineKind.Wheel,
+        Part.FloorSpinner => MachineKind.Vane,
+        _ => throw new ArgumentOutOfRangeException(nameof(rotator)),
+    };
+
+    /// <summary>Whether it hangs beside a rotator on a floor or a ceiling, and not on one on a wall or on track.</summary>
+    private static bool IsHinged(MachineKind kind) => kind is MachineKind.Gate or MachineKind.Vane;
+
+    /// <summary>Whether something of a kind can have a block so far from where it hangs.</summary>
+    internal static bool CanReach(MachineKind kind, (int Dx, int Dy) off) =>
+        kind == MachineKind.Wheel ? off.Dx * off.Dx + off.Dy * off.Dy <= WheelReach * WheelReach : Math.Abs(off.Dx) <= Most && Math.Abs(off.Dy) <= Most;
 
     /// <summary>What the first block of one that runs on track has to be, and what widens it.</summary>
     internal Tile Bed => Kind == MachineKind.Cart ? Tile.Cart : Tile.Platform;
@@ -117,6 +148,20 @@ public sealed class Machine
         return (from.X + Land.Between(from.X, to.X) * motion.Progress, from.Row + (to.Row - from.Row) * motion.Progress);
     }
 
+    /// <summary>
+    /// Every square that something which spins comes through as it goes round, by how far it is from where it hangs: a circle
+    /// for a wheel, and for a vane its own squares and what they are on the other side.
+    /// </summary>
+    internal IEnumerable<(int Dx, int Dy)> Sweep()
+    {
+        if (Kind != MachineKind.Wheel) return _pieces.Keys.Concat(_pieces.Keys.Select(p => IsUpright ? (-p.Dx, p.Dy) : (p.Dx, -p.Dy))).Distinct();
+        // A little less than its corners reach, or it would want squares that it hardly touches.
+        var (reach, far) = (Math.Sqrt(_pieces.Keys.Max(p => p.Dx * p.Dx + p.Dy * p.Dy)) + 0.4, WheelReach + 1);
+        return from dx in Enumerable.Range(-far, 2 * far + 1) from dy in Enumerable.Range(-far, 2 * far + 1) where Math.Sqrt(Nearest(dx) + Nearest(dy)) < reach select (dx, dy);
+
+        static double Nearest(int off) => Math.Pow(Math.Max(0, Math.Abs(off) - 0.5), 2);
+    }
+
     internal static (int Dx, int Dy) Turned((int Dx, int Dy) piece, int turn) => turn switch { > 0 => (-piece.Dy, piece.Dx), < 0 => (piece.Dy, -piece.Dx), _ => piece };
 
     internal void Add((int Dx, int Dy) off, Tile tile) => _pieces.Add(off, tile);
@@ -138,7 +183,7 @@ public sealed class Machine
 
     /// <summary>Whatever block may hang straight from a machine of a kind.</summary>
     private static bool IsRoot(MachineKind kind, bool isUpright, (int Dx, int Dy) off) =>
-        kind == MachineKind.Gate ? isUpright ? off is (0, 1 or -1) : off is (1 or -1, 0) : off is (0, 0);
+        IsHinged(kind) ? isUpright ? off is (0, 1 or -1) : off is (1 or -1, 0) : off is (0, 0);
 
     /// <summary>
     /// Everything joined to where it hangs, one block to the next. Each column of a cart goes up and down by itself, so
@@ -160,12 +205,13 @@ public sealed class Machine
     /// <summary>Makes one from what a save or a host says. Null if nothing could be built that way.</summary>
     internal static Machine? From(int number, MachineKind kind, DimensionId dimension, bool isUpright, Motion motion, IReadOnlyCollection<((int Dx, int Dy) Off, Tile Tile)> pieces)
     {
-        if (!Enum.IsDefined(kind) || !motion.IsSound || pieces.Count is 0 or > Most || (isUpright && kind != MachineKind.Gate)) return null;
-        if (pieces.Any(p => !CanCarry(p.Tile) || Math.Abs(p.Off.Dx) > Most || Math.Abs(p.Off.Dy) > Most) || pieces.DistinctBy(p => p.Off).Count() != pieces.Count) return null;
+        if (!Enum.IsDefined(kind) || !motion.IsSound || pieces.Count is 0 or > Most || (isUpright && !IsHinged(kind))) return null;
+        if (pieces.Any(p => !CanCarry(p.Tile) || !CanReach(kind, p.Off)) || pieces.DistinctBy(p => p.Off).Count() != pieces.Count) return null;
         var machine = new Machine(number, kind, dimension, isUpright, motion, pieces);
         if (machine.RunsOnTrack && machine._pieces.GetValueOrDefault((0, 0)) != machine.Bed) return null;
         // The rotator is in the way of anything that would fill its own square.
-        if (kind == MachineKind.Gate && machine._pieces.ContainsKey((0, 0))) return null;
+        if (IsHinged(kind) && machine._pieces.ContainsKey((0, 0))) return null;
+        if (machine.Spins && motion.IsSettled && motion.IsTurned) return null;
         return machine.Held().Count == pieces.Count ? machine : null;
     }
 }

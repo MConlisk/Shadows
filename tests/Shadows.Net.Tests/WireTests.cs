@@ -99,8 +99,27 @@ public class WireTests
     }
 
     [Fact]
+    public void A_belt_arrives_as_it_was_sent_unless_nobody_could_arrange_it() =>
+        Gen.Int[0, Things.Length - 1].Array[Belt.Places].Sample(which =>
+        {
+            Item[] places = [.. which.Select(w => Things[w])];
+            byte[] sent = [22, .. places.SelectMany(i => BitConverter.GetBytes(i.Code))];
+            if (places.Where(i => !i.IsNothing).GroupBy(i => i).Any(g => g.Count() > 1))
+            {
+                Assert.Throws<InvalidDataException>(() => Wire.ReadAsk(sent));
+                // The same, with only the first of each left.
+                var seen = new HashSet<Item>();
+                places = [.. places.Select(i => seen.Add(i) ? i : default)];
+                sent = [22, .. places.SelectMany(i => BitConverter.GetBytes(i.Code))];
+            }
+            var belt = Assert.IsType<Ask.Arrange>(Wire.ReadAsk(sent)).Belt;
+            Assert.Equal(places, belt.List);
+            Assert.Equal(belt, Assert.IsType<Tell.BeltIs>(Wire.ReadTell(Wire.Write(new Tell.BeltIs(belt)))).Belt);
+        }, iter: 300);
+
+    [Fact]
     public void No_bytes_from_a_stranger_can_do_worse_than_be_refused() =>
-        Gen.Select(Gen.Byte[0, 22], Gen.Byte.Array[0, 200]).Sample((kind, rest) =>
+        Gen.Select(Gen.Byte[0, 23], Gen.Byte.Array[0, 200]).Sample((kind, rest) =>
         {
             byte[] message = [kind, .. rest];
             try { Wire.ReadAsk(message); }
@@ -111,7 +130,7 @@ public class WireTests
 
     [Fact]
     public void A_host_survives_whatever_a_guest_sends() =>
-        Gen.Select(Gen.Byte[0, 22], Gen.Byte.Array[0, 60]).Array[1, 12].Sample(messages =>
+        Gen.Select(Gen.Byte[0, 23], Gen.Byte.Array[0, 90]).Array[1, 12].Sample(messages =>
         {
             using var table = new Table();
             var honest = table.Seat("honest");

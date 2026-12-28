@@ -42,6 +42,8 @@ public abstract record Ask
     public sealed record PartWith(string Who) : Ask;
     /// <summary>Press this button, or have this detector look for something else.</summary>
     public sealed record Work(Spot At) : Ask;
+    /// <summary>Keep this for me: it is how I have what I use arranged.</summary>
+    public sealed record Arrange(Belt Belt) : Ask;
 }
 
 /// <summary>Something the host says to a guest.</summary>
@@ -73,6 +75,8 @@ public abstract record Tell
     /// <param name="Moving">Where everything nearby is that has moved since the last of these, by its number.</param>
     public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, IReadOnlyList<(int Number, Motion Motion)> Moving, IReadOnlyList<Sighting> Others) : Tell;
     public sealed record CharacterIs(CharacterState Character) : Tell;
+    /// <summary>How you had what you use arranged when you were last here. It is said once, before you are told what you carry.</summary>
+    public sealed record BeltIs(Belt Belt) : Tell;
     public sealed record PackIs(IReadOnlyCollection<(Item Item, int Count)> Pack) : Tell;
     /// <summary>What is in the chest you have open, or null if you no longer have one open.</summary>
     public sealed record ChestIs(Chest? Chest) : Tell;
@@ -86,7 +90,7 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 7;
+    public const int Protocol = 8;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
@@ -122,6 +126,7 @@ public static class Wire
             case Ask.TeamUp m: w.Write((byte)19); w.Write(m.With); break;
             case Ask.PartWith m: w.Write((byte)20); w.Write(m.Who); break;
             case Ask.Work m: w.Write((byte)21); w.Write(m.At.X); w.Write(m.At.Row); break;
+            case Ask.Arrange m: w.Write((byte)22); SavedRealm.WriteBelt(w, m.Belt); break;
             default: throw new ArgumentOutOfRangeException(nameof(ask));
         }
     });
@@ -149,6 +154,7 @@ public static class Wire
             case Tell.Fit m: w.Write((byte)17); w.Write(m.Id.Code); w.Write((ushort)m.X); w.Write((ushort)m.Row); w.Write(m.Fitting.Code); break;
             case Tell.MachineIs m: w.Write((byte)18); w.Write(m.Machine.Number); SavedRealm.WriteMachine(w, m.Machine, m.Machine.Motion); break;
             case Tell.MachineGone m: w.Write((byte)19); w.Write(m.Number); break;
+            case Tell.BeltIs m: w.Write((byte)20); SavedRealm.WriteBelt(w, m.Belt); break;
             default: throw new ArgumentOutOfRangeException(nameof(tell));
         }
     });
@@ -176,6 +182,7 @@ public static class Wire
         19 => new Ask.TeamUp(r.ReadString()),
         20 => new Ask.PartWith(r.ReadString()),
         21 => new Ask.Work(Place(r)),
+        22 => new Ask.Arrange(SavedRealm.ReadBelt(r)),
         _ => throw new InvalidDataException("Nobody asks that."),
     });
 
@@ -200,6 +207,7 @@ public static class Wire
         17 => new Tell.Fit(SavedRealm.Id(r), Below(r.ReadUInt16(), Land.Width), Below(r.ReadUInt16(), Column.Height), Fitted(r)),
         18 => new Tell.MachineIs(SavedRealm.ReadMachine(r, r.ReadInt32())),
         19 => new Tell.MachineGone(r.ReadInt32()),
+        20 => new Tell.BeltIs(SavedRealm.ReadBelt(r)),
         _ => throw new InvalidDataException("No host says that."),
     });
 

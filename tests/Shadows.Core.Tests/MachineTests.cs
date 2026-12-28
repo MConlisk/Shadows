@@ -31,7 +31,7 @@ public class MachineTests
             Stand(Ash, 5);
         }
 
-        public static readonly Item[] Kit = [Tile.Platform, Tile.Cart, Tile.Wood, Tile.Lamp, Tile.Chest, Tile.Glass, Tile.Door, Part.Wire, Part.BackWall, Part.WallTrack, Part.GroundTrack, Part.WallRotator, Part.FloorRotator, Part.Button, Part.Detector];
+        public static readonly Item[] Kit = [Tile.Platform, Tile.Cart, Tile.Wood, Tile.Lamp, Tile.Chest, Tile.Glass, Tile.Door, Part.Wire, Part.BackWall, Part.WallTrack, Part.GroundTrack, Part.WallRotator, Part.FloorRotator, Part.WallSpinner, Part.FloorSpinner, Part.Button, Part.Detector];
 
         public Journey Journey => Ash.Journey;
         public Lands Lands => Realm.Lands;
@@ -277,6 +277,13 @@ public class MachineTests
         Fill(10, 2, Tile.Air);
         room.Run(2);
         Assert.Equal((true, Tile.Air, Tile.Wood, Tile.Stone), (room.Only.IsSettled, room.See(13, 4), room.See(10, 1), room.See(10, 6)));
+        // Turned about on its way back, it goes on from where it is, though there is room above by now.
+        Fill(10, 6, Tile.Air);
+        room.Realm.Work(room.Ash, room.At(9, 4));
+        room.Run(0.5);
+        room.Realm.Work(room.Ash, room.At(9, 4));
+        room.Run(2);
+        Assert.Equal((true, Tile.Wood, Tile.Air), (room.Only.IsSettled, room.See(10, 1), room.See(10, 6)));
 
         void Fill(int across, int up, Tile with) => room.Lands.Change(Any.Middle, room.At(across, up).X, room.At(across, up).Row, with);
     }
@@ -315,6 +322,119 @@ public class MachineTests
         Assert.Empty(room.Lands.Machines.All);
         Assert.Equal((wood + 4, Part.None), (room.Journey.Pack[Tile.Wood], room.Journey.FittingAt(room.At(15, 0)).Part));
     }
+
+    [Fact]
+    public void A_windmill_goes_round_and_round_while_it_is_switched_on_and_then_comes_back_to_how_it_was_built()
+    {
+        var room = new Room();
+        for (var up = 3; up <= 8; up++) room.Fit(up == 8 ? Part.WallSpinner : up == 3 ? Part.Button : Part.None, 12, up, wire: true);
+        (int Across, int Up)[] sails = [(12, 8), (13, 8), (14, 8), (12, 9), (12, 10), (11, 8), (10, 8), (12, 7), (12, 6)];
+        foreach (var (across, up) in sails) Assert.True(room.Put(Tile.Wood, across, up));
+        var mill = room.Only;
+        Assert.Equal((MachineKind.Wheel, 9, room.At(12, 8)), (mill.Kind, mill.Pieces.Count, mill.Motion.At));
+        // Beside it there is room for something that is no part of it, until it goes round.
+        Assert.True(room.Put(Tile.Glass, 13, 9, isApart: true));
+        var told = new List<Notice>();
+        room.Realm.Told += (_, notice) => told.Add(notice);
+        room.Stand(room.Ash, 9);
+        Press();
+        room.Run(1);
+        Assert.Equal((true, Tile.Wood, new Notice(NoticeKind.NoRoom, A: (int)MachineKind.Wheel)), (mill.IsSettled, room.See(14, 8), Assert.Single(told)));
+        // It starts as soon as it can.
+        room.Lands.Change(Any.Middle, room.At(13, 9).X, room.At(13, 9).Row, Tile.Air);
+        room.Run(1.25);
+        Assert.Equal((true, false), (mill.Motion.IsTurned, mill.IsSettled));
+        Assert.Equal(0.25, mill.Motion.Progress, 0.01);
+        Assert.All(sails, s => Assert.Equal(Tile.Air, room.See(s.Across, s.Up)));
+        Assert.False(room.Put(Tile.Glass, 13, 9, isApart: true) || room.Put(Tile.Glass, 14, 7, isApart: true) || room.Put(Tile.Wood, 13, 8));
+        // It can't be taken down until it stops, and it is still going long after.
+        room.Run(1, (room.Ash, new Intent { Dig = room.At(12, 8) }));
+        room.Run(30);
+        Assert.Equal((Part.WallSpinner, false), (room.Journey.FittingAt(room.At(12, 8)).Part, mill.IsSettled));
+        // Thirty-two seconds and a bit are six times round and nearly half of the next.
+        Assert.Equal(0.45, mill.Motion.Progress, 0.01);
+
+        // Whoever stands where it comes to rest holds it up, and isn't hurt.
+        room.Stand(room.Ash, 9);
+        Press();
+        room.Lands.Change(Any.Middle, room.At(14, 5).X, room.At(14, 5).Row, Tile.Brick);
+        var birch = room.Enter("birch", 14);
+        room.Stand(birch, 14.5, 6);
+        room.Run(6);
+        Assert.Equal((1.0, false, false, birch.Journey.Character.FullHealth), (mill.Motion.Progress, mill.Motion.IsTurned, mill.IsSettled, birch.Journey.Health));
+        room.Stand(birch, 20);
+        room.Run(0.1);
+        Assert.Equal(new Motion(room.At(12, 8)), mill.Motion);
+        Assert.All(sails, s => Assert.Equal(Tile.Wood, room.See(s.Across, s.Up)));
+        Assert.Single(told);
+
+        void Press() => room.Realm.Work(room.Ash, room.At(12, 3));
+    }
+
+    [Fact]
+    public void A_revolving_door_lets_people_by_while_it_turns_and_needs_room_on_both_sides()
+    {
+        var room = new Room();
+        for (var up = 0; up < 6; up++) room.Fit(up == 0 ? Part.FloorSpinner : up == 5 ? Part.Detector : Part.None, 12, up, wire: true);
+        for (var up = 1; up < 5; up++) Assert.True(room.Put(Tile.Wood, 12, up));
+        for (var up = 1; up < 5; up++) Assert.True(room.Put(Tile.Glass, 13, up));
+        var door = room.Only;
+        Assert.Equal((MachineKind.Vane, true, 8), (door.Kind, door.IsUpright, door.Pieces.Count));
+        room.Lands.Change(Any.Middle, room.At(11, 3).X, room.At(11, 3).Row, Tile.Brick);
+        room.Stand(room.Ash, 10);
+        room.Run(1);
+        Assert.Equal((true, true), (room.Journey.FittingAt(room.At(12, 5)).IsOn, door.IsSettled));
+        room.Lands.Change(Any.Middle, room.At(11, 3).X, room.At(11, 3).Row, Tile.Air);
+        room.Run(0.5);
+        Assert.False(door.IsSettled || room.Put(Tile.Brick, 11, 3) || room.Put(Tile.Glass, 13, 2));
+        room.Stand(room.Ash, 10);
+        room.Run(1.5, (room.Ash, new Intent { Walk = 1 }));
+        Assert.True(room.Journey.Body.X > room.West + 15);
+        // It goes on to where it was, and no further, once nobody is near.
+        room.Stand(room.Ash, 25);
+        room.Run(3.1);
+        Assert.Equal((new Motion(room.At(12, 0)), Tile.Glass), (door.Motion, room.See(13, 2)));
+    }
+
+    [Fact]
+    public void A_wheel_goes_only_so_far_out_and_nothing_that_spins_is_ever_at_rest_and_switched_on()
+    {
+        var room = new Room();
+        room.Fit(Part.WallSpinner, 15, 10);
+        room.Journey.Pack.Add(Tile.Wood, 10);
+        for (var n = 0; n <= Machine.WheelReach; n++) Assert.True(room.Put(Tile.Wood, 15 + n, 10));
+        room.Put(Tile.Wood, 16 + Machine.WheelReach, 10);
+        Assert.Equal(Machine.WheelReach + 1, room.Only.Pieces.Count);
+        Assert.NotNull(Of(new Motion(room.At(15, 10)), 10));
+        Assert.Null(Of(new Motion(room.At(15, 10)), 11));
+        Assert.Null(Of(new Motion(room.At(15, 10)) { IsTurned = true, Progress = 1 }, 10));
+        Assert.NotNull(Of(new Motion(room.At(15, 10)) { IsTurned = true, Progress = 1, IsSettled = false }, 10));
+
+        static Machine? Of(Motion motion, int reach) => Machine.From(1, MachineKind.Wheel, Any.Middle, false, motion, [.. Enumerable.Range(0, reach + 1).Select(n => ((0, -n), Tile.Wood))]);
+    }
+
+    /// <summary>What it says it needs is all that it goes through, give or take what its corners only brush.</summary>
+    [Fact]
+    public void All_that_a_wheel_ever_goes_through_is_kept_clear_for_it() =>
+        Gen.Select(Gen.Int[-3, 3], Gen.Int[-3, 3]).Array[1, 12].Sample(walk =>
+        {
+            var pieces = new HashSet<(int Dx, int Dy)> { (0, 0) };
+            foreach (var (dx, dy) in walk) if (pieces.Any(p => Math.Abs(p.Dx - dx) + Math.Abs(p.Dy - dy) == 1)) pieces.Add((dx, dy));
+            var wheel = Machine.From(1, MachineKind.Wheel, Any.Middle, false, new Motion(new Spot(0, 300)), [.. pieces.Select(p => (p, Tile.Wood))])!;
+            var sweep = wheel.Sweep().ToHashSet();
+            for (var angle = 0.0; angle < Math.Tau; angle += 0.02)
+                foreach (var (dx, dy) in pieces)
+                    foreach (var (u, v) in new[] { (0.0, 0.0), (0.38, 0.0), (0, 0.38), (-0.38, 0), (0, -0.38) })
+                    {
+                        var (x, y) = (dx + u, dy + v);
+                        var at = ((int)Math.Round(x * Math.Cos(angle) - y * Math.Sin(angle)), (int)Math.Round(x * Math.Sin(angle) + y * Math.Cos(angle)));
+                        Assert.Contains(at, sweep);
+                    }
+            // A quarter round, it is on squares that it has kept, and none are kept further off than it goes.
+            Assert.All(pieces, p => Assert.Contains((-p.Dy, p.Dx), sweep));
+            var far = pieces.Max(p => Math.Sqrt(p.Dx * p.Dx + p.Dy * p.Dy));
+            Assert.All(sweep, s => Assert.True(Math.Sqrt(s.Dx * s.Dx + s.Dy * s.Dy) < far + 1.2));
+        }, iter: 200);
 
     [Fact]
     public void Two_buttons_on_one_wire_work_a_lamp_like_the_switches_on_a_stair()
@@ -538,9 +658,12 @@ public class MachineTests
             room.Fit(Part.WallRotator, 6, 4, wire: true);
             room.Fit(Part.Detector, 5, 4, wire: true);
             room.Fit(Part.FloorRotator, 9, 7, wire: true);
-            room.Fit(Part.StrangerDetector, 9, 8, wire: true);
+            room.Fit(Part.Detector, 9, 8, wire: true);
+            room.Fit(Part.WallSpinner, 1, 5, wire: true);
+            foreach (var (x, u) in new[] { (1, 6), (2, 6), (0, 0), (1, 0), (2, 0), (3, 0) }) room.Wire(x, u);
+            room.Fit(Part.FloorSpinner, 0, 0, wire: true);
             foreach (var (what, x, u) in new (Item, int, int)[] { (Tile.Platform, 3, 1), (Tile.Platform, 2, 1), (Tile.Wood, 2, 2), (Tile.Lamp, 2, 3), (Tile.Cart, 5, 0), (Tile.Cart, 6, 0), (Tile.Chest, 6, 1),
-                (Tile.Wood, 6, 4), (Tile.Glass, 7, 4), (Tile.Door, 8, 4), (Tile.Glass, 10, 7), (Tile.Wood, 11, 7) }) Assert.True(room.Put(what, x, u), $"{what} at {x}, {u}");
+                (Tile.Wood, 1, 5), (Tile.Wood, 1, 6), (Tile.Glass, 0, 5), (Tile.Wood, 0, 1), (Tile.Glass, 0, 2), (Tile.Wood, 6, 4), (Tile.Glass, 7, 4), (Tile.Door, 8, 4), (Tile.Glass, 10, 7), (Tile.Wood, 11, 7) }) Assert.True(room.Put(what, x, u), $"{what} at {x}, {u}");
             Item[] kinds = [.. Room.Kit, Tile.Brick];
             var before = kinds.Select(room.All).ToArray();
             foreach (var (act, which, across, up, flag) in acts)

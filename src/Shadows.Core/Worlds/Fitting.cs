@@ -27,6 +27,10 @@ public enum Part : byte
     /// <summary>Notices only those who may not.</summary>
     StrangerDetector = 10,
     BeastDetector = 11,
+    /// <summary>Goes on turning what is put on it, round and round against the wall: a windmill.</summary>
+    WallSpinner = 12,
+    /// <summary>On a floor or a ceiling. Goes on turning what stands on it or lies beside it: a revolving door.</summary>
+    FloorSpinner = 13,
 }
 
 public static class Parts
@@ -35,7 +39,14 @@ public static class Parts
 
     public static bool IsDetector(this Part p) => p is >= Part.Detector and <= Part.BeastDetector;
 
-    public static bool IsRotator(this Part p) => p is Part.WallRotator or Part.FloorRotator;
+    /// <summary>Whether it turns what is put on it, a quarter round and back or for as long as it is switched on.</summary>
+    public static bool IsRotator(this Part p) => p.IsOnWall() || p.IsUnderfoot();
+
+    /// <summary>A rotator that hangs on a wall, and turns things flat against it.</summary>
+    public static bool IsOnWall(this Part p) => p is Part.WallRotator or Part.WallSpinner;
+
+    /// <summary>A rotator that goes on a floor or a ceiling, and turns things edge on.</summary>
+    public static bool IsUnderfoot(this Part p) => p is Part.FloorRotator or Part.FloorSpinner;
 
     /// <summary>What this is once it is off the wall.</summary>
     public static Part Yield(this Part p) => p.IsDetector() ? Part.Detector : p;
@@ -44,7 +55,7 @@ public static class Parts
     public static Part Next(this Part detector) => detector == Part.BeastDetector ? Part.Detector : detector + 1;
 
     /// <summary>Whether this can be carried about, as a thing. A detector is one thing whatever it is set to look for.</summary>
-    public static bool IsThing(this Part p) => p is > Part.None and <= Part.Detector;
+    public static bool IsThing(this Part p) => p is > Part.None and <= Part.Detector or Part.WallSpinner or Part.FloorSpinner;
 
     /// <summary>Whether nothing but a builder can put this up. Anyone can manage a wall.</summary>
     public static bool IsForBuilders(this Part p) => p != Part.BackWall;

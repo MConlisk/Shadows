@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using Shadows.Core.Play;
 
 namespace Shadows.Game.Hands;
 
@@ -32,6 +33,7 @@ internal sealed class Input
     public bool Right => _mouse.RightButton == ButtonState.Pressed;
     public bool LeftClicked => Left && _mouseBefore.LeftButton == ButtonState.Released;
     public bool RightClicked => Right && _mouseBefore.RightButton == ButtonState.Released;
+    public bool LeftReleased => !Left && _mouseBefore.LeftButton == ButtonState.Pressed;
     /// <summary>1, -1 or 0: which way the wheel went.</summary>
     public int Wheel => Active && _mouseBefore != default ? Math.Sign(_mouse.ScrollWheelValue - _mouseBefore.ScrollWheelValue) : 0;
 
@@ -48,6 +50,19 @@ internal sealed class Input
     }
 
     public bool Tapped(Keys key) => _tapped.Contains(key);
+
+    /// <summary>Which row of the belt is in reach, by what is held down. On some keyboards the right Alt says that it is Ctrl as well.</summary>
+    public int Row => Down(Keys.LeftShift, Keys.RightShift) ? 0 : Down(Keys.LeftAlt, Keys.RightAlt) ? 2 : Down(Keys.LeftControl, Keys.RightControl) ? 1 : Belt.UsualRow;
+
+    /// <summary>The place on the belt that a number was just pressed for, if one was. 0 comes after 9, as it does on the keys.</summary>
+    public int? TappedPlace
+    {
+        get
+        {
+            for (var n = 0; n < Belt.Across; n++) if (Tapped(n == Belt.Across - 1 ? Keys.D0 : Keys.D1 + n)) return Row * Belt.Across + n;
+            return null;
+        }
+    }
 
     public bool Down(params ReadOnlySpan<Keys> any)
     {

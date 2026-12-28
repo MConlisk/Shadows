@@ -195,6 +195,7 @@ public sealed class Host : IDisposable
         }
         s.Traveller = traveller;
         s.Send(new Tell.Welcome(Realm.Seed, Realm.Mode, traveller!.Name, s.IsOwner ? 1 : Beat));
+        s.Send(new Tell.BeltIs(traveller.Belt));
         Introduce(s, traveller);
         Tend(s, traveller);
         if (!s.IsOwner) Tell("", $"{traveller.Name} is here.");
@@ -231,6 +232,7 @@ public sealed class Host : IDisposable
             case Ask.TeamUp team: Realm.TeamUp(t, team.With); break;
             case Ask.PartWith part: Realm.PartWith(t, part.Who); break;
             case Ask.Work work: Realm.Work(t, work.At); break;
+            case Ask.Arrange arrange: Realm.Arrange(t, arrange.Belt); break;
             case Ask.Say say when _tick - s.LastSpoke > 20:
                 var words = new string([.. say.Words.Where(c => !char.IsControl(c)).Take(Wire.LongestSaying)]).Trim();
                 if (words.Length == 0) break;

@@ -480,12 +480,20 @@ public class HostTests(ITestOutputHelper output)
         var ash = table.Seat("ash", null, null, key);
         table.Run(60 * 5, (_, n) => Wander(n, 9));
         table["ash"].Journey.Pack.Add(Tile.Gold, 2);
+        table["ash"].Journey.Pack.Add(Tile.Glass, 5);
+        table.Run(5);
+        // What is new to them finds itself a place, and from then on it is theirs to move.
+        Assert.Equal((31, 32, 39), (ash.Belt.PlaceOf(Tile.Gold), ash.Belt.PlaceOf(Tile.Glass), ash.Belt.PlaceOf(Tile.ClaimStone)));
+        ash.Arrange(ash.Belt.With(4, Tile.Glass).Without(Tile.Gold));
+        table.Run(5);
         var (x, here) = (table["ash"].Journey.Body.X, table["ash"].Journey.Here);
         ash.Dispose();
         table.Run(2);
         Assert.Empty(table.Realm.Here);
-        table.Seat("ash", null, null, key);
-        table.Run(3);
+        ash = table.Seat("ash", null, null, key);
+        table.Run(5);
+        Assert.Equal(Belt.Empty.With(4, Tile.Glass).With(39, Tile.ClaimStone), ash.Belt);
+        Assert.Equal(ash.Belt, table["ash"].Belt);
         Assert.Equal((x, here, 2), (table["ash"].Journey.Body.X, table["ash"].Journey.Here, table["ash"].Journey.Pack[Tile.Gold]));
     }
 }

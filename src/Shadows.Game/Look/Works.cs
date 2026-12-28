@@ -41,16 +41,19 @@ internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks)
         {
             var (motion, kind) = (machine.Motion, machine.Kind);
             var isEdgeOn = kind == MachineKind.Gate && motion.IsTurned;
-            // Slow to start and slow to stop, whatever the rules say about when it is round.
-            var round = machine.RunsOnTrack ? 0 : (float)(motion.Progress * motion.Progress * (3 - 2 * motion.Progress));
-            var turn = kind == MachineKind.Bridge ? motion.Way * round * MathF.PI / 2 : 0;
-            var squeeze = kind == MachineKind.Gate ? Math.Max(EdgeOn, MathF.Cos(round * MathF.PI / 2)) : 1;
+            // Slow to start and slow to stop, whatever the rules say about when it is round. What spins goes all the way round, and evenly.
+            var round = machine.RunsOnTrack ? 0 : machine.Spins ? (float)motion.Progress * 4 : (float)(motion.Progress * motion.Progress * (3 - 2 * motion.Progress));
+            var turn = machine.IsPinned ? motion.Way * round * MathF.PI / 2 : 0;
+            var across = machine.IsPinned || machine.RunsOnTrack ? 1 : MathF.Cos(round * MathF.PI / 2);
+            var squeeze = Math.Max(EdgeOn, Math.Abs(across));
+            // Past edge on, what was on one side of where it hangs is on the other.
+            var (over, down) = machine.IsUpright ? (across < 0 ? -squeeze : squeeze, 1f) : (1f, across < 0 ? -squeeze : squeeze);
             var pose = new Pose { Turn = turn, Scale = machine.IsUpright ? new(squeeze, 1) : new(1, squeeze), Shade = 0.72f + 0.28f * squeeze };
             foreach (var (off, tile) in machine.Pieces)
             {
-                var (x, row) = machine.RunsOnTrack ? machine.PlaceOf(off, layout) : kind == MachineKind.Bridge
+                var (x, row) = machine.RunsOnTrack ? machine.PlaceOf(off, layout) : machine.IsPinned
                     ? (motion.At.X + off.Dx * Math.Cos(turn) - off.Dy * Math.Sin(turn), motion.At.Row + off.Dx * Math.Sin(turn) + off.Dy * Math.Cos(turn))
-                    : (motion.At.X + off.Dx * (double)pose.Scale.X, motion.At.Row + off.Dy * (double)pose.Scale.Y);
+                    : (motion.At.X + off.Dx * (double)over, motion.At.Row + off.Dy * (double)down);
                 // The lap of the world that is in sight.
                 x = body.X + Land.Between(body.X, x + 0.5);
                 if (x < left - 1 || x > left + wide + 1 || journey.Curtain.At((int)Math.Floor(x)) != machine.Dimension) continue;
@@ -82,10 +85,10 @@ internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks)
                         DrawRail(journey, column, x, row, px, py, -1);
                         DrawRail(journey, column, x, row, px, py, 1);
                         break;
-                    case Part.FloorRotator:
+                    case Part.FloorRotator or Part.FloorSpinner:
                         // Upside down where it is the ceiling that holds it.
                         var hangs = !column[row + 1].IsSolid() && column[row - 1].IsSolid();
-                        batch.Draw(sheet.Texture, new Vector2(px, py), Sheet.Of(Part.FloorRotator, false), Color.White, 0, Vector2.Zero, 1, hangs ? SpriteEffects.FlipVertically : SpriteEffects.None, 0);
+                        batch.Draw(sheet.Texture, new Vector2(px, py), Sheet.Of(fitting.Part, false), Color.White, 0, Vector2.Zero, 1, hangs ? SpriteEffects.FlipVertically : SpriteEffects.None, 0);
                         break;
                     default:
                         batch.Draw(sheet.Texture, new Vector2(px, py), Sheet.Of(fitting.Part, fitting.IsOn), Color.White);
@@ -115,9 +118,9 @@ internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks)
                 if (!(machine.Pieces.TryGetValue((dx + side.X, dy + side.Y), out var next) && next.IsSolid()))
                     blocks.DrawEdge(middle, pose, side, side.Y < 0 ? Color.White * 0.14f : Color.Black * 0.34f);
         }
-        // The pin a bridge turns on goes through the front of it.
+        // The pin that a bridge or a wheel turns on goes through the front of it.
         foreach (var piece in _carried)
-            if (piece.Machine.Kind == MachineKind.Bridge && piece.Off == (0, 0))
+            if (piece.Machine.IsPinned && piece.Off == (0, 0))
                 batch.Draw(sheet.Texture, new Vector2((float)(piece.Middle.X * U - 2 - view.Corner.X), (float)(piece.Middle.Row * U - 2 - view.Corner.Y)), Sheet.Pin, Color.White);
     }
 

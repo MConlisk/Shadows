@@ -36,10 +36,15 @@ Chests keep what you don't want to carry. Two set down side by side become one, 
 
 ![A double chest, open over the house it stands in](docs/storage.png)
 
-Builders make buildings that move: elevators, carts, drawbridges and gates, set off by buttons and by detectors that watch for friends or
+Builders make buildings that move: elevators, carts, drawbridges, gates, windmills and revolving doors, set off by buttons and by detectors that watch for friends or
 strangers. The wire that joins them shows only to a builder with a wire cutter in hand:
 
-![A drawbridge on its way up, an elevator, and the wire that joins it all](docs/works.png)
+![A drawbridge on its way up, a windmill going round, an elevator, and the wire that joins it all](docs/works.png)
+
+Four rows of ten things are always at your fingertips, arranged however you like: one for building, say, one for fighting and one
+for machines:
+
+![What somebody carries, sorted into rows for Shift, Ctrl and Alt](docs/rows.png)
 
 Before you set out, decide how you look. Everyone else sees you that way, and you can change it whenever you like:
 
@@ -76,7 +81,9 @@ on your own computer or on a server online.
 | W S | up and down a ladder |
 | Q E | choose a dial |
 | **R F, held while walking** | **turn it up or down: walk through shadow** |
-| Left click, right click, 1 to 9 or wheel | dig, build, choose what is in your hand |
+| Left click, right click | dig, build |
+| 1 to 9, 0 or wheel | choose what is in your hand. The number of what you hold already empties it, to dig |
+| Shift, Ctrl or Alt, held | the same keys choose from three more rows of ten |
 | T | make things, at whatever benches are near. U upgrades a bench, Tab goes to the next one, Shift makes five |
 | X | take out your weapon, or put it away. With it in hand, left click swings it |
 | C, then right click | set down your claim stone: the land around it is yours. Dig it up to move it. Set beside a teammate's, it adds to theirs |
@@ -89,7 +96,7 @@ on your own computer or on a server online.
 | P | your team, and who else is here. Ask someone to team up, or say yes to them. L there leaves the team |
 | B | show the way home, or to town: the number under each dial says how far to turn it |
 | K | what you are: choose your class and how you look, and spend the points each level brings. L there changes how you look |
-| I | what you carry. Click a thing to put a pile of it down, right click to put down one, Shift and click for all |
+| I | what you carry, and your four rows. Drag a thing to the place you want it, or point at it and press its number. Drag it out to put a pile of it down, with Shift for all. Right click puts down one |
 | Z | pick up whatever is lying here |
 | Enter | speak to everyone |
 | H, F3, F11, Esc | help, speed, full screen, save and leave |

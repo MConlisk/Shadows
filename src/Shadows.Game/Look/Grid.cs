@@ -31,6 +31,9 @@ internal static class Grid
         pen.Box(place.X + 1, place.Y + 1, place.Width - 2, place.Height - 2, Inside);
     }
 
+    /// <summary>The number that reaches a place on the belt, faint in the corner of it.</summary>
+    public static void DrawKey(Pen pen, Rectangle place, int across) => pen.Text($"{(across + 1) % 10}", place.X + 2, place.Y - 1, Pen.Quiet * 0.8f, Pen.Small);
+
     /// <summary>How many there are, in the corner of a cell. It has a dark plate behind it, or it is lost on anything bright.</summary>
     public static void DrawCount(Pen pen, Rectangle place, int count)
     {

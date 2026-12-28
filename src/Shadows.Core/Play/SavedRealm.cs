@@ -9,9 +9,9 @@ public static class SavedRealm
 {
     /// <summary>"SHW", and after it a digit for the version. After the ninth come whatever characters follow.</summary>
     private const uint Mark = 0x574853;
-    private const int Version = 9;
+    private const int Version = 10;
     /// <summary>The version that first had each of these. Before stones a claim was a whole dimension, with no spot to put one on.</summary>
-    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6, Appearances = 7, Teams = 8, Machines = 9;
+    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6, Appearances = 7, Teams = 8, Machines = 9, Belts = 10;
     /// <summary>What a job done before there was anything to learn from it counts for now.</summary>
     private const int OldJob = 50;
     private const int Most = 1 << 24;
@@ -56,6 +56,7 @@ public static class SavedRealm
             WritePack(w, r.Pack);
             WriteQuests(w, r.Finished, r.Quests);
             WriteCharacter(w, r.Character);
+            WriteBelt(w, r.Belt ?? Belt.Empty);
         }
         w.Write(realm.Bundles.Count);
         foreach (var bundle in realm.Bundles)
@@ -132,7 +133,8 @@ public static class SavedRealm
                 if (version < Appearances) state = state with { Looks = Looks.Of(name) };
                 var character = new Character();
                 Demand(character.TryRestore(state) && health > 0 && health <= character.FullHealth, "A player's health is damaged.");
-                Demand(realm.Recall(new Remembered(key, name, here, x, feet, health, pack, finished, quests, state)), "Two players conflict.");
+                var belt = version >= Belts ? ReadBelt(r) : Belt.Empty;
+                Demand(realm.Recall(new Remembered(key, name, here, x, feet, health, pack, finished, quests, state, belt)), "Two players conflict.");
             }
             for (var n = version >= Modes ? Count(r) : 0; n > 0; n--)
             {
@@ -208,6 +210,18 @@ public static class SavedRealm
         if (hasLooks) state = state with { Looks = ReadLooks(r) };
         Demand(new Character().TryRestore(state), "Nobody could be that.");
         return state;
+    }
+
+    internal static void WriteBelt(BinaryWriter w, Belt belt)
+    {
+        foreach (var item in belt.List) w.Write(item.Code);
+    }
+
+    internal static Belt ReadBelt(BinaryReader r)
+    {
+        var places = new Item[Belt.Places];
+        for (var n = 0; n < places.Length; n++) Demand(Item.TryRead(r.ReadUInt16(), out places[n]), "A belt is damaged.");
+        return Belt.From(places) ?? throw new InvalidDataException("Nobody could arrange a belt like that.");
     }
 
     internal static Looks ReadLooks(BinaryReader r) => Looks.TryRead(r.ReadUInt64(), out var looks) ? looks : throw new InvalidDataException("Nobody could look like that.");

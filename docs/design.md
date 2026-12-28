@@ -261,11 +261,28 @@ is in the land itself which half is which, so everyone sees the same pairs and n
 Whatever is done to chests and to things lying about, by however many people and in any order, there is as much of everything afterwards as before.
 A test has three people fill, empty, join and break them, and drop things and pick them up, at random, on land that is claimed and given up under them, and counts.
 
+### Four rows of ten
+
+What you use is kept to hand in four rows of ten places. The number keys and the wheel choose from the last row, and from the first while Shift
+is held, the second with Ctrl and the third with Alt.
+
+![What somebody carries, sorted into rows for Shift, Ctrl and Alt](rows.png)
+
+- **A place is for a kind of thing,** and not for so many of it. When you run out it stays, faded, and is there again when you have more. Only
+  benches and parts for builders, which are set down once, give up a place that you didn't choose for them.
+- **New things find a place by themselves,** in the last row while there is room there. Whatever you have moved or taken off is
+  yours to decide, and is never moved or put back for you.
+- A better weapon takes the place of the one before it, wherever you keep that.
+- An empty place is for empty hands, which dig with the best tool you have. So does pressing the number of what you hold already.
+- They are kept with you in the world and not on the computer you play from, so they are the same wherever you join from.
+
+Shift makes you run as well, so the first row shows whenever you do.
+
 ## Buildings that move
 
 Only builders can put these up. Anyone who may build on the land can use them once they are there.
 
-![A drawbridge on its way up, an elevator, and the wire that joins it all](works.png)
+![A drawbridge on its way up, a windmill going round, an elevator, and the wire that joins it all](works.png)
 
 **Wire joins everything.** It is laid with a wire cutter, which nobody but a builder can use, and it can be seen only while the cutter is in
 your hand: left click lays it, right click takes it up. It lies in front of whatever is on the wall, and runs through solid blocks too, so it can be hidden. Wire
@@ -284,20 +301,25 @@ that touches wire is all one wire.
 | Cart | ground track, up and down steps | the same along the ground. Each square of it follows the ground by itself |
 | Drawbridge | a wall rotator | swings a quarter round, flat against the wall, whichever way there is room, and back |
 | Gate or hatch | a floor rotator, on a floor or a ceiling | what stands on it turns like a door, and what lies beside it like a hatch. Open, it is edge on and in nobody's way |
+| Wheel | a wall spinner | goes round and round flat against the wall while its wire is on: a windmill. Up to 10 squares from the middle |
+| Revolving door | a floor spinner, on a floor or a ceiling | goes round and round as a gate turns, while its wire is on |
 
-**Anything can be built on them.** A block put on a rotator, on a platform or a cart, or against whatever a rotator turns, goes with it: the square you point at is outlined in
+Rotators turn a quarter round and back. **Spinners keep going** for as long as they are switched on, and then go on to where they were built before they stop. So a building
+is never left askew, and squares that are built on are always squares. While they go nobody bumps into them, as with everything that is turning.
+
+**Anything can be built on them.** A block put on a rotator, a spinner, a platform or a cart, or against whatever one of the first two turns, goes with it: the square you point at is outlined in
 gold when it would. Hold S to build there without joining. Chests and benches can ride on carts and platforms, and a chest opens wherever it has stopped. One machine carries up to 80 blocks.
 
 **A button is a call, not a direction.** Wherever a wire crosses track is a stop. Press a button on that wire and the platform comes; if it is
-already there, it goes on to the next stop. So an elevator needs one wire and one button on each floor and nothing else. Lamps, bridges and gates have only on and off, and every button on
+already there, it goes on to the next stop. So an elevator needs one wire and one button on each floor and nothing else. Lamps and everything that turns have only on and off, and every button on
 their wire changes that, like the switches at the top and the bottom of a stair.
 
 Two rules keep it safe to stand near:
 
 - **Nothing that moves is ever inside anything.** A machine goes only into open squares, never over somebody else's land, and stops at
-  whatever is in its way.
+  whatever is in its way. What spins wants all of its circle clear before it starts, and nobody can build there until it stops. If there is no room, whoever pressed the button is told.
 - **Nobody is ever crushed.** It takes along whoever stands on it, and pushes aside whoever it meets, but if that would put
-  them where they don't fit it waits. A gate won't shut on anyone standing in it.
+  them where they don't fit it waits. Nothing that turns comes to rest on anyone standing in it.
 
 The blocks belong to the machine and not to the land, wherever it is, so moving them never makes or loses one. A test builds and presses and digs at random, with people
 getting in the way, and after every step checks that nobody is inside anything, that there is as much of everything as before, and that a save brings it all back. Machines have no echoes: in the dimensions around there is only
@@ -436,7 +458,7 @@ the one player they held.
 ## Where it stands
 
 Working: finding, shifting, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
-quests, beasts, fighting, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, teams, wire, buttons, detectors and
+quests, beasts, fighting, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, four rows to arrange it in, teams, wire, buttons, detectors and
 everything they move, both modes, hosting, joining, talking, saving.
 
 Not started: hunger, peaceful animals, flowing water, falling sand, sound.
@@ -460,8 +482,9 @@ These are placeholders until they are chosen properly:
 - **How teams work.** That stones set side by side make one stronghold, that its size comes from how they are arranged and the level of
   each, and that a broken stone costs only its own share, was chosen. Which way each adds its land, 8 to a team, half a dimension at most, who can
   send others away, and that doors and chests open to the whole team are guesses.
-- **How buildings move.** The wire cutter and who may use it, wire of copper and plant fiber, the two kinds of track and the two of rotator, and what each turns, were chosen.
-  That a platform stops where wire crosses its track, that rotators go a quarter round and back, what a detector can look for and how far, that anyone can make a back wall, how fast it all goes and
+- **How buildings move.** The wire cutter and who may use it, wire of copper and plant fiber, the two kinds of track and the two of rotator, what each turns, and that some go a quarter round and back while others keep going, were chosen.
+  That a platform stops where wire crosses its track, that spinners need their wire to be on and finish the round when it goes off, what a detector can look for and how far, that anyone can make a back wall, how fast it all goes and
   what it costs are guesses.
+- **What is to hand.** Four rows of ten, with Shift, Ctrl, Alt and nothing, was chosen. Where new things go by themselves is a guess.
 - **How much land each quest is worth,** and how many it takes. Now 3 to 12 squares each side a quest, up to 256.
 - **The beasts.** Their kinds, names, strength and homes.

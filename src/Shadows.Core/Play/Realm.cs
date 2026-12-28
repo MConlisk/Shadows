@@ -67,6 +67,8 @@ public enum NoticeKind : byte
     Unwired,
     /// <summary>You told a detector what to look for. A: which kind of <see cref="Part"/> it is now.</summary>
     Noticing,
+    /// <summary>You pressed a button, and what it should turn hasn't the room to. A: which <see cref="MachineKind"/> it is.</summary>
+    NoRoom,
 }
 
 /// <summary>How someone stands with you.</summary>
@@ -94,11 +96,13 @@ public sealed class Traveller
     public string Name => Journey.Name;
     public Journey Journey { get; }
     public QuestLog Quests { get; }
+    /// <summary>What they keep to hand. The arranging is all theirs, and this is only kept for them.</summary>
+    public Belt Belt { get; internal set; } = Belt.Empty;
     internal bool ToldOfEchoes { get; set; }
 }
 
 /// <summary>What is kept of a player between visits.</summary>
-internal sealed record Remembered(string Key, string Name, DimensionId Here, double X, double Feet, double Health, IReadOnlyList<(Item Item, int Count)> Pack, int Finished, IReadOnlyList<(Quest Quest, int Slain)> Quests, CharacterState Character = default);
+internal sealed record Remembered(string Key, string Name, DimensionId Here, double X, double Feet, double Health, IReadOnlyList<(Item Item, int Count)> Pack, int Finished, IReadOnlyList<(Quest Quest, int Slain)> Quests, CharacterState Character = default, Belt? Belt = null);
 
 public enum Entry
 {
@@ -220,7 +224,7 @@ public sealed class Realm
             if (Calling != CharacterClass.None) journey.Character.TryChoose(Calling);
             journey.Character.Dress(Looks.Of(clean));
         }
-        traveller = new Traveller(++_lastId, key, journey, quests);
+        traveller = new Traveller(++_lastId, key, journey, quests) { Belt = r?.Belt ?? Belt.Empty };
         _known[key] = Remember(traveller);
         _here.Add(traveller);
         _journeys.Add(journey);
@@ -295,6 +299,8 @@ public sealed class Realm
 
     public void Dress(Traveller t, Looks looks) => t.Journey.Character.Dress(looks);
 
+    public void Arrange(Traveller t, Belt belt) => t.Belt = belt;
+
     /// <summary>Puts one of someone's points into an attribute.</summary>
     public void Raise(Traveller t, AttributeKind kind) => t.Journey.Character.TryRaise(kind);
 
@@ -355,7 +361,7 @@ public sealed class Realm
         var (id, fitting) = (t.Journey.Curtain.At(at.X), t.Journey.FittingAt(at));
         if (fitting.Part == Part.Button)
         {
-            if (!_machinery.Press(id, at)) Told?.Invoke(t, new(NoticeKind.Unwired, A: fitting.HasWire ? 1 : 0));
+            if (_machinery.Press(id, at) is { } why) Told?.Invoke(t, why);
             return;
         }
         Lands.Fit(id, at.X, at.Row, fitting.With(fitting.Part.Next()));
@@ -612,5 +618,5 @@ public sealed class Realm
     private static Remembered Remember(Traveller t) => Remember(t, t.Journey.Fallen > 0 ? (t.Journey.WakesAt.Id, t.Journey.WakesAt.X + 0.5, t.Journey.WakesAt.Row) : (t.Journey.Here, t.Journey.Body.X, t.Journey.Body.Feet));
 
     private static Remembered Remember(Traveller t, (DimensionId Id, double X, double Feet) at) => new(t.Key, t.Name, at.Id, at.X, at.Feet,
-        t.Journey.Fallen > 0 ? t.Journey.Character.FullHealth : t.Journey.Health, t.Journey.Pack.List, t.Quests.Finished, [.. t.Quests.Taken], t.Journey.Character.State);
+        t.Journey.Fallen > 0 ? t.Journey.Character.FullHealth : t.Journey.Health, t.Journey.Pack.List, t.Quests.Finished, [.. t.Quests.Taken], t.Journey.Character.State, t.Belt);
 }

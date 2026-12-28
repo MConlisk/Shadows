@@ -72,6 +72,11 @@ public sealed class Guest : IDisposable
     public IReadOnlyList<Person> Company { get; private set; } = [];
     public Mode Mode => Claims.Mode;
     public QuestLog Quests { get; } = new();
+    /// <summary>What you keep to hand.</summary>
+    public Belt Belt => _keeper.Belt;
+    private BeltKeeper _keeper = new();
+    /// <summary>As the host has it.</summary>
+    private Belt _beltKept = Belt.Empty;
     public Lands? Lands { get; private set; }
     private Machinery? _machinery;
     /// <summary>The changes to the world you have been told of.</summary>
@@ -112,6 +117,8 @@ public sealed class Guest : IDisposable
         _machinery!.Step([journey.AsPassenger], Journey.Tick, isGuess: true);
         _steps.Enqueue((++_tick, want, journey.Body.State, journey.Curtain.Fingerprint));
         _unsent.Add(want);
+        _keeper.Look(journey.Pack, journey.Character, want.Holding);
+        if (!_beltKept.Equals(Belt)) Say(new Ask.Arrange(_beltKept = Belt));
         if (_unsent.Count >= (_beat == 1 ? 1 : 2))
         {
             Say(new Ask.Act(_tick - (uint)_unsent.Count + 1, [.. _unsent]));
@@ -138,6 +145,9 @@ public sealed class Guest : IDisposable
     public void TeamUp(string with) => Say(new Ask.TeamUp(with));
     public void PartWith(string who) => Say(new Ask.PartWith(who));
     public void Work(Spot at) => Say(new Ask.Work(at));
+
+    /// <summary>Has what you use where you want it. That is for nobody else to decide, so it is so at once.</summary>
+    public void Arrange(Belt belt) => _keeper.Arrange(belt);
 
     /// <summary>Asks to see in a chest. It is open once <see cref="Journey.Opened"/> says so.</summary>
     public void Open(Spot at)
@@ -202,6 +212,7 @@ public sealed class Guest : IDisposable
                 Demand(Claims.Teams.Replace([.. m.People.Where(p => p.Bond is Bond.You or Bond.Teammate).Select(p => p.Name)]));
                 break;
             case Tell.Moment m: Settle(m); break;
+            case Tell.BeltIs m when Journey is null: _keeper = new BeltKeeper(_beltKept = m.Belt); break;
             case Tell.PackIs m: _pack = m.Pack; Journey?.Pack.Replace(m.Pack); break;
             case Tell.CharacterIs m: Demand(_character.TryRestore(m.Character)); break;
             case Tell.ChestIs m when _opening: Journey?.Correct(m.Chest); break;

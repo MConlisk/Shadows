@@ -18,9 +18,12 @@ internal sealed record Conversation(Villager With, string Words, IReadOnlyList<Q
 internal sealed record HudState
 {
     public required Dial Dial { get; init; }
-    public required IReadOnlyList<Slot> Belt { get; init; }
-    /// <summary>Which place on the belt is in hand.</summary>
-    public required int Held { get; init; }
+    public required Belt Belt { get; init; }
+    /// <summary>Which row of it is in reach.</summary>
+    public required int Row { get; init; }
+    public required Grip Held { get; init; }
+    /// <summary>Which place in that row is in hand, if any of them is.</summary>
+    public int? Place { get; init; }
     public Mode Mode { get; init; }
     /// <summary>What a key has opened over the land, if anything has been.</summary>
     public IPanel? Panel { get; init; }
@@ -145,33 +148,38 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
         pen.Text(note, view.Size.X - 6 - pen.Width(note), y - 3, Pen.Good);
     }
 
+    /// <summary>Where on the picture a place in the row in reach is.</summary>
+    public static Rectangle BeltCell(View view, int across) => Grid.Place((view.Size.X - Belt.Across * Grid.Cell + 2) / 2, view.Size.Y - Grid.Cell - 4, across, 0);
+
+    /// <summary>The row in reach, which keys reach the others, and what is in hand if that is in none of them you can see.</summary>
     private void DrawBelt(Journey journey, View view, HudState s, Func<DimensionId, Palette> paletteOf)
     {
-        const int slot = Grid.Cell;
-        var belt = s.Belt;
+        var ((left, top), first) = (BeltCell(view, 0).Location, s.Row * Belt.Across);
         var p = paletteOf(journey.Here);
-        // Someone who carries more kinds of thing than there is room for sees those nearest to the one in hand.
-        var shown = Math.Min(belt.Count, view.Size.X / slot);
-        var first = Math.Clamp(s.Held - shown / 2, 0, belt.Count - shown);
-        var left = (view.Size.X - shown * slot) / 2;
-        for (var n = first; n < first + shown; n++)
+        for (var n = 0; n < Belt.Across; n++)
         {
-            var (x, y) = (left + (n - first) * slot, view.Size.Y - slot - 4);
-            var item = belt[n].Item;
-            var place = Grid.Place(left, y, n - first, 0);
-            Grid.DrawCell(pen, place, n == s.Held ? Pen.Lit : null);
-            if (item.IsNothing)
-            {
-                Icons.DrawHand(batch, sheet, journey, belt[n].Fights, x + 2, y + 2, p);
-                continue;
-            }
-            // What a wire cutter has left in it is wire.
-            var count = journey.Has(item == Item.Cutter ? Part.Wire : item);
-            Icons.Draw(batch, sheet, item, x + 2, y + 2, p, count > 0 || item == Item.Cutter ? 1 : 0.28f);
-            if (count > 0 && item != Tile.ClaimStone && !belt[n].Fights) Grid.DrawCount(pen, place, count);
+            var place = BeltCell(view, n);
+            Grid.DrawCell(pen, place, first + n == s.Place ? Pen.Lit : null);
+            var item = s.Belt[first + n];
+            if (!item.IsNothing) DrawHeld(new Grip(item, false), place);
+            // Where empty hands are, or would be if you reached for them.
+            else if (first + n == (s.Held == Grip.Empty ? s.Place : Belt.UsualRow * Belt.Across)) DrawHeld(Grip.Empty, place);
+            Grid.DrawKey(pen, place, n);
         }
-        var held = belt[s.Held];
-        pen.Centred(held.Item == Item.Cutter ? "wire" : !held.Item.IsNothing ? Words.Of(held.Item) : held.Fights ? "fists" : "dig", view.Size.X / 2, view.Size.Y - slot - 14, Pen.Quiet, Pen.Small);
+        for (var row = 0; row < Belt.UsualRow; row++) pen.Text(Words.KeyFor(row), left + Belt.Across * Grid.Cell + 4, top - 2 + row * 7, row == s.Row ? Pen.Lit : Pen.Quiet, Pen.Small);
+        if (s.Place is null)
+        {
+            var place = Grid.Place(left - Grid.Cell - 8, top, 0, 0);
+            Grid.DrawCell(pen, place, Pen.Lit);
+            DrawHeld(s.Held, place);
+        }
+        pen.Centred(s.Held.Item == Item.Cutter ? "wire" : !s.Held.Item.IsNothing ? Words.Of(s.Held.Item) : s.Held.Fights ? "fists" : "dig", view.Size.X / 2, top - 10, Pen.Quiet, Pen.Small);
+
+        void DrawHeld(Grip grip, Rectangle place)
+        {
+            if (grip.Item.IsNothing) Icons.DrawHand(batch, sheet, journey, grip.Fights, place.X + 2, place.Y + 2, p);
+            else Icons.DrawKept(batch, sheet, pen, journey, grip.Item, place, p);
+        }
     }
 
     private void DrawQuests(Journey journey, HudState s)
@@ -277,7 +285,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
             "R F  hold while walking to turn it: walk through shadow",
             "Walk without R or F to stay in this dimension",
             "Left click  dig      Right click  build, or press a button",
-            "1-9 or wheel  what is in hand",
+            "1-0 or wheel  what is in hand.  Hold Shift, Ctrl or Alt  three more rows",
             "T  make things: start by cutting trees for a work bench",
             "X  your weapon, or put it away: left click swings it",
             "C  take out your claim stone, then right click to claim land",

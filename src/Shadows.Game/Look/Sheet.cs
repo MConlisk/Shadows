@@ -65,6 +65,8 @@ internal sealed class Sheet : IDisposable
         Part.GroundTrack => Cell(5, 7),
         Part.WallRotator => Cell(6, 7),
         Part.FloorRotator => Cell(7, 7),
+        Part.WallSpinner => Cell(12, 7),
+        Part.FloorSpinner => Cell(13, 7),
         Part.Button => Cell(isOn ? 9 : 8, 7),
         Part.BackWall => Cell(11, 7),
         _ => Cell(10, 7),
@@ -363,6 +365,10 @@ internal sealed class Sheet : IDisposable
             ["", ".ssssss.", ".sRRRRS.", ".sRrrrS.", ".sRrrrS.", ".srrrrS.", ".SSSSSS."],
             ["", ".SSSSSS.", ".SkkkkS.", ".SkggkS.", ".SkggkS.", ".SkkkkS.", ".SSSSSS."],
             ["", "..ssss..", ".sSkkSS.", ".sk..kS.", ".sk..kS.", ".SSkkSS.", "..SSSS..", "...kk..."],
+            [],
+            // Spinners are rotators with brass arrows going round them.
+            ["..yyyk..", ".ksssyk.", "kskkkyyy", "kskyykyk", "kykyykSk", "yyykkkSk", ".kySSSk.", "..kyyy.."],
+            ["", ".y....y.", "yyyssyyy", ".y.sS.y.", "..ksSk..", ".kssSSk.", "ksssSSSk", "kkkkkkkk"],
         ];
         for (var n = 0; n < parts.Length; n++)
         {

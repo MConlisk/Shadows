@@ -75,7 +75,7 @@ internal static class Beginnings
         "  ##########################################################  ",
     ];
 
-    // What goes on its walls. | and _ track, w wire, b a button, f an eye for friends, r and o rotators, all of them wired, and T and U track with wire over it. A comma is a wall put up, W is one with wire on it and B one with a button.
+    // What goes on its walls. | and _ track, w wire, b a button, e an eye for anyone and f one for friends, r and o rotators, m and v spinners, all of them wired, and T and U track with wire over it. A comma is a wall put up, W is one with wire on it and B one with a button.
     private static readonly string[] YardWorks =
     [
         "                                                              ",
@@ -85,23 +85,23 @@ internal static class Beginnings
         "                                                              ",
         "          b                                                   ",
         "          w                                                   ",
-        "       Twww                                                   ",
-        "       |                                                      ",
-        "       |                                                      ",
-        "       |    wwwwwwwww                                         ",
-        "       |    w       w    f          ,                         ",
-        "       |  b b b     b  b w          B                         ",
-        "       |  w   w        w wo         W                         ",
+        "       Twww                               m                   ",
+        "       |                                  W                   ",
+        "       |                                  W                   ",
+        "       |    wwwwwwwww                     W                   ",
+        "       |    w       w    f          ,     W                   ",
+        "       |  b b b     b  b w          B     B                   ",
+        "       |  w   w        w wo         W     ,                   ",
         "       Twww   wwo      w   r        w                         ",
         "       |        w      wwwww        w                         ",
         "       |        w          w        w                         ",
         "       |        w          w        w                         ",
         "       |        w          wwwwwwwwww                         ",
-        "       |        w                                     b       ",
-        "       |        w        b                            w       ",
-        "       |        b        w                            w       ",
-        "       |  b              w                  __________U__     ",
-        "       |  w            __U__________________                  ",
+        "       |    e   w                                     b       ",
+        "       |    w   w        b                            w       ",
+        "       |    w   b        w                            w       ",
+        "       |  b w            w                  __________U__     ",
+        "       |  w v          __U__________________                  ",
         "       Twww                                                   ",
         "                                                              ",
     ];
@@ -109,7 +109,7 @@ internal static class Beginnings
     /// <summary>What it takes to build something that moves, and room to carry it.</summary>
     private static readonly (Item, int)[] Parts =
     [
-        (Tile.BuilderBench3, 1), (Item.Cutter, 1), (Part.Wire, 60), (Part.BackWall, 40), (Part.WallTrack, 24), (Part.GroundTrack, 24), (Tile.Platform, 6), (Tile.Cart, 6), (Part.WallRotator, 2), (Part.FloorRotator, 2),
+        (Tile.BuilderBench3, 1), (Item.Cutter, 1), (Part.Wire, 60), (Part.BackWall, 40), (Part.WallTrack, 24), (Part.GroundTrack, 24), (Tile.Platform, 6), (Tile.Cart, 6), (Part.WallRotator, 2), (Part.FloorRotator, 2), (Part.WallSpinner, 2), (Part.FloorSpinner, 2),
         (Part.Button, 6), (Part.Detector, 4), (Tile.Lamp, 8), (Tile.Ladder, 8), (Tile.Wood, 60), (Tile.Stone, 20), (Tile.Glass, 10), (Tile.Door, 6),
     ];
 
@@ -139,7 +139,7 @@ internal static class Beginnings
 
     /// <summary>
     /// A house with everything in it that a builder can make move: an elevator, a drawbridge, a gate that knows its friends, a
-    /// hatch and a cart. Nobody has claimed it, so it does as anybody says.
+    /// hatch, a cart, a windmill and a revolving door. Nobody has claimed it, so it does as anybody says.
     /// </summary>
     public static Realm Works(DimensionId home, Mode mode)
     {
@@ -157,14 +157,18 @@ internal static class Beginnings
         foreach (var (at, c) in Squares(YardWorks))
             lands.Fit(home, at.X, at.Row, Fitting.Of(c switch
             {
-                '|' or 'T' => Part.WallTrack, '_' or 'U' => Part.GroundTrack, 'b' or 'B' => Part.Button, 'f' => Part.FriendDetector, 'r' => Part.WallRotator, 'o' => Part.FloorRotator, _ => Part.None,
-            }, hasWire: c is not ('|' or '_' or ','), hasWall: c is ',' or 'W' or 'B' or 'r'));
+                '|' or 'T' => Part.WallTrack, '_' or 'U' => Part.GroundTrack, 'b' or 'B' => Part.Button, 'e' => Part.Detector, 'f' => Part.FriendDetector, 'r' => Part.WallRotator, 'o' => Part.FloorRotator, 'm' => Part.WallSpinner, 'v' => Part.FloorSpinner, _ => Part.None,
+            }, hasWire: c is not ('|' or '_' or ','), hasWall: c is ',' or 'W' or 'B' or 'r' or 'm'));
 
         Set(MachineKind.Platform, 'T', 1, [(0, 0, Tile.Platform), (-1, 0, Tile.Platform), (1, 0, Tile.Platform), (-1, -1, Tile.Lamp)]);
         Set(MachineKind.Cart, 'U', 1, [(0, 0, Tile.Cart), (-1, 0, Tile.Cart), (1, 0, Tile.Cart), (-1, -1, Tile.Chest), (1, -1, Tile.Lamp)]);
         Set(MachineKind.Bridge, 'r', 0, [.. Enumerable.Range(0, 7).Select(n => (n, 0, Tile.Wood))]);
         Set(MachineKind.Gate, 'o', 0, [.. Enumerable.Range(1, 3).Select(n => (0, -n, Tile.Wood))], isUpright: true);
         Set(MachineKind.Gate, 'o', 1, [(1, 0, Tile.Wood), (2, 0, Tile.Wood)]);
+        // Four sails alike, each a quarter round from the one before.
+        (int Dx, int Dy)[] sail = [(0, -1), (0, -2), (0, -3), (1, -2), (1, -3)];
+        Set(MachineKind.Wheel, 'm', 0, [(0, 0, Tile.Wood), .. sail.SelectMany(s => new[] { s, (-s.Dy, s.Dx), (-s.Dx, -s.Dy), (s.Dy, -s.Dx) }).Select(s => (s.Item1, s.Item2, Tile.Wood))]);
+        Set(MachineKind.Vane, 'v', 0, [.. from up in Enumerable.Range(1, 3) from dx in new[] { -1, 0, 1 } select (dx, -up, dx == 0 ? Tile.Wood : Tile.Glass)], isUpright: true);
         return realm;
 
         IEnumerable<(Spot At, char C)> Squares(string[] plan) =>

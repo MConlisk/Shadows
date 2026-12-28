@@ -295,7 +295,7 @@ public sealed class Journey
         return part switch
         {
             Part.GroundTrack => IsFirm(spot with { Row = spot.Row + 1 }),
-            Part.FloorRotator => IsFirm(spot with { Row = spot.Row + 1 }) || IsFirm(spot with { Row = spot.Row - 1 }),
+            Part.FloorRotator or Part.FloorSpinner => IsFirm(spot with { Row = spot.Row + 1 }) || IsFirm(spot with { Row = spot.Row - 1 }),
             _ => column.HasWall(spot.Row),
         };
 
@@ -330,7 +330,7 @@ public sealed class Journey
         if (CarriedAt(id, spot with { Row = spot.Row + 1 }) is var (under, below) && under.RunsOnTrack) return Onto(under, (below.Dx, below.Dy - 1));
         // Furniture has to stand on something, and what a rotator turns doesn't keep still under it.
         if (tile.IsFurniture()) return null;
-        if (layout.PartAt(spot.X, spot.Row) == Part.WallRotator) return MachineAt(id, spot) is { } full ? Onto(full, (0, 0)) : new Joint(null, MachineKind.Bridge, spot, false, (0, 0));
+        if (layout.PartAt(spot.X, spot.Row) is var pin && pin.IsOnWall()) return MachineAt(id, spot) is { } full ? Onto(full, (0, 0)) : new Joint(null, Machine.KindOn(pin), spot, false, (0, 0));
         foreach (var next in Beside(spot))
             if (CarriedAt(id, next) is var (turning, beside) && !turning.RunsOnTrack)
             {
@@ -340,20 +340,20 @@ public sealed class Journey
             }
         foreach (var next in Beside(spot))
         {
-            if (layout.PartAt(next.X, next.Row) != Part.FloorRotator) continue;
+            if (layout.PartAt(next.X, next.Row) is var hinge && !hinge.IsUnderfoot()) continue;
             var off = (spot.X - next.X, spot.Row - next.Row);
-            if (MachineAt(id, next) is not { } gate) return new Joint(null, MachineKind.Gate, next, off.Item1 == 0, off);
+            if (MachineAt(id, next) is not { } gate) return new Joint(null, Machine.KindOn(hinge), next, off.Item1 == 0, off);
             if (gate.IsShown && gate.IsUpright == (off.Item1 == 0)) return Onto(gate, off);
         }
         return null;
 
         Joint? Onto(Machine machine, (int Dx, int Dy) off)
         {
-            if (machine.Pieces.Count >= Machine.Most || machine.Pieces.ContainsKey(off) || Math.Abs(off.Dx) > Machine.Most || Math.Abs(off.Dy) > Machine.Most) return null;
+            if (machine.Pieces.Count >= Machine.Most || machine.Pieces.ContainsKey(off) || !Machine.CanReach(machine.Kind, off)) return null;
             // A bridge that is up has to have room to come down again.
             var home = machine.SquareOf(off, layout, machine.Motion.At, 0);
             if (machine.Motion.IsTurned && (home.Row is < 1 or >= Column.Height || !_lands.At(id, home.X)[home.Row].IsOpen() || !_claims.MayBuild(Name, id, home.X) || Machinery.IsInUse(_lands, id, home))) return null;
-            return machine.Kind == MachineKind.Gate && off is (0, 0) ? null : new Joint(machine, machine.Kind, machine.Motion.At, machine.IsUpright, off);
+            return machine is { RunsOnTrack: false, IsPinned: false } && off is (0, 0) ? null : new Joint(machine, machine.Kind, machine.Motion.At, machine.IsUpright, off);
         }
     }
 

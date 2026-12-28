@@ -4,24 +4,26 @@ using Shadows.Core.Play;
 
 namespace Shadows.Game.Look;
 
-/// <summary>What you carry, laid out with a few rows of it in sight, and how near it is to all you can.</summary>
-internal sealed class PackRows(SpriteBatch batch, Sheet sheet, Pen pen, int shown)
+/// <summary>Things you carry, laid out with a few rows of them in sight, and how near they are to all you can.</summary>
+internal sealed class PackRows(SpriteBatch batch, Sheet sheet, Pen pen, int shown, int across = PackRows.Across)
 {
     public const int Across = 20, Edge = 12, Wide = Across * Grid.Cell - 2 + 2 * Edge;
     /// <summary>How far above the first row its heading stands.</summary>
     public const int Head = 18;
 
-    private int _first;
+    private int _first, _count;
 
     /// <summary>How tall it stands with this much to show.</summary>
-    public int Tall(Pack pack) => Math.Clamp(RowsOf(pack), 1, shown) * Grid.Cell;
+    public int Tall => Math.Clamp(Rows, 1, shown) * Grid.Cell;
 
-    /// <summary>With fewer things than before, there may be nothing left where it had been slid to.</summary>
-    public void Settle(Pack pack) => _first = Math.Clamp(_first, 0, Math.Max(0, RowsOf(pack) - shown));
+    private int Rows => (_count + across - 1) / across;
 
-    /// <summary>Everything carried and where it is, in sight or not.</summary>
-    public IEnumerable<(Item Item, int Count, Rectangle Place)> Things(Pack pack, int left, int top) =>
-        pack.List.Select((held, n) => (held.Item, held.Count, Grid.Place(left, top, n % Across, n / Across - _first)));
+    /// <summary>Hears how many things there are. With fewer than before, there may be nothing left where it had been slid to.</summary>
+    public void Settle(int count) => (_count, _first) = (count, Math.Clamp(_first, 0, Math.Max(0, (count + across - 1) / across - shown)));
+
+    /// <summary>Every one of them and where it is, in sight or not.</summary>
+    public IEnumerable<(Item Item, int Count, Rectangle Place)> Things(IReadOnlyList<(Item Item, int Count)> things, int left, int top) =>
+        things.Select((held, n) => (held.Item, held.Count, Grid.Place(left, top, n % across, n / across - _first)));
 
     public bool IsShown(Rectangle place, int top) => place.Y >= top && RowOf(place, top) < shown;
 
@@ -34,8 +36,7 @@ internal sealed class PackRows(SpriteBatch batch, Sheet sheet, Pen pen, int show
         pen.Text("you carry", left, top - Head, Pen.Quiet);
         pen.Text(Words.Load(pack.Weight, most), left + pen.Width("you carry "), top - Head, pack.Weight >= most ? Pen.Bad : Pen.Ink);
         var right = left + Wide - 2 * Edge;
-        if (pack.Counts.Count == 0) pen.Text("nothing", left, top + 2, Pen.Quiet);
-        else if (RowsOf(pack) > shown) pen.Text("more: arrow keys", right - pen.Width("more: arrow keys"), top - Head, Pen.Quiet);
+        if (Rows > shown) pen.Text("more: arrow keys", right - pen.Width("more: arrow keys"), top - Head, Pen.Quiet);
     }
 
     /// <summary>One thing in its cell. What you aren't able to use is dim.</summary>
@@ -46,7 +47,5 @@ internal sealed class PackRows(SpriteBatch batch, Sheet sheet, Pen pen, int show
         if (count > 1) Grid.DrawCount(pen, place, count);
     }
 
-    private static int RowsOf(Pack pack) => (pack.Counts.Count + Across - 1) / Across;
-
-    private static int RowOf(Rectangle place, int top) => (place.Y - top) / Grid.Cell;
+    private static int RowOf(Rectangle place, int top) => (int)Math.Floor((place.Y - top) / (double)Grid.Cell);
 }

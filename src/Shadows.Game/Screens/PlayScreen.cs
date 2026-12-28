@@ -52,6 +52,7 @@ internal sealed class PlayScreen : IScreen
         if (_sitting.Guest is not { Journey: { } journey, Lands: { } lands } guest)
             return _shell.Input.Tapped(Keys.Escape) ? new TitleScreen(_shell, _sitting.Leave()) : this;
         if (!_begun) Begin(guest);
+        Stage.PackPanel.Know(guest.Belt);
         Stage.TeamPanel.Know(guest.Company, Home(guest) is { } at ? guest.Claims.StrongholdOf(at.Holder) : null);
 
         if (_draft is not null) Type(guest);
@@ -96,7 +97,7 @@ internal sealed class PlayScreen : IScreen
     /// <summary>The end of every step: does what the keys say, and hears what came of it.</summary>
     private PlayScreen Finish(Guest guest, Journey journey)
     {
-        _want = _controls.Read(Stage.View, _draft is not null ? Busy.Typing : Panel is { IsWhole: true } ? Busy.Away : _talking is not null ? Busy.Talking : Panel is not null || journey.Opened is not null ? Busy.Choosing : Busy.No, journey);
+        _want = _controls.Read(Stage.View, _draft is not null ? Busy.Typing : Panel is { IsWhole: true } ? Busy.Away : _talking is not null ? Busy.Talking : Panel is not null || journey.Opened is not null ? Busy.Choosing : Busy.No, journey, guest.Belt);
         guest.Act(_want);
         Notice(guest, journey);
         if ((_messageLeft -= Journey.Tick) <= 0) _message = null;
@@ -129,7 +130,7 @@ internal sealed class PlayScreen : IScreen
         var home = Home(guest);
         Stage.Hud.Draw(journey, view, new HudState
         {
-            Dial = _controls.Dial, Turning = _want.Turning, Belt = _controls.Belt, Held = _controls.At(_controls.Held), Mode = guest.Mode, Panel = Panel, Chest = journey.Opened is null ? null : Stage.ChestPanel, Quests = guest.Quests,
+            Dial = _controls.Dial, Turning = _want.Turning, Belt = guest.Belt, Row = _controls.Row, Held = _controls.Held, Place = _controls.PlaceInHand(guest.Belt), Mode = guest.Mode, Panel = Panel, Chest = journey.Opened is null ? null : Stage.ChestPanel, Quests = guest.Quests,
             Goal = _guide switch
             {
                 Guide.Home when home is not null => new Goal("Home", home.Dimension, home.X),
@@ -208,7 +209,7 @@ internal sealed class PlayScreen : IScreen
         return Words.WhyNot(item, item.AsPart switch
         {
             Part.GroundTrack => column[spot.Row + 1].IsSolid(),
-            Part.FloorRotator => column[spot.Row + 1].IsSolid() || column[spot.Row - 1].IsSolid(),
+            Part.FloorRotator or Part.FloorSpinner => column[spot.Row + 1].IsSolid() || column[spot.Row - 1].IsSolid(),
             _ => column.HasWall(spot.Row),
         });
     }
@@ -233,7 +234,12 @@ internal sealed class PlayScreen : IScreen
             if (with is not null) guest.TeamUp(with);
             if (without is not null) guest.PartWith(without);
         }
-        else if (panel is PackPanel pack && pack.Step(_shell.Input, Stage.View, journey) is var (item, count)) guest.Drop(item, count);
+        else if (panel is PackPanel pack)
+        {
+            var (item, count, belt) = pack.Step(_shell.Input, Stage.View, journey);
+            if (belt is not null) guest.Arrange(belt);
+            if (count > 0) guest.Drop(item, count);
+        }
         else if (panel is CharacterPanel character)
         {
             var decision = character.Step(_shell.Input, Stage.View, journey);

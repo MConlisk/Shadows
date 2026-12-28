@@ -129,6 +129,8 @@ public static class Craft
         new(Station.BuilderBench, 3, Tile.Cart, 2, [(Tile.Iron, 1), (Tile.Wood, 3)]),
         new(Station.BuilderBench, 3, Part.WallRotator, 1, [(Tile.Iron, 4), (Tile.Copper, 2)]),
         new(Station.BuilderBench, 3, Part.FloorRotator, 1, [(Tile.Iron, 4), (Tile.Copper, 2)]),
+        new(Station.BuilderBench, 3, Part.WallSpinner, 1, [(Tile.Iron, 4), (Tile.Copper, 4)]),
+        new(Station.BuilderBench, 3, Part.FloorSpinner, 1, [(Tile.Iron, 4), (Tile.Copper, 4)]),
     ];
 
     private static IEnumerable<Recipe> OfGear(Station station)

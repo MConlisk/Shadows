@@ -122,12 +122,48 @@ public class WorldTests
         return to.ToArray();
     }
 
-    /// <summary>How it was written before anything could move: without the count of what does, after a head of 17 bytes and three empty lists.</summary>
-    private static byte[] BytesWithoutMachines(Realm realm)
+    /// <summary>How it was written before anybody could arrange their belt: without the last eighty bytes about its one player, which only three counts come after.</summary>
+    private static byte[] BytesBeforeBelts(Realm realm)
     {
         var now = Bytes(realm);
+        if (!realm.Everybody().Any()) return now;
+        Assert.Equal((1, 0), (realm.Everybody().Count(), realm.Bundles.Count));
+        return [.. now[..^92], .. now[^12..]];
+    }
+
+    /// <summary>And before anything could move: without the count of what does, after a head of 17 bytes and three empty lists.</summary>
+    private static byte[] BytesBeforeMachines(Realm realm)
+    {
+        var now = BytesBeforeBelts(realm);
         Assert.Equal((0, 0, 0), (realm.Claims.All.Count(), realm.Claims.Grown.Count, realm.Edits.Touched.Count));
         return [.. now[..29], .. now[33..]];
+    }
+
+    [Fact]
+    public void A_belt_is_kept_as_it_was_arranged_and_a_save_from_before_there_was_one_still_opens()
+    {
+        var realm = Any.NewRealm();
+        var ash = Any.Enter(realm, "ash");
+        realm.Arrange(ash, Belt.Empty.With(3, Tile.Wood).With(39, Item.Cutter).With(12, Part.WallSpinner));
+        ash.Journey.Pack.Add(Tile.Gold, 2);
+        Assert.Equal(ash.Belt, Back(Bytes(realm)).Belt);
+        var before = BytesBeforeBelts(realm);
+        before[3] = (byte)'9';
+        var back = Back(before);
+        Assert.Equal((Belt.Empty, 2), (back.Belt, back.Journey.Pack[Tile.Gold]));
+        // One thing in two places, and something there isn't.
+        var bad = Bytes(realm);
+        Assert.Equal((byte)Tile.Wood, bad[^86]);
+        bad[^84] = (byte)Tile.Wood;
+        Assert.Throws<InvalidDataException>(() => Back(bad));
+        bad[^84] = 250;
+        Assert.Throws<InvalidDataException>(() => Back(bad));
+
+        static Traveller Back(byte[] save)
+        {
+            SavedRealm.Read(new MemoryStream(save)).Join("key of ash", "ash", false, out var again);
+            return again!;
+        }
     }
 
     [Fact]
@@ -136,12 +172,12 @@ public class WorldTests
         var realm = Any.NewRealm(mode: Mode.Hardcore);
         realm.Leave("birch", Any.Middle, 7.5, 300, [(Tile.Gold, 2)]);
         // The same as now, but for its number and the counts of chests and of teams at its end.
-        var before = BytesWithoutMachines(realm)[..^8];
+        var before = BytesBeforeMachines(realm)[..^8];
         before[3] = (byte)'4';
         var back = SavedRealm.Read(new MemoryStream(before));
         Assert.Equal((Mode.Hardcore, 1), (back.Mode, back.Bundles.Count));
         Assert.Empty(back.Chests.Filled);
-        before[3] = (byte)('9' + 1);
+        before[3] = (byte)('9' + 2);
         Assert.Contains("newer", Assert.Throws<InvalidDataException>(() => SavedRealm.Read(new MemoryStream(before))).Message);
     }
 
@@ -153,7 +189,7 @@ public class WorldTests
         ash.Quests.Restore(3, []);
         ash.Journey.Pack.Add(Tile.Stone, 5000);
         // The same as now, but for its number, the last seventeen bytes about its one player, and the count of teams at its end.
-        var now = BytesWithoutMachines(realm);
+        var now = BytesBeforeMachines(realm);
         byte[] before = [.. now[..^29], .. now[^12..^4]];
         before[3] = (byte)'5';
         var back = SavedRealm.Read(new MemoryStream(before));
@@ -173,7 +209,7 @@ public class WorldTests
         var chosen = Looks.Any(new Random(3));
         realm.Dress(ash, chosen);
         Assert.Equal(ash.Journey.Character.State, Back(Bytes(realm)));
-        var now = BytesWithoutMachines(realm);
+        var now = BytesBeforeMachines(realm);
         // From before anyone could choose: the same, but for its number, the last eight bytes about its one player, and the count of teams at its end.
         byte[] before = [.. now[..^20], .. now[^12..^4]];
         before[3] = (byte)'6';

@@ -61,6 +61,15 @@ internal static class Icons
         if (tile.IsOre()) batch.Draw(sheet.Texture, place, Sheet.Ore(0), Sheet.OreColour(tile) * fade);
     }
 
+    /// <summary>Something in its place on the belt, with how many of it there are left. A place that has run out is dim.</summary>
+    public static void DrawKept(SpriteBatch batch, Sheet sheet, Pen pen, Journey journey, Item item, Rectangle place, in Palette p)
+    {
+        // What a wire cutter has left in it is wire.
+        var (has, count) = (journey.Has(item), journey.Has(item == Item.Cutter ? Part.Wire : item));
+        Draw(batch, sheet, item, place.X + 2, place.Y + 2, p, has == 0 ? 0.28f : journey.Character.CanUse(item) ? 1 : 0.4f);
+        if (has > 0 && count > 0 && item != Tile.ClaimStone && (item.AsGear is null || item == Item.Cutter)) Grid.DrawCount(pen, place, count);
+    }
+
     /// <summary>The place on the belt for digging, or for fists.</summary>
     public static void DrawHand(SpriteBatch batch, Sheet sheet, Journey journey, bool fist, int x, int y, in Palette p)
     {

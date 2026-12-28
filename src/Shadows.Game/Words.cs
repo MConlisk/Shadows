@@ -49,6 +49,12 @@ internal static class Words
         NoticeKind.Emptied => n.A == 1 ? "You have what the half that is left has no room for." : "You have what was in the chest.",
         NoticeKind.Robbed => $"{n.Who} has broken open a chest of yours, and taken what fell out!",
         NoticeKind.Unwired => n.A == 1 ? "The wire from that button doesn't run to anything it could set off." : "That button isn't wired to anything. A builder can lay wire, with a wire cutter in hand.",
+        NoticeKind.NoRoom => (MachineKind)n.A switch
+        {
+            MachineKind.Wheel => "There isn't room for what is on that wire to go round. All of its circle has to be clear.",
+            MachineKind.Vane => "There isn't room for what is on that wire to go round. It needs as much on the other side.",
+            _ => "There isn't room for what is on that wire to swing, up or down.",
+        },
         NoticeKind.Noticing => (Part)n.A switch
         {
             Part.FriendDetector => "It looks for you and your team now, and nobody else.",
@@ -80,6 +86,8 @@ internal static class Words
         Part.GroundTrack => "ground track",
         Part.WallRotator => "wall rotator",
         Part.FloorRotator => "floor rotator",
+        Part.WallSpinner => "wall spinner",
+        Part.FloorSpinner => "floor spinner",
         _ when part.IsDetector() => "detector",
         _ => part.ToString().ToLowerInvariant(),
     };
@@ -221,6 +229,8 @@ internal static class Words
                 Part.GroundTrack => "over the ground, up and down steps, for a cart",
                 Part.WallRotator => "swings what is on it a quarter round: a drawbridge",
                 Part.FloorRotator => "turns what is on it like a door, beside it like a hatch",
+                Part.WallSpinner => "keeps what is on it going round: a windmill",
+                Part.FloorSpinner => "keeps what is on it going round: a revolving door",
                 Part.Button => "on a wall: sets off whatever its wire runs to",
                 _ => "sets off its wire by itself when anybody comes near",
             };
@@ -274,6 +284,8 @@ internal static class Words
         { AsTile: Tile.Cart } => "Right click ground track with it. More beside it makes it longer, and what you build on it goes along. Hold S to build past it.",
         { AsPart: Part.WallRotator } => "On a wall, it swings what you build on it a quarter round, and back. Hold S to build past it.",
         { AsPart: Part.FloorRotator } => "It goes on a floor or a ceiling. What you build on it turns like a door, and beside it like a hatch.",
+        { AsPart: Part.WallSpinner } => $"On a wall, what you build on it goes round while its wire is on. Keep the whole circle clear, {Machine.WheelReach} squares out at most.",
+        { AsPart: Part.FloorSpinner } => "On a floor or a ceiling, what you build on it goes round while its wire is on, and lets anyone through until it stops.",
         { AsPart: Part.Button } => "Put it on a wall and wire it to whatever it should set off. Right click presses it.",
         { AsPart: Part.Detector } => "Put it on a wall and wire it to whatever it should set off. Right click changes what it looks for.",
         _ => null,
@@ -287,7 +299,7 @@ internal static class Words
         { AsPart: Part.BackWall } => isHeld ? null : "A back wall has to go on from something solid, or from more back wall.",
         { AsPart: Part.WallTrack or Part.GroundTrack } when isHeld => "Track has two ends. It can't fork, or run into itself.",
         { AsPart: Part.GroundTrack } => "Ground track has to lie on something solid.",
-        { AsPart: Part.FloorRotator } => isHeld ? null : "A floor rotator goes on a floor or a ceiling.",
+        { AsPart: Part.FloorRotator or Part.FloorSpinner } => isHeld ? null : $"A {Of(item)} goes on a floor or a ceiling.",
         { AsPart: { } part } => isHeld ? null : $"{(part.IsTrack() ? "Wall track" : $"A {Of(part)}")} needs a wall to hang on. Put a back wall there first.",
         { AsTile: Tile.Platform } => "A platform goes on wall track, or beside another platform.",
         { AsTile: Tile.Cart } => "A cart goes on ground track. More of it goes beside it, with track under that too.",
@@ -390,6 +402,9 @@ internal static class Words
         Trade.Hunting => anyTaken ? "Still breathing? Good. Come back when it's done." : "Something is always eating something it shouldn't. Pick one.",
         _ => anyTaken ? "Shelves won't fill themselves. What have you got?" : "We are short of everything. Pick something you can carry.",
     };
+
+    /// <summary>What to hold down to reach a row of the belt.</summary>
+    public static string KeyFor(int row) => row switch { 0 => "Shift", 1 => "Ctrl", 2 => "Alt", _ => "" };
 
     public static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
 }
