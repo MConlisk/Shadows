@@ -10,13 +10,11 @@ namespace Shadows.Game.Hands;
 /// <summary>Turns keys and mouse into what the player wants. The rules never see a key.</summary>
 internal sealed class Controls
 {
-    private const double GiveUpAfter = 1.6;
-
     private readonly HashSet<Keys> _struck = [];
     private readonly HashSet<Keys> _tapped = [];
     private KeyboardState _keys, _before;
     private MouseState _mouse, _mouseBefore;
-    private double _claimHeld;
+    private int _heldBefore;
 
     /// <summary>
     /// Looking at the keyboard once a frame misses any tap that starts and ends between two looks, so taps are
@@ -24,7 +22,7 @@ internal sealed class Controls
     /// </summary>
     public Controls(GameWindow window) => window.KeyDown += (_, e) => _struck.Add(e.Key);
 
-    public static Tile[] Belt { get; } = [Tile.Dirt, Tile.Sand, Tile.Stone, Tile.Deepstone, Tile.Wood, Tile.Copper, Tile.Iron, Tile.Silver, Tile.Gold];
+    public static Tile[] Belt { get; } = [Tile.Dirt, Tile.Sand, Tile.Stone, Tile.Deepstone, Tile.Wood, Tile.Copper, Tile.Iron, Tile.Silver, Tile.Gold, Tile.ClaimStone];
 
     public Dial Dial { get; private set; } = Dial.Grass;
     public int Held { get; private set; }
@@ -34,12 +32,8 @@ internal sealed class Controls
     public bool ToggleHelp => Tapped(Keys.H);
     public bool ToggleStrangers => Tapped(Keys.T);
     public bool ToggleSpeed => Tapped(Keys.F3);
-    /// <summary>A tap, known only once the key comes back up.</summary>
-    public bool Claim { get; private set; }
-    /// <summary>A long hold.</summary>
-    public bool GiveUp { get; private set; }
 
-    public Intent Read(View view, bool active, double dt)
+    public Intent Read(View view, bool active)
     {
         (_before, _mouseBefore) = (_keys, _mouse);
         (_keys, _mouse) = active ? (Keyboard.GetState(), Mouse.GetState()) : (default, default);
@@ -49,14 +43,15 @@ internal sealed class Controls
 
         if (Tapped(Keys.Q)) Dial = Next(-1);
         if (Tapped(Keys.E)) Dial = Next(1);
-        for (var n = 0; n < Belt.Length; n++) if (Tapped(Keys.D1 + n)) Held = n;
+        for (var n = 0; n < 9; n++) if (Tapped(Keys.D1 + n)) Held = n;
+        // C takes out the claim stone, and puts it away for whatever was in hand before.
+        var stone = Belt.Length - 1;
+        if (Tapped(Keys.C)) (Held, _heldBefore) = Held == stone ? (_heldBefore, stone) : (stone, Held);
         var wheel = Math.Sign(_mouse.ScrollWheelValue - _mouseBefore.ScrollWheelValue);
         if (active && wheel != 0 && _mouseBefore != default) Held = (Held - wheel + Belt.Length) % Belt.Length;
 
-        var held = _claimHeld;
-        _claimHeld = _keys.IsKeyDown(Keys.C) ? held + dt : 0;
-        Claim = _claimHeld == 0 && (held is > 0 and < GiveUpAfter || (held == 0 && Tapped(Keys.C)));
-        GiveUp = held < GiveUpAfter && _claimHeld >= GiveUpAfter;
+        // You lay a row of squares by holding the button, but set the claim stone down once.
+        var fresh = _mouseBefore.RightButton == ButtonState.Released;
 
         Aim = active ? view.SpotAt(new Point(_mouse.X, _mouse.Y)) : null;
         var turn = (Down(Keys.R) ? 1 : 0) - (Down(Keys.F) ? 1 : 0);
@@ -67,7 +62,7 @@ internal sealed class Controls
             Jump = Down(Keys.Space, Keys.W, Keys.Up),
             Turning = turn == 0 ? null : new Turning(Dial, turn),
             Dig = _mouse.LeftButton == ButtonState.Pressed ? Aim : null,
-            Place = _mouse.RightButton == ButtonState.Pressed ? Aim : null,
+            Place = _mouse.RightButton == ButtonState.Pressed && (fresh || Held != stone) ? Aim : null,
             Holding = Belt[Held],
         };
     }

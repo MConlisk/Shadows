@@ -24,7 +24,7 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
     private readonly Dictionary<DimensionId, Palette> _palettes = [];
     private RenderTarget2D? _land;
 
-    public void Draw(RenderTarget2D to, Journey journey, View view, IEnumerable<(Stranger Who, float Clarity)> strangers, Spot? aim, double time)
+    public void Draw(RenderTarget2D to, Journey journey, ClaimBook claims, View view, IEnumerable<(Stranger Who, float Clarity)> strangers, Spot? aim, double time)
     {
         var (left, top) = (View.FloorTile(view.Corner.X) - 1, View.FloorTile(view.Corner.Y) - 1);
         var (wide, tall) = (view.Size.X / U + 3, view.Size.Y / U + 3);
@@ -64,6 +64,7 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
             var ground = journey.ColumnAt(left + n).Surface * U - view.Corner.Y;
             if (p.HazeDepth > 0) batch.Draw(sheet.Texture, new Rectangle((left + n) * U - view.Corner.X, ground - 260, U, 260), Sheet.Fade, p.Haze * (p.HazeDepth * 0.7f));
         }
+        for (var x = left; x < left + wide; x++) DrawBorder(journey, claims, view, x, time);
         foreach (var (who, clarity) in strangers) DrawAura(who, clarity, view, time);
         if (aim is { } spot) DrawAim(view, spot, journey);
         batch.End();
@@ -147,7 +148,8 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
             var tile = column[row];
             var roll = Noise.Hash(9, at, row);
             var depth = row - column.Surface;
-            if (!tile.IsSolid() && depth >= 0 && tile != Tile.Water) Put(view, Sheet.Rock(roll), x, row, Dim(depth < 14 ? p.Earth : p.DeepRock, 0.52f));
+            if (!tile.IsSolid() && column.IsIndoors(row)) Put(view, Sheet.Planks(x + row / 3), x, row, new Color(96, 88, 92));
+            else if (!tile.IsSolid() && depth >= 0 && tile != Tile.Water) Put(view, Sheet.Rock(roll), x, row, Dim(depth < 14 ? p.Earth : p.DeepRock, 0.52f));
             switch (tile)
             {
                 case Tile.Air:
@@ -174,6 +176,7 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
                 case Tile.Sand: Put(view, Sheet.Sand(roll), x, row, Color.Lerp(new Color(228, 206, 148), p.Rock, 0.18f)); break;
                 case Tile.Stone: Put(view, Sheet.Rock(roll), x, row, p.Rock); break;
                 case Tile.Wood: Put(view, Sheet.Planks(x), x, row, Color.White); break;
+                case Tile.ClaimStone: Put(view, Sheet.ClaimStone, x, row, Color.White); break;
                 case Tile.Bedrock: Put(view, Sheet.Bedrock(roll), x, row, Color.White); break;
                 default:
                     Put(view, Sheet.Rock(roll), x, row, depth > 270 || tile == Tile.Deepstone ? p.DeepRock : p.Rock);
@@ -207,6 +210,23 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         ink = Dim(ink, 0.84f + 0.16f * ((roll >> 3 & 7) / 7f));
         var where = new Vector2(x * U + U / 2 - Sheet.CrownWide / 2 - view.Corner.X, top * U + 10 - Sheet.CrownTall - view.Corner.Y + (column.TreeKind == 3 ? 14 : 6));
         batch.Draw(sheet.Texture, where, Sheet.Crown(column.TreeKind, roll), ink, 0, Vector2.Zero, 1, flip, 0);
+    }
+
+    /// <summary>A thread of light up from the ground wherever claimed land begins, gold for your own and red for anyone else's.</summary>
+    private void DrawBorder(Journey journey, ClaimBook claims, View view, int x, double time)
+    {
+        var id = journey.Curtain.At(x);
+        if (claims.At(id, x) is not { } claim) return;
+        var off = Land.Between(claim.X, x);
+        if (off != -claim.West && off != claim.East) return;
+        var ink = claim.Holder == journey.Name ? new Color(255, 214, 120) : new Color(255, 120, 104);
+        var (px, ground) = (x * U - view.Corner.X + (off < 0 ? 0 : U - 1), journey.ColumnAt(x).Surface * U - view.Corner.Y);
+        batch.Draw(sheet.Texture, new Rectangle(px, ground - 72, 1, 72), Sheet.Fade, ink * 0.7f);
+        for (var n = 0; n < 4; n++)
+        {
+            var rise = (float)((time * 0.22 + n * 0.25) % 1);
+            batch.Draw(sheet.Texture, new Rectangle(px - 1 + n % 3, ground - (int)(rise * 80), 1, 2), Sheet.White, ink * (0.9f * (1 - rise)));
+        }
     }
 
     private void DrawStranger(Stranger who, float clarity, View view, Body self, double time)

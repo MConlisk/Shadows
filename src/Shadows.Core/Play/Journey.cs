@@ -27,7 +27,7 @@ public sealed class Journey
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         (Name, _lands, _claims, Pack) = (name, lands, claims, pack);
         Body = new Body(x, feet);
-        Curtain = new Curtain(start, Body.Column);
+        Curtain = new Curtain(start, Body.Column, claims);
         Body.LiftClear(TileAt);
     }
 
@@ -38,6 +38,12 @@ public sealed class Journey
 
     /// <summary>The dimension underfoot. In mid-shadow this is not yet <see cref="Curtain.Heading"/>.</summary>
     public DimensionId Here => Curtain.At(Body.Column);
+
+    /// <summary>What came of trying to set down the claim stone this step, if you did.</summary>
+    public ClaimOutcome? Claimed { get; private set; }
+
+    /// <summary>The square dug out this step was only an echo, so there was nothing in it to keep.</summary>
+    public bool DugEcho { get; private set; }
 
     /// <summary>The square being dug and how far along it is, 0 to 1.</summary>
     public (Spot Spot, double Share)? Digging { get; private set; }
@@ -50,24 +56,31 @@ public sealed class Journey
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dt);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(dt, LongestStep);
+        (Claimed, DugEcho) = (null, false);
         Body.Step(TileAt, want.Walk, want.Run, want.Jump, dt);
         Curtain.Follow(Body.Column, want.Turning);
         Dig(want.Dig, dt);
         if (want.Place is { } spot) TryPlace(spot, want.Holding);
     }
 
-    /// <summary>Claims the dimension underfoot, once it is all you can see. You can't claim a place you are only passing through.</summary>
-    public ClaimOutcome? Claim() => Curtain.IsWhole ? _claims.Claim(Name, Here) : null;
+    /// <summary>How many of something you have. The claim stone is in your hands whenever it isn't standing somewhere.</summary>
+    public int Has(Tile tile) => tile == Tile.ClaimStone ? _claims.Of(Name) is null ? 1 : 0 : Pack[tile];
+
+    /// <summary>The land under your feet, if it is somebody's.</summary>
+    public Claim? Ground => _claims.At(Here, Body.Column);
 
     public bool CanPlace(Spot spot, Tile tile) =>
-        tile.IsSolid() && tile != Tile.Bedrock && Pack[tile] > 0
+        tile.IsSolid() && tile != Tile.Bedrock && Has(tile) > 0
         && spot.Row is > 0 and < Column.Height && Near(spot) && !Body.Covers(spot)
         && TileAt(spot.X, spot.Row).IsOpen() && Leans(spot)
-        && _claims.MayChange(Name, Curtain.At(spot.X));
+        && _claims.MayBuild(Name, Curtain.At(spot.X), spot.X);
 
     public bool CanDig(Spot spot) =>
-        spot.Row is >= 0 and < Column.Height && Near(spot) && TileAt(spot.X, spot.Row).DigTime() is not null
-        && _claims.MayChange(Name, Curtain.At(spot.X));
+        spot.Row is >= 0 and < Column.Height && Near(spot) && TileAt(spot.X, spot.Row).DigTime() is not null;
+
+    /// <summary>Seconds to dig a square out. Nothing can't be dug, but someone else's land is hard going.</summary>
+    public double DigTime(Spot spot) =>
+        (TileAt(spot.X, spot.Row).DigTime() ?? double.PositiveInfinity) * (_claims.MayBuild(Name, Curtain.At(spot.X), spot.X) ? 1 : ClaimBook.SiegeSlowness);
 
     /// <summary>Everyone near enough in shadow to be seen, and how clearly.</summary>
     public IEnumerable<(Stranger Who, float Clarity)> InSight(IEnumerable<Stranger> strangers) =>
@@ -78,7 +91,22 @@ public sealed class Journey
 
     private void TryPlace(Spot spot, Tile tile)
     {
-        if (CanPlace(spot, tile) && Pack.TryTake(tile)) Change(spot, tile);
+        if (tile == Tile.ClaimStone) PlaceClaim(spot);
+        else if (CanPlace(spot, tile) && Pack.TryTake(tile)) Change(spot, tile);
+    }
+
+    private void PlaceClaim(Spot spot)
+    {
+        if (Has(Tile.ClaimStone) == 0)
+        {
+            Claimed = ClaimOutcome.StoneInUse;
+            return;
+        }
+        // On someone else's land it can't be placed at all, but they should be told why.
+        var taken = _claims.MayBuild(Name, Curtain.At(spot.X), spot.X) ? (ClaimOutcome?)null : ClaimOutcome.TooClose;
+        if (taken is null && !CanPlace(spot, Tile.ClaimStone)) return;
+        Claimed = taken ?? (Curtain.IsWhole ? _claims.Place(Name, Here, spot.X, spot.Row) : ClaimOutcome.InShadow);
+        if (Claimed == ClaimOutcome.Granted) Change(spot, Tile.ClaimStone);
     }
 
     private void Dig(Spot? target, double dt)
@@ -91,7 +119,7 @@ public sealed class Journey
         if (Digging?.Spot != spot) _dug = 0;
         _dug += dt;
         var tile = TileAt(spot.X, spot.Row);
-        var whole = tile.DigTime()!.Value;
+        var whole = DigTime(spot);
         Digging = (spot, Math.Min(1, _dug / whole));
         if (_dug < whole) return;
 
@@ -108,11 +136,20 @@ public sealed class Journey
 
     private void Take(Spot spot)
     {
-        Pack.Add(TileAt(spot.X, spot.Row).Yield());
+        var (column, tile) = (ColumnAt(spot.X), TileAt(spot.X, spot.Row));
+        // A stone goes back to its owner and not to whoever broke it.
+        if (tile == Tile.ClaimStone) ReturnStone(spot);
+        else if (column.IsEcho(spot.Row)) DugEcho = true;
+        else Pack.Add(tile.Yield());
         // Digging into a lake lets the lake in. Water doesn't flow any further than this yet.
         Change(spot, TileAt(spot.X, spot.Row - 1) == Tile.Water ? Tile.Water : Tile.Air);
         // Nothing holds up a tree whose ground is gone.
         if (TileAt(spot.X, spot.Row - 1) == Tile.Trunk && TileAt(spot.X, spot.Row).IsOpen()) Fell(spot with { Row = spot.Row - 1 });
+    }
+
+    private void ReturnStone(Spot spot)
+    {
+        if (_claims.At(Curtain.At(spot.X), spot.X) is { } claim && claim.X == Land.Around(spot.X) && claim.Row == spot.Row) _claims.Remove(claim.Holder);
     }
 
     /// <summary>A change belongs to the dimension of the column it was made in, even when the next column is somewhere else.</summary>
@@ -126,7 +163,7 @@ public sealed class Journey
 
     /// <summary>Things are built against something: a neighbour, or the back wall of a cave.</summary>
     private bool Leans(Spot s) =>
-        s.Row > ColumnAt(s.X).Surface
+        ColumnAt(s.X) is var column && (s.Row > column.Surface || column.IsIndoors(s.Row))
         || TileAt(s.X, s.Row + 1).IsSolid() || TileAt(s.X, s.Row - 1).IsSolid()
         || TileAt(s.X - 1, s.Row).IsSolid() || TileAt(s.X + 1, s.Row).IsSolid();
 

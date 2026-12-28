@@ -20,7 +20,7 @@ internal static class Any
     {
         var edits = new EditBook();
         var claims = new ClaimBook();
-        var lands = new Lands(Land, edits);
+        var lands = new Lands(Land, edits, claims);
         return (new Journey(name, lands, claims, at ?? Middle, x), edits, claims, lands);
     }
 }

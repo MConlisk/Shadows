@@ -14,7 +14,7 @@ public class JourneyTests(ITestOutputHelper output)
     public void Nothing_changes_while_you_look_at_it() =>
         Gen.Select(Any.Id, Gen.Select(Gen.Int[-40, 40], Any.Dial, Gen.Int[-1, 1]).Array[1, 40]).Sample((id, moves) =>
         {
-            var curtain = new Curtain(id, 0);
+            var curtain = new Curtain(id, 0, new ClaimBook());
             var at = 0;
             foreach (var (by, dial, way) in moves)
             {
@@ -54,7 +54,7 @@ public class JourneyTests(ITestOutputHelper output)
     [Fact]
     public void Pacing_on_the_spot_does_nothing()
     {
-        var curtain = new Curtain(Any.Middle, 0);
+        var curtain = new Curtain(Any.Middle, 0, new ClaimBook());
         for (var n = 0; n < 500; n++) curtain.Follow(n % 2 * 5, new Turning(Dial.Grass, 1));
         Assert.Equal(Any.Middle, curtain.Heading);
     }
@@ -63,7 +63,7 @@ public class JourneyTests(ITestOutputHelper output)
     public void Any_combination_can_be_dialled_by_walking() =>
         Gen.Select(Any.Id, Any.Id).Sample((from, to) =>
         {
-            var curtain = new Curtain(from, 0);
+            var curtain = new Curtain(from, 0, new ClaimBook());
             var x = 0;
             foreach (var dial in Enum.GetValues<Dial>())
                 while (curtain.Heading[dial] != to[dial]) curtain.Follow(++x, new Turning(dial, Math.Sign(to[dial] - curtain.Heading[dial])));
@@ -77,7 +77,6 @@ public class JourneyTests(ITestOutputHelper output)
     public void You_can_walk_away_through_shadow_and_dial_your_way_home()
     {
         var (journey, _, _, _) = Any.NewJourney();
-        Assert.Equal(ClaimOutcome.Granted, journey.Claim());
         var mark = new Spot(3, journey.ColumnAt(3).Surface);
         journey.Pack.Add(Tile.Wood);
         Assert.True(journey.CanPlace(mark with { Row = mark.Row - 1 }, Tile.Wood) || journey.TileAt(3, mark.Row - 1) != Tile.Air);
@@ -87,7 +86,6 @@ public class JourneyTests(ITestOutputHelper output)
         var seconds = Travel(journey, away, 1);
         Assert.Equal(away, journey.Here);
         Assert.NotEqual(Tile.Wood, journey.TileAt(3, mark.Row - 1));
-        Assert.Null(journey.Claim() is ClaimOutcome.Granted ? "claimed twice" : null);
 
         seconds += Travel(journey, Any.Middle, -1);
         Assert.Equal(Any.Middle, journey.Here);
@@ -173,36 +171,6 @@ public class JourneyTests(ITestOutputHelper output)
         Assert.False(journey.CanPlace(new Spot(x + 2, feet - 5), Tile.Stone));
         Assert.False(journey.CanPlace(new Spot(x + 30, journey.ColumnAt(x + 30).Surface - 1), Tile.Stone));
         Assert.False(journey.CanPlace(beside with { Row = beside.Row + 1 }, Tile.Stone));
-    }
-
-    [Fact]
-    public void Someone_elses_dimension_can_be_walked_but_not_changed()
-    {
-        var (journey, edits, claims, _) = Any.NewJourney();
-        claims.Claim("birch", Any.Middle);
-        journey.Pack.Add(Tile.Stone, 5);
-        Settle(journey);
-        var x = journey.Body.X;
-        for (var n = 0; n < 120; n++)
-            journey.Step(new Intent
-            {
-                Walk = 1, Jump = n % 30 < 10,
-                Dig = new Spot(journey.Body.Column, (int)Math.Round(journey.Body.Feet)),
-                Place = new Spot(journey.Body.Column + 3, (int)journey.Body.Feet - 1), Holding = Tile.Stone,
-            }, Tick);
-        Assert.True(journey.Body.X > x + 5);
-        Assert.Empty(edits.Touched);
-        Assert.Equal(ClaimOutcome.HeldByAnother, journey.Claim());
-    }
-
-    [Fact]
-    public void You_cannot_claim_a_place_you_are_only_passing_through()
-    {
-        var (journey, _, _, _) = Any.NewJourney();
-        for (var n = 0; n < 400 && journey.Curtain.IsWhole; n++)
-            journey.Step(new Intent { Walk = 1, Jump = n % 40 < 12, Turning = new Turning(Dial.Grass, 1) }, Tick);
-        Assert.False(journey.Curtain.IsWhole);
-        Assert.Null(journey.Claim());
     }
 
     [Fact]

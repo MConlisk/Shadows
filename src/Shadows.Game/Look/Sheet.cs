@@ -40,6 +40,7 @@ internal sealed class Sheet : IDisposable
     public static Rectangle Sand(uint roll) => Cell(8 + (int)(roll & 3), 0);
     public static Rectangle Bedrock(uint roll) => Cell(12 + (int)(roll & 1), 0);
     public static Rectangle Planks(int row) => Cell(14 + (row & 1), 0);
+    public static Rectangle ClaimStone => Cell(12, 1);
     public static Rectangle Trunk(uint roll) => Cell(16 + (int)(roll & 1), 0);
     public static Rectangle Sod(uint roll) => Cell(18 + (int)(roll & 3), 0);
     public static Rectangle Tuft(uint roll) => Cell(22 + (int)(roll & 3), 0);
@@ -100,6 +101,13 @@ internal sealed class Sheet : IDisposable
             Fill(14 + n, 0, (x, y) => y == 7 || x == (n == 0 ? 7 : 3) ? new Color(104, 70, 42) : y == 0 ? new Color(196, 146, 92) : new Color(170, 122, 74));
             Fill(16 + n, 0, (x, y) => x is < 2 or > 5 ? null : x == 2 ? new Color(134, 100, 72) : x == 5 ? new Color(74, 52, 40) : Roll(x + n * 9, y / 2, 9) > 0.6f ? new Color(88, 62, 46) : new Color(108, 78, 56));
         }
+
+        // A dressed stone with a keyhole of light in it.
+        string[] stone = [".gggggg.", "gLLLLLLg", "gLLyyLLd", "gLyyyyLd", "gLLyyLLd", "gLLyyLLd", "gLLLLLLd", ".dddddd."];
+        Fill(12, 1, (x, y) => stone[y][x] switch
+        {
+            'g' => new Color(150, 156, 178), 'L' => new Color(112, 118, 142), 'd' => new Color(74, 78, 100), 'y' => new Color(255, 226, 140), _ => null,
+        });
 
         static bool Speck(int x, int y, int n) => y >= 0 && ((x - 2 - n % 2) * (x - 2 - n % 2) + (y - 2) * (y - 2) < 3 || (x - 5) * (x - 5) + (y - 5 + n / 2) * (y - 5 + n / 2) < 3);
     }

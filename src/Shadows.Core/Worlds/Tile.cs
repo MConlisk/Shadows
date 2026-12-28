@@ -19,6 +19,8 @@ public enum Tile : byte
     Water = 13,
     Trunk = 14,
     Wood = 15,
+    /// <summary>Each player's one claim. Where it stands, the land round it is theirs.</summary>
+    ClaimStone = 16,
 }
 
 public static class Tiles
@@ -41,6 +43,7 @@ public static class Tiles
         Tile.Deepstone => 0.8f,
         Tile.Iron or Tile.Silver => 0.9f,
         Tile.Gold or Tile.Crystal => 1.2f,
+        Tile.ClaimStone => 3f,
         _ => null,
     };
 

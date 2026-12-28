@@ -2,13 +2,14 @@ using FontStashSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Shadows.Core.Dimensions;
+using Shadows.Core.Generation;
 using Shadows.Core.Play;
 using Shadows.Core.Worlds;
 
 namespace Shadows.Game.Look;
 
 /// <summary>What the overlay needs to know that the journey itself doesn't.</summary>
-internal readonly record struct HudState(Dial Dial, Turning? Turning, Tile[] Belt, int Held, string? Holder, DimensionId? Home, string? Message, bool Help, string? Speed);
+internal readonly record struct HudState(Dial Dial, Turning? Turning, Tile[] Belt, int Held, Claim? Home, string? Message, bool Help, string? Speed);
 
 /// <summary>The lock along the top, the belt along the bottom, and a line of words when something happens.</summary>
 internal sealed class Hud : IDisposable
@@ -83,7 +84,7 @@ internal sealed class Hud : IDisposable
                 var fade = (float)Math.Clamp(1 - Math.Abs(off) / 11, 0, 1);
                 if (fade > 0.02) Centred($"{notch:X}", x + DialWide / 2, window.Y + 1 + (int)Math.Round(off), Plain, (chosen ? Lit : Ink) * fade);
             }
-            if (s.Home is not { } home) continue;
+            if (s.Home?.Dimension is not { } home) continue;
             // Which way this dial must go to open your own dimension, and how far.
             var apart = home[dial] - heading[dial];
             Centred(apart == 0 ? "=" : apart > 0 ? $"+{apart}" : $"{apart}", x + DialWide / 2, 35, Small, apart == 0 ? HomeInk * 0.7f : HomeInk);
@@ -94,13 +95,15 @@ internal sealed class Hud : IDisposable
         var word = $"{s.Dial}: {DialWords.Of(s.Dial, heading[s.Dial])}";
         Centred(word, view.Size.X / 2, line, Plain, Lit);
         var here = journey.Here;
-        var whose = s.Holder is null ? "wild" : s.Holder == journey.Name ? "yours" : $"held by {s.Holder}";
+        var whose = journey.Ground is not { } claim ? "wild" : claim.Holder == journey.Name ? "yours" : $"{claim.Holder}'s";
         Text($"{here}  {whose}", 6, view.Size.Y - 19, Plain, Ink);
         if (!journey.Curtain.IsWhole) Text($"{heading}  ahead", 6, view.Size.Y - 33, Plain, Quiet);
         if (s.Home is { } goal)
         {
-            var far = here.ClicksTo(goal);
-            var note = far == 0 ? "You are home." : $"Home is {far} {(far == 1 ? "click" : "clicks")} away.";
+            var clicks = here.ClicksTo(goal.Dimension);
+            var walk = Land.Between(journey.Body.Column, goal.X);
+            var way = Math.Abs(walk) < 3 ? "right here" : $"{Math.Abs(walk)} {(walk < 0 ? "west" : "east")}";
+            var note = clicks == 0 ? $"Home: {way}" : $"Home: {clicks} {(clicks == 1 ? "click" : "clicks")}, {way}";
             Text(note, view.Size.X - 6 - Width(note, Plain), view.Size.Y - 19, Plain, HomeInk);
         }
     }
@@ -113,7 +116,7 @@ internal sealed class Hud : IDisposable
         for (var n = 0; n < s.Belt.Length; n++)
         {
             var (x, y) = (left + n * slot, view.Size.Y - slot - 4);
-            var count = journey.Pack[s.Belt[n]];
+            var count = journey.Has(s.Belt[n]);
             Box(x, y, slot - 2, slot - 2, n == s.Held ? Lit : new Color(60, 62, 82));
             Box(x + 1, y + 1, slot - 4, slot - 4, new Color(18, 18, 30));
             var fade = count > 0 ? 1f : 0.28f;
@@ -124,11 +127,12 @@ internal sealed class Hud : IDisposable
                 Tile.Stone => (Sheet.Rock(1), p.Rock),
                 Tile.Deepstone => (Sheet.Rock(1), p.DeepRock),
                 Tile.Wood => (Sheet.Planks(0), Color.White),
+                Tile.ClaimStone => (Sheet.ClaimStone, Color.White),
                 _ => (Sheet.Rock(1), p.DeepRock),
             };
             _batch.Draw(_sheet.Texture, new Rectangle(x + 3, y + 3, 16, 16), from, ink * fade);
             if (s.Belt[n].IsOre()) _batch.Draw(_sheet.Texture, new Rectangle(x + 3, y + 3, 16, 16), Sheet.Ore(0), Sheet.OreColour(s.Belt[n]) * fade);
-            if (count > 0) Text($"{count}", x + slot - 4 - Width($"{count}", Small), y + slot - 13, Small, Ink);
+            if (count > 0 && s.Belt[n] != Tile.ClaimStone) Text($"{count}", x + slot - 4 - Width($"{count}", Small), y + slot - 13, Small, Ink);
         }
     }
 
@@ -141,7 +145,7 @@ internal sealed class Hud : IDisposable
             "R F  hold while walking to turn it: walk through shadow",
             "Walk without R or F to stay in this dimension",
             "Left click  dig        Right click  build        1-9  what to build with",
-            "C  claim this dimension        hold C  give yours up",
+            "C  take out your claim stone, then right click to claim land",
             "T  practice strangers      F11  full screen      Esc  save and leave",
             "H  hide or show this",
         ];

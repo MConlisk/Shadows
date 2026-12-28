@@ -11,19 +11,19 @@ public class WorldTests
     public void What_you_build_is_still_there_after_the_land_has_been_forgotten_and_remade()
     {
         var edits = new EditBook();
-        var lands = new Lands(Any.Land, edits);
+        var lands = new Lands(Any.Land, edits, new ClaimBook());
         var row = lands.At(Any.Middle, 10).Surface - 5;
         lands.Change(Any.Middle, 10, row, Tile.Wood);
         for (var x = 100; x < 100 + 6500; x++) lands.At(x % 2 == 0 ? Any.Middle : Any.Middle.Turn(Dial.Hills, 1), x); // Enough to push it out.
         Assert.Equal(Tile.Wood, lands.At(Any.Middle, 10)[row]);
-        Assert.Equal(Tile.Wood, new Lands(Any.Land, edits).At(Any.Middle, 10 + Land.Width)[row]);
+        Assert.Equal(Tile.Wood, new Lands(Any.Land, edits, new ClaimBook()).At(Any.Middle, 10 + Land.Width)[row]);
     }
 
     [Fact]
     public void Building_in_one_dimension_leaves_its_neighbours_untouched()
     {
         var edits = new EditBook();
-        var lands = new Lands(Any.Land, edits);
+        var lands = new Lands(Any.Land, edits, new ClaimBook());
         lands.Change(Any.Middle, 10, 200, Tile.Wood);
         foreach (var dial in Enum.GetValues<Dial>()) Assert.NotEqual(Tile.Wood, lands.At(Any.Middle.Turn(dial, 1), 10)[200]);
         Assert.Equal([Any.Middle], edits.Touched);
@@ -59,29 +59,12 @@ public class WorldTests
     }
 
     [Fact]
-    public void One_dimension_one_holder_one_home()
-    {
-        var claims = new ClaimBook();
-        var other = Any.Middle.Turn(Dial.Light, 1);
-        Assert.True(claims.MayChange("ash", Any.Middle));
-        Assert.Equal(ClaimOutcome.Granted, claims.Claim("ash", Any.Middle));
-        Assert.Equal(ClaimOutcome.AlreadyYours, claims.Claim("ash", Any.Middle));
-        Assert.Equal(ClaimOutcome.HeldByAnother, claims.Claim("birch", Any.Middle));
-        Assert.Equal(ClaimOutcome.HomeElsewhere, claims.Claim("ash", other));
-        Assert.False(claims.MayChange("birch", Any.Middle));
-        Assert.True(claims.MayChange("birch", other));
-        Assert.True(claims.Release("ash"));
-        Assert.False(claims.Release("ash"));
-        Assert.Equal(ClaimOutcome.Granted, claims.Claim("birch", Any.Middle));
-        Assert.Null(claims.HomeOf("ash"));
-    }
-
-    [Fact]
     public void A_save_brings_everything_back()
     {
         var (journey, edits, claims, _) = Any.NewJourney();
-        journey.Claim();
-        claims.Claim("birch", Any.Middle.Turn(Dial.Ore, 2));
+        claims.Place("ash", Any.Middle, 9, 300);
+        claims.Grow("ash", 12);
+        claims.Place("birch", Any.Middle.Turn(Dial.Ore, 2), 700, 310);
         journey.Pack.Add(Tile.Wood, 12);
         edits.Record(Any.Middle, 3, 250, Tile.Wood);
         edits.Record(Any.Middle.Turn(Dial.Air, 1), 4, 260, Tile.Air);
@@ -92,8 +75,8 @@ public class WorldTests
         Assert.Equal((journey.Here, journey.Body.X, journey.Body.Feet), (back.Journey.Here, back.Journey.Body.X, back.Journey.Body.Feet));
         Assert.Equal(12, back.Journey.Pack[Tile.Wood]);
         Assert.Equal(Tile.Wood, back.Journey.TileAt(3, 250));
-        Assert.Equal("birch", back.Claims.HolderOf(Any.Middle.Turn(Dial.Ore, 2)));
-        Assert.Equal(Any.Middle, back.Claims.HomeOf("ash"));
+        Assert.Equal(claims.All.OrderBy(c => c.Holder), back.Claims.All.OrderBy(c => c.Holder));
+        Assert.Equal(ClaimBook.FirstReach + 12, back.Claims.ReachOf("ash"));
 
         byte[] Write()
         {
@@ -107,7 +90,8 @@ public class WorldTests
     public void A_damaged_save_is_refused_and_never_crashes()
     {
         var (journey, edits, claims, _) = Any.NewJourney();
-        journey.Claim();
+        claims.Place("ash", Any.Middle, 9, 300);
+        claims.Grow("ash", 12);
         journey.Pack.Add(Tile.Stone, 3);
         edits.Record(Any.Middle, 3, 250, Tile.Wood);
         var to = new MemoryStream();
@@ -122,5 +106,33 @@ public class WorldTests
             try { SavedGame.Read(new MemoryStream(bad)); }
             catch (InvalidDataException) { }
         }, iter: 400);
+    }
+
+    [Fact]
+    public void A_save_from_before_claim_stones_still_opens_with_the_stone_back_in_hand()
+    {
+        var to = new MemoryStream();
+        using (var w = new BinaryWriter(to, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write(0x31574853u);
+            w.Write(Land.Version);
+            w.Write(1UL);
+            w.Write(1);
+            w.Write(Any.Middle.Code);
+            w.Write("ash");
+            w.Write(0);
+            w.Write("ash");
+            w.Write(Any.Middle.Code);
+            w.Write(4.5);
+            w.Write(300.0);
+            w.Write(1);
+            w.Write((byte)Tile.Wood);
+            w.Write(7);
+        }
+        to.Position = 0;
+        var back = SavedGame.Read(to);
+        Assert.Empty(back.Claims.All);
+        Assert.Equal(1, back.Journey.Has(Tile.ClaimStone));
+        Assert.Equal(7, back.Journey.Pack[Tile.Wood]);
     }
 }

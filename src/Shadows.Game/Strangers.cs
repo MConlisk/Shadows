@@ -1,5 +1,4 @@
 using Shadows.Core.Dimensions;
-using Shadows.Core.Generation;
 using Shadows.Core.Play;
 using Shadows.Core.Worlds;
 
@@ -25,10 +24,8 @@ internal sealed class PracticeStrangers : IStrangers
     private readonly bool[] _pushing = new bool[Cast.Length];
     private double _time;
 
-    public PracticeStrangers(DimensionId round, int x)
+    public PracticeStrangers(Lands lands, ClaimBook claims, DimensionId round, int x)
     {
-        var lands = new Lands(new Land(1), new EditBook());
-        var claims = new ClaimBook();
         _walkers = [.. Cast.Select((c, n) =>
         {
             var clicks = round[c.Dial] + c.Clicks < DimensionId.Notches ? c.Clicks : -c.Clicks;

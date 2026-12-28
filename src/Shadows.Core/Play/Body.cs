@@ -27,6 +27,8 @@ public sealed class Body(double x, double feet)
     public void Step(Func<int, int, Tile> tileAt, float walk, bool run, bool jump, double dt)
     {
         ArgumentNullException.ThrowIfNull(tileAt);
+        // Someone built a dimension away, and their echo rose where you were standing.
+        LiftClear(tileAt);
         walk = Math.Clamp(walk, -1, 1);
         if (walk != 0) Facing = Math.Sign(walk);
         Swimming = tileAt(Column, (int)Math.Floor(Feet - Height * 0.4)) == Tile.Water;
@@ -43,7 +45,7 @@ public sealed class Body(double x, double feet)
         if (wasGrounded && !Grounded && Hits(tileAt, X, Feet + 1.05)) StepDown(tileAt);
     }
 
-    /// <summary>Raises someone who has woken up inside something until they are clear of it.</summary>
+    /// <summary>Raises someone who finds themselves inside something until they are clear of it.</summary>
     internal void LiftClear(Func<int, int, Tile> tileAt)
     {
         while (Feet > 0 && Hits(tileAt, X, Feet)) Feet = Math.Ceiling(Feet - Hair) - 1;

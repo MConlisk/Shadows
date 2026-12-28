@@ -1,4 +1,5 @@
 using Shadows.Core.Dimensions;
+using Shadows.Core.Worlds;
 
 namespace Shadows.Core.Play;
 
@@ -6,6 +7,9 @@ namespace Shadows.Core.Play;
 /// Which dimension each column in sight belongs to. This is walking in shadow, and it is all one rule: nothing
 /// changes while you look at it. A column is settled the moment it comes into sight and keeps its dimension until
 /// it is out of sight again, so the world only ever changes past the edge of what you can see.
+///
+/// The one exception is claimed land, which is never split. If the border between two dimensions would fall inside a
+/// claim it waits, and falls at the claim's far edge instead. So the only way into a claim is over its border, on foot.
 /// </summary>
 public sealed class Curtain
 {
@@ -20,12 +24,14 @@ public sealed class Curtain
 
     private const int Span = 2 * Reach + 1;
     private readonly DimensionId[] _stamps = new DimensionId[Span];
+    private readonly ClaimBook _claims;
     private int _centre;
     private int _run;
     private int _way;
 
-    public Curtain(DimensionId start, int centre)
+    public Curtain(DimensionId start, int centre, ClaimBook claims)
     {
+        _claims = claims;
         Heading = start;
         _centre = centre;
         Array.Fill(_stamps, start);
@@ -36,6 +42,9 @@ public sealed class Curtain
 
     /// <summary>How far the held dial has come toward its next notch, 0 to 1.</summary>
     public float TowardNext => _run / (float)ColumnsPerClick;
+
+    /// <summary>A claim kept its land whole the last time you moved, so what lies ahead isn't yet where you are heading.</summary>
+    public bool HeldByClaim { get; private set; }
 
     /// <summary>All you can see is one dimension.</summary>
     public bool IsWhole => Array.TrueForAll(_stamps, s => s == Heading);
@@ -56,7 +65,10 @@ public sealed class Curtain
                 Heading = Heading.Turn(held.Dial, Math.Sign(held.Way));
                 _run = 0;
             }
-            _stamps[Slot(_centre + way * Reach)] = Heading;
+            var edge = _centre + way * Reach;
+            var beside = _stamps[Slot(edge - way)];
+            HeldByClaim = _claims.Cuts(beside, edge - way, Heading, edge);
+            _stamps[Slot(edge)] = HeldByClaim ? beside : Heading;
         }
     }
 

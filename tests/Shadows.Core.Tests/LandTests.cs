@@ -102,6 +102,7 @@ public class LandTests(ITestOutputHelper output)
         {
             var c = Any.Land.Raise(Any.Land.Survey(id), x);
             Assert.InRange(c.Surface, 100, 700);
+            Assert.Equal(c.Surface, Any.Land.SurfaceRow(Any.Land.Survey(id), x));
             Assert.True(c[c.Surface].IsSolid() || c[c.Surface] == Tile.Air, "the surface is ground, or the mouth of a cave");
             Assert.False(c[c.Surface - 1].IsSolid());
             Assert.Equal(Tile.Bedrock, c[Column.Height - 1]);

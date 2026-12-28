@@ -30,6 +30,9 @@ public sealed class Land(ulong seed)
         return m < 0 ? m + Width : m;
     }
 
+    /// <summary>The short way round the ring from one column to another: negative is west.</summary>
+    public static int Between(int from, int to) => Around(to - from + Width / 2) - Width / 2;
+
     public Column Raise(Survey s, int x)
     {
         ArgumentNullException.ThrowIfNull(s);
@@ -79,6 +82,18 @@ public sealed class Land(ulong seed)
         - s.RiseHeight * Flat(s, Layer.Rise, x, 64)
         - s.RoughHeight * Flat(s, Layer.Rough, x, 16);
 
+    /// <summary>Where the ground of a column really starts, without the work of making the rest of it.</summary>
+    internal int SurfaceRow(Survey s, int x)
+    {
+        var ground = GroundRow(s, x);
+        if (s.OverhangReach <= 0) return (int)MathF.Round(ground);
+        var (top, reach) = ((int)MathF.Round(ground), (int)MathF.Ceiling(s.OverhangReach) + 1);
+        for (var row = top - reach; row <= top + reach; row++) if (IsGround(s, x, row, ground)) return row;
+        return top + reach + 1;
+    }
+
+    private bool IsGround(Survey s, int x, int row, float ground) => row - ground + s.OverhangReach * Solid(s, Layer.Overhang, x, row, 32, 22) >= 0;
+
     /// <summary>So one dimension has both its plains and its mountains: 0.3 where it is calm, up to 1.7 where it isn't.</summary>
     private float Wildness(Survey s, int x) => 0.3f + 1.4f * Step(-0.45f, 0.5f, Flat(s, Layer.Region, x, 512));
 
@@ -94,8 +109,7 @@ public sealed class Land(ulong seed)
         var first = -1;
         for (var row = top - reach; row <= top + reach; row++)
         {
-            var lean = s.OverhangReach * Solid(s, Layer.Overhang, x, row, 32, 22);
-            if (row - ground + lean < 0) continue;
+            if (!IsGround(s, x, row, ground)) continue;
             tiles[row] = Tile.Stone;
             if (first < 0) first = row;
         }
