@@ -2,7 +2,7 @@ namespace Shadows.Core.Worlds;
 
 /// <summary>
 /// What goes on a back wall or on the ground, behind whatever fills the square: the parts that make buildings work.
-/// Stored in five bits: add new ones at the end, never renumber, and stop at 31.
+/// Kept in five bits, so none can be past 31.
 /// </summary>
 public enum Part : byte
 {

@@ -159,7 +159,7 @@ any one of the stones, and checks.
 
 The mode belongs to the **world** and not to the player. If each player chose, someone in normal mode could raid people who could
 never raid them back. It is chosen when a world is made and never changes, so nobody can wake up to find their walls stopped
-counting. Worlds from before there were modes are normal ones.
+counting.
 
 - A claim stone is never dropped. Everyone always has theirs.
 - Leaving the game as you fall saves nothing: your things are on the ground already.
@@ -227,7 +227,6 @@ of stone 4, of gold 6, a pick 8, a bench 20. The thin bar under your health fill
 - Digging goes on when you are full, and what you dig stays behind you in heaps.
 - Nothing you make weighs more than what went into it, so a bench never leaves you overloaded. No recipe, upgrade or job
   asks for more than the weakest can carry.
-- In an older save someone may have more than they can carry. They keep it all, and can take up nothing else until it is less.
 - One person's heaps in a world are never more than 20, and everyone's together 500. Past that their oldest is lost for good, so
   that nobody can bury what others dropped by throwing dirt about. Whoever digs on for long while full loses what they left first.
 
@@ -395,7 +394,7 @@ share its power and still have a button each, so one burner can light a whole ho
   while there is nobody in the dimension.
 - A cart pays for its whole way before it sets off, so it never stops half way for want of coal. Called back early, it gets the rest back.
 - Point at wire with the cutter in hand to see how much power there is on it. Right click a generator and it says what it makes, or why it doesn't.
-- A lamp with no wire goes on burning by itself, as all of them did before there was any power. So does one that rides on something.
+- A lamp with no wire burns by itself. So does one that rides on something.
 
 **A windmill turns a grinder.** Join a grinder by wire to a wall spinner with sails built on it, out in the open. Every block of the sails helps: a windmill with 24 of them
 grinds one load a second. It goes on while you are away.
@@ -536,9 +535,9 @@ everywhere, and a test holds its fingerprint. If the land must change, `Land.Ver
 instead of being dropped into the wrong hills.
 
 A save holds everyone who has played there, and not only whoever is there now. Someone who only looked in and left is forgotten.
-Saves from every earlier version still open. In those from before there was power, a wired lamp or an elevator waits for its first generator, and a cart for its first coal. Whoever played before there were classes gets 50 experience for each job they had done, and chooses
-their class when they come back. Whoever played before looks could be chosen wears a hood and cloak until they choose. In those from before the game had many players, whoever plays on that computer is
-the one player they held.
+
+A save from any other version of the game isn't opened. It is set aside under another name and a new world is begun, so nothing is lost. Nobody has played the game yet, so
+until there is a release a save may change whenever that helps, and nothing is written to read the old ones.
 
 ## Where it stands
 

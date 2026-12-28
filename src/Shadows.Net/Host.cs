@@ -187,7 +187,7 @@ public sealed class Host : IDisposable
             TurnAway(s, "The host is full.");
             return;
         }
-        switch (Realm.Join(key, enter.Name, s.IsOwner, out var traveller))
+        switch (Realm.Join(key, enter.Name, out var traveller))
         {
             case Entry.BadName: TurnAway(s, "You need a name, with letters or numbers in it."); return;
             case Entry.NameTaken: TurnAway(s, $"Someone else is called {enter.Name} here. Choose another name."); return;

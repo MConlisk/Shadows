@@ -1,6 +1,6 @@
 namespace Shadows.Core.Worlds;
 
-/// <summary>What fills one square of land. Stored as a byte in saves: add new ones at the end, never renumber.</summary>
+/// <summary>What fills one square of land. Kept as a byte, so there can't be more than 256.</summary>
 public enum Tile : byte
 {
     Air = 0,

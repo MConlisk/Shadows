@@ -89,7 +89,7 @@ public class PowerTests
         Assert.Equal(1, burner.Holds[Coal]);
         // With water turning a wheel, there is nothing for it to do.
         room.Ash.Journey.Pack.Add(Coal);
-        Assert.Equal(Entry.Welcome, room.Realm.Join("key of ash", "ash", false, out var ash));
+        Assert.Equal(Entry.Welcome, room.Realm.Join("key of ash", "ash", out var ash));
         room.Lands.Change(Any.Middle, room.At(5, 2).X, room.At(5, 2).Row, Tile.Water);
         room.Fit(Part.WaterWheel, 5, 1);
         for (var n = 0; n < 60; n++) room.Realm.Step();

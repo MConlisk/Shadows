@@ -112,8 +112,7 @@ public sealed class EditBook
 
     /// <summary>
     /// One dimension's changes as bytes, for a file or a network message. What is on the walls comes after everything
-    /// else, with how many of those there are first, and is left out if there is none. So pages from before there was
-    /// anything to put on a wall read as they always did.
+    /// else, with how many of those there are first, and is left out if there is none.
     /// </summary>
     public byte[] Pack(DimensionId id)
     {

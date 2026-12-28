@@ -7,20 +7,17 @@ namespace Shadows.Core.Play;
 /// <summary>A realm and everyone who has ever been in it, as bytes. Land is left out: it is remade from its combination.</summary>
 public static class SavedRealm
 {
-    /// <summary>"SHW", and after it a digit for the version. After the ninth come whatever characters follow.</summary>
+    /// <summary>"SHW". The byte after it is the version.</summary>
     private const uint Mark = 0x574853;
-    private const int Version = 12;
-    /// <summary>The version that first had each of these. Before stones a claim was a whole dimension, with no spot to put one on.</summary>
-    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6, Appearances = 7, Teams = 8, Machines = 9, Belts = 10, Stores = 11, Worlds = 12;
-    /// <summary>What a job done before there was anything to learn from it counts for now.</summary>
-    private const int OldJob = 50;
+    /// <summary>Goes up whenever what a save holds changes. No other version is read: see rule 1 in CLAUDE.md.</summary>
+    private const uint Version = 60;
     private const int Most = 1 << 24;
 
     public static void Write(Stream to, Realm realm)
     {
         ArgumentNullException.ThrowIfNull(realm);
         using var w = new BinaryWriter(to, System.Text.Encoding.UTF8, leaveOpen: true);
-        w.Write(Mark | (uint)('0' + Version) << 24);
+        w.Write(Mark | Version << 24);
         w.Write(Land.Version);
         w.Write(realm.Seed);
         w.Write((byte)realm.Mode);
@@ -88,22 +85,16 @@ public static class SavedRealm
         {
             using var r = new BinaryReader(from, System.Text.Encoding.UTF8, leaveOpen: true);
             var mark = r.ReadUInt32();
-            var version = (int)(mark >> 24) - '0';
-            Demand((mark & 0xFFFFFF) == Mark && version is > 0 and <= 'Z' - '0', "This isn't a Shadows save.");
-            Demand(version <= Version, "This save was made by a newer version of the game.");
+            Demand((mark & 0xFFFFFF) == Mark, "This isn't a Shadows save.");
+            Demand(mark >> 24 == Version, "This save was made by a different version of the game.");
             Demand(r.ReadInt32() == Land.Version, "This save was made on land from a different version of the game.");
             var seed = r.ReadUInt64();
-            var mode = version >= Modes ? (Mode)r.ReadByte() : Mode.Normal;
+            var mode = (Mode)r.ReadByte();
             Demand(Enum.IsDefined(mode), "The save is damaged.");
-            var shared = version >= ManyPlayers;
 
             var claims = new ClaimBook();
-            if (version >= Stones) ReadClaims(r, claims, version >= Teams);
-            else
-            {
-                // Their stones go back to their hands, to be set down where they choose.
-                for (var n = Count(r); n > 0; n--) (_, _) = (Id(r), r.ReadString());
-            }
+            for (var n = Count(r); n > 0; n--) Demand(claims.Restore(ReadStronghold(r)), "Two claims conflict.");
+            for (var n = Count(r); n > 0; n--) Demand(claims.RestoreReach(r.ReadString(), r.ReadInt32()), "A player's reach is damaged.");
 
             var edits = new EditBook();
             for (var n = Count(r); n > 0; n--)
@@ -114,7 +105,7 @@ public static class SavedRealm
 
             var realm = new Realm(seed, edits, claims, roomy, mode: mode);
             var filled = new HashSet<(DimensionId, Spot)>();
-            for (var n = version >= Machines ? Count(r) : 0; n > 0; n--)
+            for (var n = Count(r); n > 0; n--)
             {
                 var kept = ReadMachine(r, realm.Lands.Machines.NextNumber);
                 var layout = realm.Lands.LayoutOf(kept.Dimension);
@@ -122,30 +113,26 @@ public static class SavedRealm
                 Demand((kept.IsSettled || !kept.RunsOnTrack) && kept.Pieces.Keys.All(p => kept.SquareOf(p, layout) is { Row: > 0 and < Column.Height } at && (!kept.IsShown || filled.Add((kept.Dimension, Track.Folded(at))))), "Two things that move are in one place.");
                 realm.Lands.Put(kept);
             }
-            for (var n = shared ? Count(r) : 1; n > 0; n--)
+            for (var n = Count(r); n > 0; n--)
             {
-                var key = shared ? r.ReadString() : Realm.Unkeyed;
-                var (name, here, x, feet) = (r.ReadString(), Id(r), r.ReadDouble(), r.ReadDouble());
+                var (key, name, here, x, feet) = (r.ReadString(), r.ReadString(), Id(r), r.ReadDouble(), r.ReadDouble());
                 Demand(IsSomewhere(x, feet), "A player is nowhere.");
-                var health = shared ? r.ReadDouble() : Character.UsualHealth;
-                var pack = ReadPack(r, small: version < Modes);
-                var (finished, quests) = shared ? ReadQuests(r) : (0, []);
-                var state = version >= Characters ? ReadCharacter(r, version >= Appearances) : new CharacterState(CharacterClass.None, OldJob * Math.Min(finished, Character.ExperienceFor(Character.TopLevel) / OldJob));
-                if (version < Appearances) state = state with { Looks = Looks.Of(name) };
+                var (health, pack) = (r.ReadDouble(), ReadPack(r));
+                var (finished, quests) = ReadQuests(r);
+                var state = ReadCharacter(r);
                 var character = new Character();
                 Demand(character.TryRestore(state) && health > 0 && health <= character.FullHealth, "A player's health is damaged.");
-                var belt = version >= Belts ? ReadBelt(r) : Belt.Empty;
-                Demand(realm.Recall(new Remembered(key, name, here, x, feet, health, pack, finished, quests, state, belt)), "Two players conflict.");
+                Demand(realm.Recall(new Remembered(key, name, here, x, feet, health, pack, finished, quests, state, ReadBelt(r))), "Two players conflict.");
             }
-            for (var n = version >= Modes ? Count(r) : 0; n > 0; n--)
+            for (var n = Count(r); n > 0; n--)
             {
                 var (whose, id, x, feet) = (r.ReadString(), Id(r), r.ReadDouble(), r.ReadDouble());
                 Demand(IsSomewhere(x, feet), "Something dropped is nowhere.");
                 realm.Leave(whose, id, x, feet, ReadPack(r));
             }
-            for (var n = version >= Chests ? Count(r) : 0; n > 0; n--)
+            for (var n = Count(r); n > 0; n--)
             {
-                var chest = ReadChest(r, version >= Stores);
+                var chest = ReadChest(r);
                 // A burner or a grinder is on the wall, and something that moves can have come to rest in front of it.
                 if (chest.Kind is StoreKind.Chest or StoreKind.Cart && !chest.IsDouble && realm.Lands.CarriedAt(chest.Dimension, new Spot(chest.X, chest.Row)) is var (machine, off))
                 {
@@ -163,15 +150,14 @@ public static class SavedRealm
                 };
                 Demand(stands && realm.Chests.Restore(chest), "There is no chest where one was filled.");
             }
-            for (var n = version >= Teams ? Count(r) : 0; n > 0; n--)
+            for (var n = Count(r); n > 0; n--)
             {
                 var team = new List<string>();
                 for (var m = Count(r); m > 0 && team.Count <= TeamBook.Most; m--) team.Add(r.ReadString());
                 Demand(claims.Teams.Restore(team), "A team is damaged.");
             }
             Demand(claims.Strongholds.All(l => l.Claims.All(c => claims.Teams.AreTogether(c.Holder, l.Claims[0].Holder))), "A stronghold is held by people who aren't together.");
-            // An older one is given its own from here on.
-            if (version >= Worlds) realm.World = r.ReadUInt64();
+            realm.World = r.ReadUInt64();
             return realm;
         }
         catch (Exception e) when (e is EndOfStreamException or ArgumentException or FormatException or IOException)
@@ -190,13 +176,12 @@ public static class SavedRealm
         }
     }
 
-    /// <param name="small">Items were one byte each, in saves from when all of them were tiles.</param>
-    internal static List<(Item Item, int Count)> ReadPack(BinaryReader r, bool small = false)
+    internal static List<(Item Item, int Count)> ReadPack(BinaryReader r)
     {
         var (pack, seen) = (new List<(Item Item, int Count)>(), new HashSet<Item>());
         for (var n = Count(r); n > 0; n--)
         {
-            Demand(Item.TryRead(small ? r.ReadByte() : r.ReadUInt16(), out var item), "A pack is damaged.");
+            Demand(Item.TryRead(r.ReadUInt16(), out var item), "A pack is damaged.");
             var count = r.ReadInt32();
             Demand(count > 0 && seen.Add(item), "A pack is damaged.");
             pack.Add((item, count));
@@ -212,12 +197,11 @@ public static class SavedRealm
         w.Write(character.Looks.Code);
     }
 
-    /// <param name="hasLooks">Saves from before people could choose how they look don't say.</param>
-    internal static CharacterState ReadCharacter(BinaryReader r, bool hasLooks = true)
+    internal static CharacterState ReadCharacter(BinaryReader r)
     {
         var state = new CharacterState((CharacterClass)r.ReadByte(), r.ReadInt32());
         foreach (var kind in Character.Attributes) state = state.With(kind, r.ReadByte());
-        if (hasLooks) state = state with { Looks = ReadLooks(r) };
+        state = state with { Looks = ReadLooks(r) };
         Demand(new Character().TryRestore(state), "Nobody could be that.");
         return state;
     }
@@ -246,10 +230,9 @@ public static class SavedRealm
         WritePack(w, chest.List);
     }
 
-    /// <param name="hasKind">Before there were burners and grinders there was nothing but chests, and nothing was said about it.</param>
-    internal static Chest ReadChest(BinaryReader r, bool hasKind = true)
+    internal static Chest ReadChest(BinaryReader r)
     {
-        var (id, x, row, isDouble, kind) = (Id(r), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), hasKind ? (StoreKind)r.ReadByte() : StoreKind.Chest);
+        var (id, x, row, isDouble, kind) = (Id(r), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), (StoreKind)r.ReadByte());
         return Chest.From(id, x, row, isDouble, ReadPack(r), kind) ?? throw new InvalidDataException("No chest could hold that.");
     }
 
@@ -345,10 +328,9 @@ public static class SavedRealm
         }
     }
 
-    /// <param name="isShared">Before there were teams every stone stood alone, and nothing was said about how many there were.</param>
-    internal static Stronghold ReadStronghold(BinaryReader r, bool isShared = true)
+    internal static Stronghold ReadStronghold(BinaryReader r)
     {
-        var claims = new Claim[isShared ? Math.Min((int)r.ReadByte(), TeamBook.Most + 1) : 1];
+        var claims = new Claim[Math.Min((int)r.ReadByte(), TeamBook.Most + 1)];
         for (var n = 0; n < claims.Length; n++) claims[n] = new(r.ReadString(), Id(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
         return Stronghold.From(claims) ?? throw new InvalidDataException("Nobody could hold that land.");
     }
@@ -358,12 +340,6 @@ public static class SavedRealm
         var code = r.ReadUInt64();
         Demand(code < DimensionId.Count, "The save names a dimension that can't exist.");
         return new DimensionId(code);
-    }
-
-    private static void ReadClaims(BinaryReader r, ClaimBook claims, bool areShared)
-    {
-        for (var n = Count(r); n > 0; n--) Demand(claims.Restore(ReadStronghold(r, areShared)), "Two claims conflict.");
-        for (var n = Count(r); n > 0; n--) Demand(claims.RestoreReach(r.ReadString(), r.ReadInt32()), "A player's reach is damaged.");
     }
 
     private static int Count(BinaryReader r)

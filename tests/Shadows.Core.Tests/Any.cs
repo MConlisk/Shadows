@@ -21,7 +21,7 @@ internal static class Any
 
     public static Traveller Enter(Realm realm, string name)
     {
-        Assert.Equal(Entry.Welcome, realm.Join($"key of {name}", name, false, out var traveller));
+        Assert.Equal(Entry.Welcome, realm.Join($"key of {name}", name, out var traveller));
         return traveller!;
     }
 

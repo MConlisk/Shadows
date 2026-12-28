@@ -135,19 +135,19 @@ public class FightTests(ITestOutputHelper output)
         var realm = Any.NewRealm();
         var ash = Any.Enter(realm, "ash");
         realm.Claims.Place("ash", Any.Middle, 9, 300);
-        Assert.Equal(Entry.AlreadyHere, realm.Join("key of ash", "someone", false, out _));
+        Assert.Equal(Entry.AlreadyHere, realm.Join("key of ash", "someone", out _));
         realm.Leave(ash);
-        Assert.Equal(Entry.NameTaken, realm.Join("a thief", "ASH", false, out _));
+        Assert.Equal(Entry.NameTaken, realm.Join("a thief", "ASH", out _));
         // Nobody keeps a name by only looking in, or takes one that holds land here.
         realm.Leave(Any.Enter(realm, "Hazel"));
-        Assert.Equal(Entry.Welcome, realm.Join("someone else", "hazel", false, out _));
+        Assert.Equal(Entry.Welcome, realm.Join("someone else", "hazel", out _));
         realm.Claims.Place("Alder", Any.Middle, 900, 300);
-        Assert.Equal(Entry.NameTaken, realm.Join("a thief", "alder", false, out _));
+        Assert.Equal(Entry.NameTaken, realm.Join("a thief", "alder", out _));
         // The same person under a new name still holds their land.
-        Assert.Equal(Entry.Welcome, realm.Join("key of ash", "Aspen", false, out var aspen));
+        Assert.Equal(Entry.Welcome, realm.Join("key of ash", "Aspen", out var aspen));
         Assert.Equal("Aspen", realm.Claims.At(Any.Middle, 9)!.Claims[0].Holder);
         Assert.Equal(0, aspen!.Journey.Has(Tile.ClaimStone));
-        Assert.Equal(Entry.Welcome, realm.Join("a thief", "ash", false, out _));
+        Assert.Equal(Entry.Welcome, realm.Join("a thief", "ash", out _));
         Assert.Null(realm.Claims.Of("ash"));
     }
 

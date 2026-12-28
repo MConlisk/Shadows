@@ -9,8 +9,9 @@ Nobody has played this game yet, so the save system does not have to be legacy c
 saves do not need to be worried about.
 
 - Change what a save holds whenever that helps. Don't write code to read older saves, or tests for it.
-- This goes for the notes in the code that say to add new kinds only at the end and never to renumber them, and for what
-  `docs/design.md` says about older saves. They were written before this rule.
+- When what a save holds changes, raise `Version` in `src/Shadows.Core/Play/SavedRealm.cs`. A save from any other version is
+  refused and set aside, never misread.
+- Kinds of things (tiles, parts, items) can be put in another order or taken out. That changes what a save holds.
 
 ## 2. The version has three numbers
 

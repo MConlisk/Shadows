@@ -127,9 +127,6 @@ public sealed class Realm
     public const ulong Universe = 1;
     public const int LongestName = 16;
 
-    /// <summary>The key of the one player in a save from before realms had many. The realm's owner is who that was.</summary>
-    internal const string Unkeyed = "";
-
     /// <summary>Bundles a world will hold. Past that the oldest are gone, or an old world would fill up with them.</summary>
     internal const int MostBundles = 500;
     /// <summary>And how many of them can be one person's, or somebody could throw stones about until everyone else's things were gone.</summary>
@@ -202,14 +199,12 @@ public sealed class Realm
     /// Lets someone in, and gives them back everything they left with. They are known by their key and not their name, so
     /// nobody can take over a stronghold by typing its owner's name.
     /// </summary>
-    /// <param name="owner">They are playing on the host itself.</param>
-    public Entry Join(string key, string name, bool owner, out Traveller? traveller)
+    public Entry Join(string key, string name, out Traveller? traveller)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         traveller = null;
         if (CleanName(name) is not { } clean) return Entry.BadName;
         if (_here.Exists(t => t.Key == key)) return Entry.AlreadyHere;
-        if (owner && !_known.ContainsKey(key) && _known.Remove(Unkeyed, out var before)) _known[key] = before with { Key = key };
         bool Clashes(string other) => other.Equals(clean, StringComparison.OrdinalIgnoreCase);
         if (_known.Values.Any(o => o.Key != key && Clashes(o.Name))) return Entry.NameTaken;
         // Land can be held by someone never met here, and taking their name would take it from them.

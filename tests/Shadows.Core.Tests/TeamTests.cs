@@ -408,13 +408,13 @@ public class TeamTests
         realm.TeamUp(people[1], "cedar");
         realm.Leave(people[2]);
         Assert.False(realm.Company(people[0])[2].IsHere);
-        Assert.Equal(Entry.NameTaken, realm.Join("a thief", "CEDAR", false, out _));
+        Assert.Equal(Entry.NameTaken, realm.Join("a thief", "CEDAR", out _));
 
         var back = Again(realm);
         Assert.Equal(["birch", "ash", "cedar"], back.Claims.Teams.Of("ash"));
         Assert.Equal(Describe(realm.Claims), Describe(back.Claims));
         // Under a new name they are still in it, and their stone still stands with the others.
-        Assert.Equal(Entry.Welcome, back.Join("key of ash", "Aspen", false, out var aspen));
+        Assert.Equal(Entry.Welcome, back.Join("key of ash", "Aspen", out var aspen));
         Assert.Equal(["birch", "Aspen", "cedar"], aspen!.Journey.Team);
         Assert.Equal(["Aspen", "birch"], back.Claims.StrongholdOf("birch")!.Claims.Select(c => c.Holder));
         Assert.True(back.Claims.MayBuild("Aspen", Any.Middle, 510));

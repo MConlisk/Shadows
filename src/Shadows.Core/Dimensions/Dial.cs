@@ -2,7 +2,7 @@ namespace Shadows.Core.Dimensions;
 
 /// <summary>
 /// The settings of the world, in the order they are written in a combination. Turning one moves you to the
-/// dimension next door. Never reorder these: every saved combination depends on it.
+/// dimension next door. In another order, every combination would lead somewhere else.
 /// </summary>
 public enum Dial
 {
