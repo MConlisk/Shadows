@@ -77,6 +77,9 @@ Install the [.NET 10 SDK](https://dotnet.microsoft.com/download), then:
 dotnet run -c Release --project src/Shadows.Game
 ```
 
+[The manual](docs/manual.html) explains the whole game, from your first hour to buildings that move. Open it in a browser: it is in the `docs`
+folder here, and in the one that goes out with the game.
+
 Choose what your world is, then **Play alone** or **Play, and let others join you**. Or **Join someone** in theirs.
 
 | Your world | If you fall | Your stronghold |
@@ -153,12 +156,21 @@ Add `--mode hardcore` and make it `--example 0` to try breaking in.
 | `tests/` | Tests for the rules and the network, with players that walk out through shadow and dial their way home. | no |
 | `tools/Shadows.Atlas` | Draws dimensions as pictures, for judging the land by eye. | no |
 | `prototypes/walking-in-shadow` | The browser game that came first. Kept to play with, in no build. | no |
+| `docs/manual.html` | The manual for players, with the pictures it shows. Its tables are tested against the rules. | yes |
 | `docs/hosting.md` | How to host a world and join one. | no |
 | `docs/design.md` | What the game is meant to be, and why it is built this way. | no |
 
 ```
 dotnet test
 ```
+
+To make a release, with everything in it that it needs to run, and the manual in its `docs` folder:
+
+```
+dotnet publish src/Shadows.Game -c Release -r win-x64 --self-contained -o artifacts/Shadows
+```
+
+For Linux use `linux-x64`, and for a Mac `osx-arm64`, or `osx-x64` if it is an older one. Zip up the folder it makes, `artifacts/Shadows`, and it is ready to give to people.
 
 To try two players on one computer, give the second a folder of its own to be someone else in:
 
