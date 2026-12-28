@@ -7,20 +7,18 @@ namespace Shadows.Core.Play;
 /// <summary>A realm and everyone who has ever been in it, as bytes. Land is left out: it is remade from its combination.</summary>
 public static class SavedRealm
 {
-    private const uint Mark = 0x34574853; // "SHW4"
-    /// <summary>From before there were modes, or anything to carry but squares of land.</summary>
-    private const uint MarkBeforeCraft = 0x33574853; // "SHW3"
-    /// <summary>From before a realm could hold more than one player.</summary>
-    private const uint MarkAlone = 0x32574853; // "SHW2"
-    /// <summary>From before claims were a stone. They claimed a whole dimension, so there is no spot to put one on.</summary>
-    private const uint MarkBeforeStones = 0x31574853; // "SHW1"
+    /// <summary>"SHW", and after it a digit for the version.</summary>
+    private const uint Mark = 0x574853;
+    private const int Version = 5;
+    /// <summary>The version that first had each of these. Before stones a claim was a whole dimension, with no spot to put one on.</summary>
+    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5;
     private const int Most = 1 << 24;
 
     public static void Write(Stream to, Realm realm)
     {
         ArgumentNullException.ThrowIfNull(realm);
         using var w = new BinaryWriter(to, System.Text.Encoding.UTF8, leaveOpen: true);
-        w.Write(Mark);
+        w.Write(Mark | (uint)('0' + Version) << 24);
         w.Write(Land.Version);
         w.Write(realm.Seed);
         w.Write((byte)realm.Mode);
@@ -70,6 +68,9 @@ public static class SavedRealm
             w.Write(bundle.Feet);
             WritePack(w, bundle.Holds);
         }
+        var chests = realm.Chests.Filled.ToArray();
+        w.Write(chests.Length);
+        foreach (var chest in chests) WriteChest(w, chest);
     }
 
     /// <summary>Reads a save. Throws <see cref="InvalidDataException"/>, and nothing else, if it can't be trusted.</summary>
@@ -79,15 +80,17 @@ public static class SavedRealm
         {
             using var r = new BinaryReader(from, System.Text.Encoding.UTF8, leaveOpen: true);
             var mark = r.ReadUInt32();
-            Demand(mark is Mark or MarkBeforeCraft or MarkAlone or MarkBeforeStones, "This isn't a Shadows save.");
+            var version = (int)(mark >> 24) - '0';
+            Demand((mark & 0xFFFFFF) == Mark && version is > 0 and < 10, "This isn't a Shadows save.");
+            Demand(version <= Version, "This save was made by a newer version of the game.");
             Demand(r.ReadInt32() == Land.Version, "This save was made on land from a different version of the game.");
             var seed = r.ReadUInt64();
-            var mode = mark == Mark ? (Mode)r.ReadByte() : Mode.Normal;
+            var mode = version >= Modes ? (Mode)r.ReadByte() : Mode.Normal;
             Demand(Enum.IsDefined(mode), "The save is damaged.");
-            var shared = mark is Mark or MarkBeforeCraft;
+            var shared = version >= ManyPlayers;
 
             var claims = new ClaimBook();
-            if (mark != MarkBeforeStones) ReadClaims(r, claims);
+            if (version >= Stones) ReadClaims(r, claims);
             else
             {
                 // Their stones go back to their hands, to be set down where they choose.
@@ -109,15 +112,23 @@ public static class SavedRealm
                 Demand(IsSomewhere(x, feet), "A player is nowhere.");
                 var health = shared ? r.ReadDouble() : Journey.FullHealth;
                 Demand(health is > 0 and <= Journey.FullHealth, "A player's health is damaged.");
-                var pack = ReadPack(r, small: mark != Mark);
+                var pack = ReadPack(r, small: version < Modes);
                 var (finished, quests) = shared ? ReadQuests(r) : (0, []);
                 Demand(realm.Recall(new Remembered(key, name, here, x, feet, health, pack, finished, quests)), "Two players conflict.");
             }
-            for (var n = mark == Mark ? Count(r) : 0; n > 0; n--)
+            for (var n = version >= Modes ? Count(r) : 0; n > 0; n--)
             {
                 var (whose, id, x, feet) = (r.ReadString(), Id(r), r.ReadDouble(), r.ReadDouble());
                 Demand(IsSomewhere(x, feet), "Something dropped is nowhere.");
                 realm.Leave(whose, id, x, feet, ReadPack(r));
+            }
+            for (var n = version >= Chests ? Count(r) : 0; n > 0; n--)
+            {
+                var chest = ReadChest(r);
+                var stands = chest.IsDouble
+                    ? edits.At(chest.Dimension, chest.X, chest.Row) == Tile.ChestWest && edits.At(chest.Dimension, chest.X + 1, chest.Row) == Tile.ChestEast
+                    : edits.At(chest.Dimension, chest.X, chest.Row) == Tile.Chest;
+                Demand(stands && realm.Chests.Restore(chest), "There is no chest where one was filled.");
             }
             return realm;
         }
@@ -150,6 +161,18 @@ public static class SavedRealm
         }
         return pack;
     }
+
+    internal static void WriteChest(BinaryWriter w, Chest chest)
+    {
+        w.Write(chest.Dimension.Code);
+        w.Write(chest.X);
+        w.Write(chest.Row);
+        w.Write(chest.IsDouble);
+        WritePack(w, chest.List);
+    }
+
+    internal static Chest ReadChest(BinaryReader r) =>
+        Chest.From(Id(r), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), ReadPack(r)) ?? throw new InvalidDataException("No chest could hold that.");
 
     private static bool IsSomewhere(double x, double feet) => Math.Abs(x) < 1e9 && feet is > -10_000 and <= Column.Height;
 

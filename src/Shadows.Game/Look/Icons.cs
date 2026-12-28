@@ -43,6 +43,7 @@ internal static class Icons
             Tile.Lamp => (Sheet.Lamp, Color.White),
             Tile.Ladder => (Sheet.Ladder, Color.White),
             Tile.Door => (Sheet.Door(false), Color.White),
+            Tile.Chest => (Sheet.Chest(tile), Color.White),
             Tile.Brick or Tile.BoundBrick => (Sheet.Brick(tile == Tile.BoundBrick), Color.White),
             Tile.Glass => (Sheet.Glass, Color.White),
             _ => (Sheet.Rock(1), p.DeepRock),

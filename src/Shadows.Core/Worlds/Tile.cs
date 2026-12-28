@@ -38,6 +38,9 @@ public enum Tile : byte
     WeaponBench1 = 45, WeaponBench2, WeaponBench3, WeaponBench4, WeaponBench5, WeaponBench6,
     ArmorBench1 = 51, ArmorBench2, ArmorBench3, ArmorBench4, ArmorBench5, ArmorBench6,
     BuilderBench1 = 57, BuilderBench2, BuilderBench3,
+
+    /// <summary>Somewhere to keep things. Set beside another that stands alone, the two become the halves of one.</summary>
+    Chest = 60, ChestWest, ChestEast,
 }
 
 /// <summary>Somewhere things are made.</summary>
@@ -54,13 +57,13 @@ public enum Station : byte
 
 public static class Tiles
 {
-    public static bool IsSolid(this Tile t) => t is not (Tile.Air or Tile.Water or Tile.Trunk or Tile.Lamp or Tile.Ladder) && !t.IsBench();
+    public static bool IsSolid(this Tile t) => t is not (Tile.Air or Tile.Water or Tile.Trunk or Tile.Lamp or Tile.Ladder) && !t.IsFurniture();
 
     /// <summary>Whether light is stopped here as rock stops it.</summary>
     public static bool IsDark(this Tile t) => t.IsSolid() && t != Tile.Glass;
 
     /// <summary>Something you can build with.</summary>
-    public static bool IsPlaceable(this Tile t) => t is Tile.Lamp or Tile.Ladder || t.IsBench() || (t.IsSolid() && t != Tile.Bedrock);
+    public static bool IsPlaceable(this Tile t) => t is Tile.Lamp or Tile.Ladder or Tile.Chest || t.IsBench() || (t.IsSolid() && t != Tile.Bedrock);
 
     /// <summary>Something can be put here.</summary>
     public static bool IsOpen(this Tile t) => t is Tile.Air or Tile.Water;
@@ -68,6 +71,14 @@ public static class Tiles
     public static bool IsOre(this Tile t) => t is >= Tile.Coal and <= Tile.Crystal;
 
     public static bool IsBench(this Tile t) => t is >= Tile.WorkBench1 and <= Tile.BuilderBench3;
+
+    public static bool IsChest(this Tile t) => t is >= Tile.Chest and <= Tile.ChestEast;
+
+    /// <summary>Which way the other half of a double chest is, or null for anything else.</summary>
+    public static int? OtherHalf(this Tile t) => t switch { Tile.ChestWest => 1, Tile.ChestEast => -1, _ => null };
+
+    /// <summary>Stands on a floor, and anyone can walk past it.</summary>
+    public static bool IsFurniture(this Tile t) => t is >= Tile.WorkBench1 and <= Tile.ChestEast;
 
     /// <summary>Which bench this is, and how far it has been upgraded.</summary>
     public static (Station Station, int Level)? Bench(this Tile t) => t switch
@@ -93,6 +104,7 @@ public static class Tiles
         Tile.Deepstone => 0.8f,
         Tile.Iron or Tile.Silver or Tile.Brick => 0.9f,
         Tile.Gold or Tile.Crystal => 1.2f,
+        Tile.Chest or Tile.ChestWest or Tile.ChestEast => 1f,
         Tile.BoundBrick => 2f,
         Tile.ClaimStone => 3f,
         _ => t.IsBench() ? 0.8f : null,
@@ -103,6 +115,7 @@ public static class Tiles
     {
         Tile.Turf => Tile.Dirt,
         Tile.Trunk => Tile.Wood,
+        Tile.ChestWest or Tile.ChestEast => Tile.Chest,
         _ => t,
     };
 }

@@ -61,7 +61,7 @@ public static class Tools
         Tile.Silver => (Gear.Pick, Grade.Iron),
         Tile.Gold => (Gear.Pick, Grade.Silver),
         Tile.Crystal => (Gear.Pick, Grade.Gold),
-        _ => tile.IsBench() ? (Gear.Axe, null) : null,
+        _ => tile.IsFurniture() ? (Gear.Axe, null) : null,
     };
 
     /// <param name="natural">

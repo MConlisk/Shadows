@@ -7,6 +7,9 @@ public sealed class Pack
 
     public IReadOnlyDictionary<Item, int> Counts => _counts;
 
+    /// <summary>All of it as it is now, to be kept or sent.</summary>
+    public IReadOnlyList<(Item Item, int Count)> List => [.. _counts.Select(c => (c.Key, c.Value))];
+
     /// <summary>Goes up whenever anything here does, so a server knows when there is news to send.</summary>
     public int Changes { get; private set; }
 

@@ -54,6 +54,7 @@ public sealed class Host : IDisposable
         public long LastSpoke { get; set; } = long.MinValue / 2;
         public int PackSent { get; set; } = -1;
         public int QuestsSent { get; set; } = -1;
+        public (Chest? Chest, int Changes) ChestSent { get; set; }
 
         public void Send(Tell tell) => Link.Send(Wire.Write(tell));
     }
@@ -209,6 +210,10 @@ public sealed class Host : IDisposable
             case Ask.Make make: Realm.Make(t, make.Which); break;
             case Ask.Upgrade upgrade: Realm.Upgrade(t, upgrade.Station); break;
             case Ask.ShowOut: Realm.ShowOut(t); break;
+            case Ask.Open open: Realm.Open(t, open.At); break;
+            case Ask.Shut: Realm.Open(t, null); break;
+            case Ask.PutIn put: Realm.PutIn(t, put.Item, put.Count); break;
+            case Ask.TakeOut take: Realm.TakeOut(t, take.Item, take.Count); break;
             case Ask.Say say when _tick - s.LastSpoke > 20:
                 var words = new string([.. say.Words.Where(c => !char.IsControl(c)).Take(Wire.LongestSaying)]).Trim();
                 if (words.Length == 0) break;
@@ -236,7 +241,13 @@ public sealed class Host : IDisposable
         if (s.PackSent != t.Journey.Pack.Changes)
         {
             s.PackSent = t.Journey.Pack.Changes;
-            s.Send(new Tell.PackIs([.. t.Journey.Pack.Counts.Select(c => (c.Key, c.Value))]));
+            s.Send(new Tell.PackIs(t.Journey.Pack.List));
+        }
+        var chest = (t.Journey.Opened, t.Journey.Opened?.Changes ?? 0);
+        if (s.ChestSent != chest)
+        {
+            s.ChestSent = chest;
+            s.Send(new Tell.ChestIs(t.Journey.Opened));
         }
         if (s.QuestsSent != t.Quests.Changes)
         {

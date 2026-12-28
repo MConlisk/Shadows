@@ -42,8 +42,24 @@ public class WireTests
         });
 
     [Fact]
+    public void A_chest_arrives_as_it_was_sent_and_one_that_is_too_full_is_refused() =>
+        Gen.Select(Id, Gen.Int[0, 4095], Gen.Int[1, 1000], Gen.Bool, Gen.Int[1, 260].Array[0, 14]).Sample((id, x, row, isDouble, counts) =>
+        {
+            (Item Item, int Count)[] holds = [.. counts.Select((count, n) => (Things[n + 1], count)).DistinctBy(h => h.Item1).OrderBy(h => h.Item1)];
+            if (Chest.From(id, x, row, isDouble, holds) is not { } sent)
+            {
+                Assert.True(holds.Sum(h => (h.Count + 99) / 100) > (isDouble ? 40 : 20));
+                return;
+            }
+            var back = Assert.IsType<Tell.ChestIs>(Wire.ReadTell(Wire.Write(new Tell.ChestIs(sent)))).Chest!;
+            Assert.Equal((id, x, row, isDouble), (back.Dimension, back.X, back.Row, back.IsDouble));
+            Assert.Equal(holds, back.List);
+            Assert.Null(Assert.IsType<Tell.ChestIs>(Wire.ReadTell(Wire.Write(new Tell.ChestIs(null)))).Chest);
+        });
+
+    [Fact]
     public void No_bytes_from_a_stranger_can_do_worse_than_be_refused() =>
-        Gen.Select(Gen.Byte[0, 15], Gen.Byte.Array[0, 200]).Sample((kind, rest) =>
+        Gen.Select(Gen.Byte[0, 16], Gen.Byte.Array[0, 200]).Sample((kind, rest) =>
         {
             byte[] message = [kind, .. rest];
             try { Wire.ReadAsk(message); }
@@ -54,7 +70,7 @@ public class WireTests
 
     [Fact]
     public void A_host_survives_whatever_a_guest_sends() =>
-        Gen.Select(Gen.Byte[0, 10], Gen.Byte.Array[0, 60]).Array[1, 12].Sample(messages =>
+        Gen.Select(Gen.Byte[0, 14], Gen.Byte.Array[0, 60]).Array[1, 12].Sample(messages =>
         {
             using var table = new Table();
             var honest = table.Seat("honest");

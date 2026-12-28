@@ -36,6 +36,10 @@ public enum NoticeKind : byte
     Dropped,
     /// <summary>You picked up everything someone dropped. Who: them.</summary>
     Found,
+    /// <summary>You dug up a chest, and have what was in it. A: 1 if half of it still stands, and holds what it can.</summary>
+    Emptied,
+    /// <summary>Someone broke a chest on your land and has what was in it. Who: them.</summary>
+    Robbed,
 }
 
 /// <summary>Everything someone was carrying when they fell in a hardcore world, lying there for whoever comes by.</summary>
@@ -107,6 +111,7 @@ public sealed class Realm
     public Mode Mode => Claims.Mode;
     public EditBook Edits { get; }
     public ClaimBook Claims { get; }
+    public ChestBook Chests { get; } = new();
     public Lands Lands { get; }
     public Town Town => Lands.Town;
     public IReadOnlyList<Traveller> Here => _here;
@@ -154,13 +159,13 @@ public sealed class Realm
             if (r.Name != clean) Claims.Rename(r.Name, clean);
             var pack = new Pack();
             pack.Replace(r.Pack);
-            journey = new Journey(clean, Lands, Claims, r.Here, r.X, r.Feet, pack, r.Health);
+            journey = new Journey(clean, Lands, Claims, r.Here, r.X, r.Feet, pack, r.Health, Chests);
             quests.Restore(r.Finished, r.Quests);
         }
         else
         {
             var (id, x) = Arrivals ?? (Town.Dimension, Town.Middle);
-            journey = new Journey(clean, Lands, Claims, id, x);
+            journey = new Journey(clean, Lands, Claims, id, x, Chests);
             foreach (var (item, count) in Gifts) journey.Pack.Add(item, count);
         }
         traveller = new Traveller(++_lastId, key, journey, quests);
@@ -205,6 +210,11 @@ public sealed class Realm
             t.ToldOfEchoes = true;
             Told?.Invoke(t, new(NoticeKind.Echo));
         }
+        if (journey.Emptied is var (halfIsLeft, whose))
+        {
+            Told?.Invoke(t, new(NoticeKind.Emptied, A: halfIsLeft ? 1 : 0));
+            if (whose != t.Name && _here.Find(o => o.Name == whose) is { } robbed) Told?.Invoke(robbed, new(NoticeKind.Robbed, t.Name));
+        }
         if (journey.Swung is { } at) Strike(t, at);
     }
 
@@ -230,6 +240,13 @@ public sealed class Realm
     {
         if (t.Journey.TryUpgrade(station) is { } level) Told?.Invoke(t, new(NoticeKind.Upgraded, A: (int)station, B: level));
     }
+
+    /// <summary>Opens the chest at a spot for someone, or with no spot, shuts the one they have open.</summary>
+    public void Open(Traveller t, Spot? at) => t.Journey.Open(at);
+
+    public void PutIn(Traveller t, Item item, int count) => t.Journey.PutIn(item, count);
+
+    public void TakeOut(Traveller t, Item item, int count) => t.Journey.TakeOut(item, count);
 
     /// <summary>Sees someone off land they aren't wanted on, or are shut in on. Where walls can be dug through there is no need of it.</summary>
     public void ShowOut(Traveller t)
@@ -311,7 +328,7 @@ public sealed class Realm
         var (here, x, row) = (journey.Here, journey.Body.X, (int)Math.Ceiling(journey.Body.Feet - 0.01));
         var column = journey.ColumnAt(journey.Body.Column);
         while (row < Column.Height && !column[row].IsSolid()) row++;
-        Leave(t.Name, here, x, row, [.. journey.Pack.Counts.Select(c => (c.Key, c.Value))]);
+        Leave(t.Name, here, x, row, journey.Pack.List);
         journey.Pack.Replace([]);
         Told?.Invoke(t, new(NoticeKind.Dropped, here.ToString()));
     }
@@ -394,5 +411,5 @@ public sealed class Realm
     private static Remembered Remember(Traveller t) => Remember(t, t.Journey.Fallen > 0 ? (t.Journey.WakesAt.Id, t.Journey.WakesAt.X + 0.5, t.Journey.WakesAt.Row) : (t.Journey.Here, t.Journey.Body.X, t.Journey.Body.Feet));
 
     private static Remembered Remember(Traveller t, (DimensionId Id, double X, double Feet) at) => new(t.Key, t.Name, at.Id, at.X, at.Feet,
-        t.Journey.Fallen > 0 ? Journey.FullHealth : t.Journey.Health, [.. t.Journey.Pack.Counts.Select(c => (c.Key, c.Value))], t.Quests.Finished, [.. t.Quests.Taken]);
+        t.Journey.Fallen > 0 ? Journey.FullHealth : t.Journey.Health, t.Journey.Pack.List, t.Quests.Finished, [.. t.Quests.Taken]);
 }

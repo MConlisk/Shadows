@@ -58,6 +58,8 @@ internal sealed class Sheet : IDisposable
     /// <summary>Stands on one square and is a little wider than it. The trim shows how far it has been upgraded.</summary>
     public static Rectangle Bench(Station station, bool trim) => new(48 + ((int)station - 1) * 16 + (trim ? 80 : 0), 232, 16, 12);
     public static Rectangle Bundle => new(208, 232, 14, 10);
+    /// <summary>A double chest is a little taller than its squares, and is drawn a half at a time.</summary>
+    public static Rectangle Chest(Tile chest) => chest == Tile.Chest ? new(48, 247, Unit, Unit) : new(chest == Tile.ChestWest ? 64 : 72, 246, Unit, 9);
     public static Rectangle Hand(bool fist) => new(fist ? 238 : 222, 232, 16, 16);
 
     /// <summary>Armor over a figure, to be tinted. Boots move with the legs, and the rest stays put.</summary>
@@ -327,6 +329,9 @@ internal sealed class Sheet : IDisposable
             Plain(Bench((Station)(n + 1), true), [.. benches[n].Select(row => new string([.. row.Select(c => c == 't' ? 'T' : '.')]))]);
         }
         Plain(Bundle, [".....oo.oo", "......oo", ".....oyyo", "....oOOOOo", "...oOOOOOOo", "..oOOOOOOOOo", ".oOOOOOOOOOOo", ".oOOOOOOOOOOo", ".ooOOOOOOOOoo", "..oooooooooo"]);
+
+        Plain(Chest(Tile.Chest), [".dddddd.", "dBBBBBBd", "dbbbbbbd", "dddyyddd", "dbbyybbd", "dBbbbbBd", "dbbbbbbd", "dddddddd"]);
+        Plain(Chest(Tile.ChestWest), [".dddddddddddddd.", "dBBBBBBBBBBBBBBd", "dBbbbbbbbbbbbbBd", "dbbbbbbbbbbbbbbd", "ddddddyyyydddddd", "dbbbbbyzzybbbbbd", "dBbbbbbyybbbbbBd", "dbbbbbbbbbbbbbbd", "dddddddddddddddd"]);
 
         Plain(Hand(false), ["", ".....ss.ss", "....ss.ss.ss", "....ss.ss.ss", "....ss.ss.ss.s", "....sssssssss", ".s..sssssssss", ".ss.sssssssss", "..sssssssssss", "...ssssssssss", "....ssssssss", ".....dddddd", ".....cccccc", ".....cccccc"]);
         Plain(Hand(true), ["", "", "....ssssssss", "...ssdssdssds", "...ssdssdssds", "...ssdssdssds", "..sssssssssss", "..sssdddsssss", "...ssssssssss", "....ssssssss", ".....dddddd", ".....cccccc", ".....cccccc"]);

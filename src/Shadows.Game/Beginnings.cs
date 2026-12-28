@@ -10,7 +10,7 @@ internal static class Beginnings
 {
     private static readonly (Item, int)[] Plenty =
     [
-        (Tile.Dirt, 400), (Tile.Stone, 400), (Tile.Deepstone, 400), (Tile.Wood, 400), (Tile.Lamp, 40), (Tile.Ladder, 40), (Tile.Door, 12), (Tile.Brick, 200), (Tile.Glass, 40),
+        (Tile.Dirt, 400), (Tile.Stone, 400), (Tile.Deepstone, 400), (Tile.Wood, 400), (Tile.Lamp, 40), (Tile.Ladder, 40), (Tile.Door, 12), (Tile.Chest, 6), (Tile.Brick, 200), (Tile.Glass, 40),
         (Tile.Coal, 200), (Tile.Copper, 100), (Tile.Iron, 100), (Good.Hide, 60), (Good.Shell, 40),
     ];
 

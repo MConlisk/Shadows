@@ -22,15 +22,17 @@ public sealed class Journey
 
     private readonly Lands _lands;
     private readonly ClaimBook _claims;
+    private readonly ChestBook _chests;
     private double _dug, _sinceHurt = BeforeHealing, _sinceSwing = 1, _swingTime = 1;
 
-    public Journey(string name, Lands lands, ClaimBook claims, DimensionId start, int x)
-        : this(name, lands, claims, start, x + 0.5, StandingAt(lands, start, x), new Pack()) { }
+    /// <param name="chests">What is in every chest. A guest has none of it: they are told what is in the one they open.</param>
+    public Journey(string name, Lands lands, ClaimBook claims, DimensionId start, int x, ChestBook? chests = null)
+        : this(name, lands, claims, start, x + 0.5, StandingAt(lands, start, x), new Pack(), chests: chests) { }
 
-    internal Journey(string name, Lands lands, ClaimBook claims, DimensionId start, double x, double feet, Pack pack, double health = FullHealth)
+    internal Journey(string name, Lands lands, ClaimBook claims, DimensionId start, double x, double feet, Pack pack, double health = FullHealth, ChestBook? chests = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        (Name, _lands, _claims, Pack) = (name, lands, claims, pack);
+        (Name, _lands, _claims, _chests, Pack) = (name, lands, claims, chests ?? new ChestBook(), pack);
         (Body, Health) = (new Body(x, feet), health);
         Curtain = new Curtain(start, Body.Column, claims);
         Body.LiftClear(PassableAt);
@@ -64,6 +66,12 @@ public sealed class Journey
     /// <summary>Whose claim stone was dug out this step, if one was.</summary>
     public string? Unclaimed { get; private set; }
 
+    /// <summary>The chest they have open.</summary>
+    public Chest? Opened { get; private set; }
+
+    /// <summary>Things came out of a chest dug up this step: whether half of it still stands, and whose land it was on.</summary>
+    internal (bool HalfIsLeft, string? Whose)? Emptied { get; private set; }
+
     /// <summary>Who or what hurt them last: a person by name, or a kind of beast.</summary>
     internal (string Name, BeastKind? Kind) Foe { get; private set; } = ("", null);
 
@@ -81,17 +89,18 @@ public sealed class Journey
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dt);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(dt, LongestStep);
-        (Claimed, DugEcho, Unclaimed) = (null, false, null);
+        (Claimed, DugEcho, Unclaimed, Emptied) = (null, false, null, null);
         Move(want, dt);
         if (Fallen > 0)
         {
-            Digging = null;
+            (Digging, Opened) = (null, null);
             if ((Fallen -= dt) <= 0) Wake();
             return;
         }
         if ((_sinceHurt += dt) > BeforeHealing) Health = Math.Min(FullHealth, Health + HealingRate * dt);
         Dig(want.Dig, dt);
         if (want.Place is { } spot) TryPlace(spot, want.Holding);
+        if (Opened is { } chest && !IsStillOpen(chest)) Opened = null;
     }
 
     /// <summary>
@@ -122,6 +131,9 @@ public sealed class Journey
     internal void Correct(BodyState body, CurtainState curtain) => (Body.State, Curtain.State) = (body, curtain);
 
     internal void Correct(double health, double fallen) => (Health, Fallen) = (health, fallen);
+
+    /// <summary>And for what is in the chest they have open.</summary>
+    internal void Correct(Chest? opened) => Opened = opened;
 
     private void Move(Intent want, double dt)
     {
@@ -197,7 +209,7 @@ public sealed class Journey
     /// <summary>Seconds to dig a square out with the best tool they carry. Someone else's land is hard going.</summary>
     public double DigTime(Spot spot) =>
         TileAt(spot.X, spot.Row) is var tile && tile.DigTime() is { } seconds
-            ? seconds * Tools.Toil(tile, Pack) * (_claims.MayBuild(Name, Curtain.At(spot.X), spot.X) ? 1 : ClaimBook.SiegeSlowness) : double.PositiveInfinity;
+            ? seconds * Tools.Toil(tile, Pack) * (Allows(_claims.MayBuild, spot) ? 1 : ClaimBook.SiegeSlowness) : double.PositiveInfinity;
 
     /// <summary>The best bench of a kind within reach, if there is one. Anyone may work at anyone's.</summary>
     public (Spot Spot, int Level)? BenchNear(Station station)
@@ -232,6 +244,44 @@ public sealed class Journey
         return level + 1;
     }
 
+    /// <summary>A chest, like a door, opens to whoever may build there. Anyone else has to break it.</summary>
+    public bool CanOpen(Spot spot) => Fallen <= 0 && Near(spot) && TileAt(spot.X, spot.Row).IsChest() && Allows(_claims.MayBuild, spot);
+
+    /// <summary>Whose land a chest is on, if either half of it is on anybody's.</summary>
+    public Claim? LandOf(Chest chest) => _claims.At(chest.Dimension, chest.X) ?? (chest.IsDouble ? _claims.At(chest.Dimension, chest.X + 1) : null);
+
+    /// <summary>The nearest chest they could open.</summary>
+    public Spot? ChestNear()
+    {
+        var (x, row, reach) = (Body.Column, (int)Math.Floor(Body.Waist), (int)Math.Ceiling(ArmsLength));
+        var spots = from off in Enumerable.Range(-reach, 2 * reach + 1)
+                    from up in Enumerable.Range(-reach, 2 * reach + 1)
+                    orderby off * off + up * up
+                    select new Spot(x + off, row + up);
+        foreach (var spot in spots) if (CanOpen(spot)) return spot;
+        return null;
+    }
+
+    /// <summary>Opens the chest at a spot, or with none, shuts the one that is open.</summary>
+    internal void Open(Spot? at) =>
+        Opened = at is { } spot && CanOpen(spot) ? _chests.At(Curtain.At(spot.X), spot.X, spot.Row, TileAt(spot.X, spot.Row)) : null;
+
+    /// <summary>Puts so many of something into the open chest, or as many as they have and it has room for.</summary>
+    internal void PutIn(Item item, int count)
+    {
+        if (Opened is not { } chest || !IsStillOpen(chest)) return;
+        count = Math.Min(count, Math.Min(Pack[item], chest.RoomFor(item)));
+        if (count > 0 && Pack.TryTake(item, count)) chest.Add(item, count);
+    }
+
+    /// <summary>Takes so many of something out of the open chest, or as many as there are.</summary>
+    internal void TakeOut(Item item, int count)
+    {
+        if (Opened is not { } chest || !IsStillOpen(chest)) return;
+        count = Math.Min(count, chest.Holds.GetValueOrDefault(item));
+        if (count > 0 && chest.TryTake(item, count)) Pack.Add(item, count);
+    }
+
     /// <summary>Everyone near enough in shadow to be seen, and how clearly.</summary>
     public IEnumerable<(Sighting Who, float Clarity)> InSight(IEnumerable<Sighting> others) =>
         from who in others
@@ -243,7 +293,29 @@ public sealed class Journey
     {
         if (item.AsTile is not { } tile) return;
         if (tile == Tile.ClaimStone) PlaceClaim(spot);
-        else if (CanPlace(spot, tile) && Pack.TryTake(tile)) Change(spot, tile);
+        else if (!CanPlace(spot, tile) || !Pack.TryTake(tile)) return;
+        else if (tile == Tile.Chest) SetDownChest(spot);
+        else Change(spot, tile);
+    }
+
+    /// <summary>
+    /// Beside a chest that stands alone, the two become one. Not across a border, or half of it would be on land where
+    /// others may dig.
+    /// </summary>
+    private void SetDownChest(Spot spot)
+    {
+        var id = Curtain.At(spot.X);
+        // Asked of its own dimension, because the next column may be showing another.
+        bool StandsAlone(int x) => _lands.At(id, x)[spot.Row] == Tile.Chest && _claims.At(id, x) == _claims.At(id, spot.X);
+        var west = StandsAlone(spot.X - 1) ? spot.X - 1 : StandsAlone(spot.X + 1) ? spot.X : (int?)null;
+        if (west is not { } half)
+        {
+            Change(spot, Tile.Chest);
+            return;
+        }
+        _lands.Change(id, half, spot.Row, Tile.ChestWest);
+        _lands.Change(id, half + 1, spot.Row, Tile.ChestEast);
+        _chests.Join(id, half, spot.Row);
     }
 
     private void PlaceClaim(Spot spot)
@@ -292,10 +364,23 @@ public sealed class Journey
         if (tile == Tile.ClaimStone) ReturnStone(spot);
         else if (column.IsEcho(spot.Row)) DugEcho = true;
         else Pack.Add(tile.Yield());
+        if (tile.IsChest()) Empty(spot, tile);
         // Digging into a lake lets the lake in. Water doesn't flow any further than this yet.
         Change(spot, TileAt(spot.X, spot.Row - 1) == Tile.Water ? Tile.Water : Tile.Air);
         // Nothing holds up a tree whose ground is gone.
         if (TileAt(spot.X, spot.Row - 1) == Tile.Trunk && TileAt(spot.X, spot.Row).IsOpen()) Fell(spot with { Row = spot.Row - 1 });
+    }
+
+    /// <summary>What was in a chest comes away with it. Half a double chest leaves the other half, with all that still fits.</summary>
+    private void Empty(Spot spot, Tile tile)
+    {
+        var id = Curtain.At(spot.X);
+        foreach (var (item, count) in _chests.Break(id, spot.X, spot.Row, tile))
+        {
+            Pack.Add(item, count);
+            Emptied = (tile.OtherHalf() is not null, _claims.At(id, spot.X)?.Holder);
+        }
+        if (tile.OtherHalf() is { } off && _lands.At(id, spot.X + off)[spot.Row].OtherHalf() == -off) _lands.Change(id, spot.X + off, spot.Row, Tile.Chest);
     }
 
     private void ReturnStone(Spot spot)
@@ -312,7 +397,23 @@ public sealed class Journey
     private bool IsTooHard(Spot spot) => ColumnAt(spot.X) is var column && !Tools.CanBreak(column[spot.Row], column.IsNatural(spot.Row), Pack);
 
     private bool MightDig(Spot spot) =>
-        spot.Row is >= 0 and < Column.Height && Near(spot) && TileAt(spot.X, spot.Row).DigTime() is not null && _claims.MayDig(Name, Curtain.At(spot.X), spot.X);
+        spot.Row is >= 0 and < Column.Height && Near(spot) && TileAt(spot.X, spot.Row).DigTime() is not null && Allows(_claims.MayDig, spot);
+
+    /// <summary>Whether a rule about land allows them something at a square. A double chest is on the land of both its halves.</summary>
+    private bool Allows(Func<string, DimensionId, int, bool> rule, Spot spot) =>
+        Curtain.At(spot.X) is var id && rule(Name, id, spot.X) && (TileAt(spot.X, spot.Row).OtherHalf() is not { } off || rule(Name, id, spot.X + off));
+
+    /// <summary>The chest is still there, still theirs to open and still in reach, and shadow hasn't come between.</summary>
+    private bool IsStillOpen(Chest chest)
+    {
+        if (chest.IsGone) return false;
+        for (var half = 0; half < (chest.IsDouble ? 2 : 1); half++)
+        {
+            var x = Body.Column + Land.Between(Body.Column, chest.X + half);
+            if (Curtain.At(x) == chest.Dimension && CanOpen(new Spot(x, chest.Row))) return true;
+        }
+        return false;
+    }
 
     private bool Near(Spot s)
     {
@@ -320,9 +421,9 @@ public sealed class Journey
         return dx * dx + dy * dy <= ArmsLength * ArmsLength;
     }
 
-    /// <summary>Things are built against something: a neighbour, or the back wall of a cave. A bench wants a floor, and a ladder can go on from a ladder.</summary>
+    /// <summary>Things are built against something: a neighbour, or the back wall of a cave. Furniture wants a floor, and a ladder can go on from a ladder.</summary>
     private bool Leans(Spot s, Tile tile) =>
-        tile.IsBench() ? TileAt(s.X, s.Row + 1).IsSolid()
+        tile.IsFurniture() ? TileAt(s.X, s.Row + 1).IsSolid()
         : (tile == Tile.Ladder && (TileAt(s.X, s.Row + 1) == Tile.Ladder || TileAt(s.X, s.Row - 1) == Tile.Ladder)) || ColumnAt(s.X) is var column && (s.Row > column.Surface || column.IsIndoors(s.Row))
         || TileAt(s.X, s.Row + 1).IsSolid() || TileAt(s.X, s.Row - 1).IsSolid()
         || TileAt(s.X - 1, s.Row).IsSolid() || TileAt(s.X + 1, s.Row).IsSolid();

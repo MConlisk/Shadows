@@ -287,6 +287,51 @@ public class HostTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Two_people_at_one_chest_both_see_what_the_other_does_and_nobody_else_is_told()
+    {
+        using var table = new Table(new Realm(random: new Random(5), mode: Mode.Hardcore) { Arrivals = (Table.Middle, 0) });
+        var (ash, birch) = (table.Seat("ash", () => 4), table.Seat("birch", () => 9));
+        table.Run(60);
+        foreach (var (item, count) in new (Item, int)[] { (Tile.Gold, 30), (Tile.Chest, 2) }) table["ash"].Journey.Pack.Add(item, count);
+        table.Run(20);
+        var at = Enumerable.Range(-5, 10).Select(x => new Spot(x, ash.Journey!.ColumnAt(x).Surface - 1))
+            .First(s => ash.Journey!.CanPlace(s, Tile.Chest) && ash.Journey.CanPlace(s with { X = s.X + 1 }, Tile.Chest));
+        foreach (var spot in new[] { at, at with { X = at.X + 1 } }) table.Run(20, (g, n) => g == ash && n == 0 ? new Intent { Place = spot, Holding = Tile.Chest } : new Intent());
+        Assert.Equal((Tile.ChestWest, Tile.ChestEast), (birch.Journey!.TileAt(at.X, at.Row), birch.Journey.TileAt(at.X + 1, at.Row)));
+
+        ash.Open(at);
+        table.Run(20);
+        Assert.True(ash.Journey!.Opened!.IsDouble);
+        ash.PutIn(Tile.Gold, 25);
+        table.Run(20);
+        Assert.Equal((25, 5), (ash.Journey.Opened!.Holds[Tile.Gold], ash.Journey.Pack[Tile.Gold]));
+        Assert.Null(birch.Journey.Opened);
+        birch.Open(at with { X = at.X + 1 });
+        table.Run(30);
+        birch.TakeOut(Tile.Gold, 10);
+        table.Run(30);
+        Assert.All(new[] { ash, birch }, g => Assert.Equal(15, g.Journey!.Opened!.Holds[Tile.Gold]));
+        Assert.Equal(10, birch.Journey.Pack[Tile.Gold]);
+
+        // It is shut at once for whoever shuts it, even with news of it still on the way.
+        ash.PutIn(Tile.Gold, 5);
+        birch.Shut();
+        for (var n = 0; n < 40; n++)
+        {
+            table.Run(1);
+            Assert.Null(birch.Journey.Opened);
+        }
+        // Once the land is somebody's, nobody else has any business in it.
+        birch.Open(at);
+        table.Run(30);
+        Assert.NotNull(birch.Journey.Opened);
+        table.Realm.Claims.Place("ash", Table.Middle, at.X + 3, at.Row);
+        table.Run(30);
+        Assert.Null(birch.Journey.Opened);
+        Assert.Equal(20, ash.Journey.Opened!.Holds[Tile.Gold]);
+    }
+
+    [Fact]
     public void Whoever_leaves_finds_everything_where_they_left_it()
     {
         using var table = new Table();

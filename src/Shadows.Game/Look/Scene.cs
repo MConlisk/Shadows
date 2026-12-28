@@ -244,6 +244,9 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
                     Put(view, Sheet.Door(true), x, row, Color.White);
                     continue;
                 case Tile.Bedrock: Put(view, Sheet.Bedrock(roll), x, row, Color.White); break;
+                case Tile.Chest or Tile.ChestWest or Tile.ChestEast:
+                    batch.Draw(sheet.Texture, new Vector2(x * U - view.Corner.X, (row + 1) * U - Sheet.Chest(tile).Height - view.Corner.Y), Sheet.Chest(tile), Color.White);
+                    break;
                 default:
                     if (tile.Bench() is var (station, level))
                     {

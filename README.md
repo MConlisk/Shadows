@@ -27,6 +27,10 @@ and stone through copper, iron, silver and gold to crystal:
 
 ![The advanced work bench: tools in ten grades, and what the next level costs](docs/making.png)
 
+Chests keep what you don't want to carry. Two set down side by side become one, with twice the room:
+
+![A double chest, open over the house it stands in](docs/storage.png)
+
 Written in C# on .NET 10 with [MonoGame](https://monogame.net). It is early: see [where it stands](docs/design.md#where-it-stands).
 
 ## Play
@@ -42,7 +46,7 @@ Choose what your world is, then **Play alone** or **Play, and let others join yo
 | Your world | If you fall | Your stronghold |
 |---|---|---|
 | **Normal** | you keep all you carry | your claim stone protects it: nobody else can break anything on its land |
-| **Hardcore** | all you carry stays where you fell, for anyone to take | can be broken into |
+| **Hardcore** | all you carry stays where you fell, for anyone to take | can be broken into, chests and all |
 
 You have one world of each kind, and can go back and forth between them. [Playing together](docs/hosting.md) says how to host
 on your own computer or on a server online.
@@ -57,7 +61,8 @@ on your own computer or on a server online.
 | T | make things, at whatever benches are near. U upgrades a bench, Tab goes to the next one, Shift makes five |
 | X | take out your weapon, or put it away. With it in hand, left click swings it |
 | C, then right click | set down your claim stone: the land around it is yours. Dig it up to move it |
-| V | talk to whoever is beside you in town, for work or advice. Talking to them again hands in what you have done |
+| Right click on a chest, or V beside one | open it. Click a thing to move a pile of it across, right click to move one, Shift and click to move them all |
+| V | in town, talk to whoever is beside you, for work or advice. Talking to them again hands in what you have done |
 | G | in a normal world, be let out of someone else's land |
 | B | show the way home, or to town: the number under each dial says how far to turn it |
 | Enter | speak to everyone |

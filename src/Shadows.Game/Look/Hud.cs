@@ -24,6 +24,8 @@ internal sealed record HudState
     public Mode Mode { get; init; }
     /// <summary>Where things are made, if it is open.</summary>
     public Workshop? Workshop { get; init; }
+    /// <summary>What is in the open chest, if one is.</summary>
+    public ChestPanel? Chest { get; init; }
     public required QuestLog Quests { get; init; }
     public Turning? Turning { get; init; }
     public Goal? Goal { get; init; }
@@ -53,15 +55,16 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
         DrawPlace(journey, view, s);
         DrawBelt(journey, view, s, paletteOf);
         DrawQuests(journey, s);
-        // The workshop and the help stand where people's words would be.
-        if (s.Workshop is null && !s.Help) DrawSaid(view, s);
+        // The workshop, a chest and the help stand where people's words would be.
+        if (s.Workshop is null && s.Chest is null && !s.Help) DrawSaid(view, s);
         if (s.Message is { } words)
         {
             var lines = pen.Wrap(words, view.Size.X - 40).ToArray();
             for (var n = 0; n < lines.Length; n++) pen.Centred(lines[n], view.Size.X / 2, view.Size.Y - 62 - (lines.Length - 1 - n) * Line, Pen.Ink);
         }
         if (s.Speed is { } speed) pen.Text(speed, 6, view.Size.Y - 84, Pen.Ink);
-        if (s.Workshop is { } workshop) workshop.Draw(journey, view, paletteOf(journey.Here));
+        if (s.Chest is { } panel && journey.Opened is { } chest) panel.Draw(journey, view, chest, s.Mode, paletteOf(journey.Here));
+        else if (s.Workshop is { } workshop) workshop.Draw(journey, view, paletteOf(journey.Here));
         else if (s.Talk is { } talk) DrawTalk(journey, view, talk, s.Quests);
         else if (s.Help) DrawHelp(view);
         batch.End();
@@ -131,7 +134,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
 
     private void DrawBelt(Journey journey, View view, HudState s, Func<DimensionId, Palette> paletteOf)
     {
-        const int slot = 22;
+        const int slot = Grid.Cell;
         var belt = s.Belt;
         var p = paletteOf(journey.Here);
         var left = (view.Size.X - belt.Count * slot) / 2;
@@ -139,8 +142,8 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
         {
             var (x, y) = (left + n * slot, view.Size.Y - slot - 4);
             var item = belt[n].Item;
-            pen.Box(x, y, slot - 2, slot - 2, n == s.Held ? Pen.Lit : new Color(60, 62, 82));
-            pen.Box(x + 1, y + 1, slot - 4, slot - 4, new Color(18, 18, 30));
+            var place = Grid.Place(left, y, n, 0);
+            Grid.DrawCell(pen, place, n == s.Held ? Pen.Lit : null);
             if (item.IsNothing)
             {
                 Icons.DrawHand(batch, sheet, journey.Pack, belt[n].Fights, x + 2, y + 2, p);
@@ -148,7 +151,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
             }
             var count = journey.Has(item);
             Icons.Draw(batch, sheet, item, x + 2, y + 2, p, count > 0 ? 1 : 0.28f);
-            if (count > 0 && item != Tile.ClaimStone && !belt[n].Fights) pen.Text($"{count}", x + slot - 3 - pen.Width($"{count}", Pen.Small), y + slot - 12, Pen.Ink, Pen.Small);
+            if (count > 0 && item != Tile.ClaimStone && !belt[n].Fights) Grid.DrawCount(pen, place, count);
         }
         var held = belt[s.Held];
         pen.Centred(!held.Item.IsNothing ? Words.Of(held.Item) : held.Fights ? "fists" : "dig", view.Size.X / 2, view.Size.Y - slot - 14, Pen.Quiet, Pen.Small);
@@ -243,7 +246,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
             "T  make things: start by cutting trees for a work bench",
             "X  your weapon, or put it away: left click swings it",
             "C  take out your claim stone, then right click to claim land",
-            "V  talk to someone      B  show the way home, or to town",
+            "V  talk, or open a chest      B  show the way home, or to town",
             "Enter  speak to others      F11  full screen      Esc  leave",
             "H  hide or show this",
         ];

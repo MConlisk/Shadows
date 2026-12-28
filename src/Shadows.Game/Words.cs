@@ -24,11 +24,14 @@ internal static class Words
         NoticeKind.Fell => $"A {Of((BeastKind)(n.A - 1))} brought you down.",
         NoticeKind.Felled => $"You brought down {n.Who}.",
         NoticeKind.Spoils => $"You take {Some(ItemOf(n.A), n.B)} from it.",
+        NoticeKind.Made when ItemOf(n.A) == Tile.Chest => "Made a chest. Right click with it in hand to set it down, then right click the chest to open it. Two side by side become one.",
         NoticeKind.Made when ItemOf(n.A).AsTile?.IsBench() == true => $"Made {Some(ItemOf(n.A), n.B)}. Choose it on your belt and right click to set it down.",
         NoticeKind.Made => $"Made {Some(ItemOf(n.A), n.B)}.",
         NoticeKind.Upgraded => $"Your {Of((Station)n.A)} is now level {n.B}.",
         NoticeKind.Dropped => $"All you carried is lying where you fell, in {n.Who}. Anyone can take it.",
         NoticeKind.Found => $"You pick up everything {n.Who} was carrying.",
+        NoticeKind.Emptied => n.A == 1 ? "You have what the half that is left has no room for." : "You have what was in the chest.",
+        NoticeKind.Robbed => $"{n.Who} has broken open a chest of yours, and taken what fell out!",
         NoticeKind.Counted => n.A >= n.B ? $"That's all {n.B}. Marrow will want to hear of it." : $"{n.A} of {n.B}.",
         _ => "",
     };
@@ -41,6 +44,7 @@ internal static class Words
     {
         Tile.ClaimStone => "claim stone",
         Tile.BoundBrick => "bound brick",
+        Tile.ChestWest or Tile.ChestEast => Of(Tile.Chest),
         _ when tile.Bench() is var (station, level) => level == 1 ? Of(station) : $"{Of(station)}, level {level}",
         _ => tile.ToString().ToLowerInvariant(),
     };
@@ -89,7 +93,7 @@ internal static class Words
     {
         var name = Of(item);
         var counted = item.AsGear is var (gear, grade) ? gear != Gear.Boots && (gear != Gear.Mail || grade.Making().Stuff == Good.Hide)
-            : item.AsTile is Tile.Lamp or Tile.Brick or Tile.BoundBrick or Tile.Door or Tile.Ladder or Tile.ClaimStone || item.AsTile?.IsBench() == true;
+            : item.AsTile is Tile.Lamp or Tile.Brick or Tile.BoundBrick or Tile.Door or Tile.Ladder or Tile.ClaimStone || item.AsTile?.IsFurniture() == true;
         return !counted ? count == 1 ? name : $"{count} {name}" : count > 1 ? $"{count} {name}s" : $"{("aeiou".Contains(name[0]) ? "an" : "a")} {name}";
     }
 
@@ -105,9 +109,10 @@ internal static class Words
                 Tile.Brick => $"takes {tile.DigTime() / Tile.Stone.DigTime():0.#} times as long as stone to break",
                 Tile.BoundBrick => $"takes {tile.DigTime() / Tile.Stone.DigTime():0.#} times as long as stone to break",
                 Tile.Glass => "lets the light in",
+                Tile.Chest => $"keeps {Chest.PlacesEach} piles of {Chest.Pile}. Two side by side become one",
                 _ => tile.Bench()?.Station switch
                 {
-                    Station.WorkBench => "wooden and stone tools, and the other benches",
+                    Station.WorkBench => "wooden and stone tools, chests, and the other benches",
                     Station.AdvancedBench => "metal tools",
                     Station.WeaponBench => "swords and spears",
                     Station.ArmorBench => "helms, mail and boots",
@@ -130,6 +135,14 @@ internal static class Words
 
         string Speed() => grade.Making().Speed > 1 ? $"{grade.Making().Speed:0.0#} times as fast as wooden" : "faster than by hand";
     }
+
+    /// <summary>Who can get at what is in a chest.</summary>
+    public static string Keeping(Claim? land, Mode mode) =>
+        land is null ? "This is wild land, so anyone can open it." : mode == Mode.Hardcore ? "It opens only to you, but anyone can break it." : "Nobody else can open it or break it.";
+
+    /// <summary>Why a chest won't open.</summary>
+    public static string Shut(string holder, Mode mode) =>
+        $"This is {holder}'s land, and chests here open to nobody else.{(mode == Mode.Hardcore ? " You could break it." : "")}";
 
     public static string About(Mode mode) => mode == Mode.Hardcore
         ? "Hardcore: if you fall, all you carry stays where you fell for anyone to take, and your stronghold can be broken into."
@@ -169,6 +182,7 @@ internal static class Words
             : "Find a dimension you like, stand where you'd make a home, take out your claim stone and set it down. Each of us gets one. If it's ever broken it comes back to your hand.",
         "Cut a few trees with your bare hands and make yourself a work bench. Everything starts there: tools, and then the benches for everything else.",
         "A bench can be bettered where it stands, and dug up and carried off without losing a thing. Stone needs coal to be made better, and so does every metal.",
+        "A chest on your own land opens only to you. Put two side by side and they're one big one. Out in the wild, anybody can help themselves.",
         "Each metal breaks the next one down: stone for copper, copper for iron, iron for silver, silver for gold, and gold for crystal.",
         "Twelve dials, sixteen notches each. Hold a dial and walk and it turns, but only past the edge of what you can see. Nothing changes while you look at it.",
         "Remember your combination. It is the only way back, and the only thing between your door and everyone else.",

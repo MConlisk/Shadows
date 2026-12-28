@@ -16,17 +16,17 @@ internal readonly record struct Order(Recipe? Make, int Times, Station? Upgrade)
 /// </summary>
 internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen)
 {
-    private const int Wide = 476, Cell = 22, Edge = 12, Line = 15, Top = 66;
+    private const int Wide = 476, Edge = 12, Line = 15, Top = 66;
 
     private Station _at;
     private Recipe? _chosen;
 
     public bool IsOpen { get; private set; }
 
-    public void Toggle(Journey journey)
+    public void Open(Journey journey)
     {
-        IsOpen = !IsOpen;
-        if (IsOpen && (_at == Station.Hands || journey.BenchNear(_at) is null)) Show(Near(journey).Last());
+        IsOpen = true;
+        if (_at == Station.Hands || journey.BenchNear(_at) is null) Show(Near(journey).Last());
     }
 
     public void Close() => IsOpen = false;
@@ -45,8 +45,8 @@ internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen)
         var cells = Cells(view);
         var under = cells.FirstOrDefault(c => c.Place.Contains(mouse)).Recipe;
         if (input.MouseMoved && under is not null) _chosen = under;
-        var (across, down) = ((input.Tapped(Keys.Right) ? 1 : 0) - (input.Tapped(Keys.Left) ? 1 : 0), (input.Tapped(Keys.Down) ? 1 : 0) - (input.Tapped(Keys.Up) ? 1 : 0));
-        if (across != 0 || down != 0) Move(cells, across, down);
+        var way = Grid.Arrows(input);
+        if (way != default) _chosen = Grid.Toward(cells, cells.Find(c => c.Recipe == _chosen), c => c.Place, way).Recipe;
 
         if ((input.Tapped(Keys.U) || (input.LeftClicked && UpgradePlace(view).Contains(mouse))) && NextLevel(journey) is not null) return new Order(null, 0, _at);
         var pressed = input.Tapped(Keys.Enter) || (input.LeftClicked && under is not null);
@@ -72,10 +72,9 @@ internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen)
         foreach (var (recipe, place) in Cells(view))
         {
             var open = recipe.Level <= level;
-            pen.Box(place.X, place.Y, Cell - 2, Cell - 2, recipe == _chosen ? Pen.Lit : open && journey.Pack.Holds(recipe.Needs) ? Pen.Good * 0.8f : new Color(60, 62, 82));
-            pen.Box(place.X + 1, place.Y + 1, Cell - 4, Cell - 4, new Color(18, 18, 30));
+            Grid.DrawCell(pen, place, recipe == _chosen ? Pen.Lit : open && journey.Pack.Holds(recipe.Needs) ? Pen.Good * 0.8f : null);
             Icons.Draw(batch, sheet, recipe.Makes, place.X + 2, place.Y + 2, p, open ? 1 : 0.3f);
-            if (recipe.Count > 1) pen.Text($"{recipe.Count}", place.Right - 4 - pen.Width($"{recipe.Count}", Pen.Small), place.Bottom - 12, Pen.Ink, Pen.Small);
+            if (recipe.Count > 1) Grid.DrawCount(pen, place, recipe.Count);
         }
 
         if (_chosen is { } chosen)
@@ -119,13 +118,6 @@ internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen)
 
     private void Show(Station station) => (_at, _chosen) = (station, Craft.At(station)[0]);
 
-    private void Move(List<(Recipe Recipe, Rectangle Place)> cells, int across, int down)
-    {
-        var from = cells.FirstOrDefault(c => c.Recipe == _chosen).Place;
-        var ahead = cells.Where(c => across != 0 ? Math.Sign(c.Place.X - from.X) == across && c.Place.Y == from.Y : Math.Sign(c.Place.Y - from.Y) == down).ToArray();
-        if (ahead.Length > 0) _chosen = ahead.MinBy(c => Math.Abs(c.Place.X - from.X) + 8 * Math.Abs(c.Place.Y - from.Y)).Recipe;
-    }
-
     private static int Left(View view) => (view.Size.X - Wide) / 2;
 
     private static List<Station> Near(Journey journey) => [.. Enum.GetValues<Station>().Where(s => s == Station.Hands || journey.BenchNear(s) is not null)];
@@ -151,7 +143,7 @@ internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen)
         return [.. recipes.Select(r =>
         {
             var (column, row) = r.Makes.AsGear is var (gear, grade) ? (grades.IndexOf(grade), kinds.IndexOf(gear)) : (others++, kinds.Count);
-            return (r, new Rectangle(Left(view) + Edge + column * Cell, Top + 28 + row * Cell, Cell - 2, Cell - 2));
+            return (r, Grid.Place(Left(view) + Edge, Top + 28, column, row));
         })];
     }
 

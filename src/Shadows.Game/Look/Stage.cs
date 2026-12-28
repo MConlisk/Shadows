@@ -20,6 +20,7 @@ internal sealed class Stage : IDisposable
         Scene = new Scene(device, _batch, _sheet, Pen);
         Hud = new Hud(_batch, _sheet, Pen);
         Workshop = new Workshop(_batch, _sheet, Pen);
+        ChestPanel = new ChestPanel(_batch, _sheet, Pen);
     }
 
     public View View { get; } = new();
@@ -27,6 +28,7 @@ internal sealed class Stage : IDisposable
     public Scene Scene { get; }
     public Hud Hud { get; }
     public Workshop Workshop { get; }
+    public ChestPanel ChestPanel { get; }
     public RenderTarget2D Frame => _frame ?? throw new InvalidOperationException("The stage isn't set yet.");
 
     public void Set()

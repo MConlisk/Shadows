@@ -21,6 +21,12 @@ public abstract record Ask
     public sealed record Upgrade(Station Station) : Ask;
     /// <summary>Get me off this land.</summary>
     public sealed record ShowOut : Ask;
+    /// <summary>Let me see in this chest, until I say <see cref="Shut"/> or walk off.</summary>
+    public sealed record Open(Spot At) : Ask;
+    public sealed record Shut : Ask;
+    /// <summary>Put so many of these in the chest I have open, or as many as I have and it can take.</summary>
+    public sealed record PutIn(Item Item, int Count) : Ask;
+    public sealed record TakeOut(Item Item, int Count) : Ask;
 }
 
 /// <summary>Something the host says to a guest.</summary>
@@ -41,6 +47,8 @@ public abstract record Tell
     /// <summary>How things stood after the host had done everything you wanted up to a tick.</summary>
     public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, IReadOnlyList<Sighting> Others) : Tell;
     public sealed record PackIs(IReadOnlyCollection<(Item Item, int Count)> Pack) : Tell;
+    /// <summary>What is in the chest you have open, or null if you no longer have one open.</summary>
+    public sealed record ChestIs(Chest? Chest) : Tell;
     public sealed record QuestsAre(int Finished, IReadOnlyCollection<(Quest Quest, int Slain)> Quests) : Tell;
     public sealed record Told(Notice Notice) : Tell;
     /// <summary>Someone spoke, or with no name, the host did.</summary>
@@ -51,7 +59,7 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 2;
+    public const int Protocol = 3;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
@@ -75,6 +83,10 @@ public static class Wire
             case Ask.Make m: w.Write((byte)7); w.Write((ushort)m.Which); break;
             case Ask.Upgrade m: w.Write((byte)8); w.Write((byte)m.Station); break;
             case Ask.ShowOut: w.Write((byte)9); break;
+            case Ask.Open m: w.Write((byte)10); w.Write(m.At.X); w.Write(m.At.Row); break;
+            case Ask.Shut: w.Write((byte)11); break;
+            case Ask.PutIn m: w.Write((byte)12); w.Write(m.Item.Code); w.Write(m.Count); break;
+            case Ask.TakeOut m: w.Write((byte)13); w.Write(m.Item.Code); w.Write(m.Count); break;
             default: throw new ArgumentOutOfRangeException(nameof(ask));
         }
     });
@@ -96,6 +108,7 @@ public static class Wire
             case Tell.QuestsAre m: w.Write((byte)11); SavedRealm.WriteQuests(w, m.Finished, m.Quests); break;
             case Tell.Told m: w.Write((byte)12); w.Write((byte)m.Notice.Kind); w.Write(m.Notice.Who); w.Write(m.Notice.A); w.Write(m.Notice.B); break;
             case Tell.Said m: w.Write((byte)13); w.Write(m.Who); w.Write(m.Words); break;
+            case Tell.ChestIs m: w.Write((byte)14); w.Write(m.Chest is not null); if (m.Chest is { } chest) SavedRealm.WriteChest(w, chest); break;
             default: throw new ArgumentOutOfRangeException(nameof(tell));
         }
     });
@@ -111,6 +124,10 @@ public static class Wire
         7 => new Ask.Make(r.ReadUInt16()),
         8 => new Ask.Upgrade(One<Station>(r)),
         9 => new Ask.ShowOut(),
+        10 => new Ask.Open(Place(r)),
+        11 => new Ask.Shut(),
+        12 => new Ask.PutIn(Thing(r), r.ReadInt32()),
+        13 => new Ask.TakeOut(Thing(r), r.ReadInt32()),
         _ => throw new InvalidDataException("Nobody asks that."),
     });
 
@@ -129,6 +146,7 @@ public static class Wire
         11 => SavedRealm.ReadQuests(r) is var q ? new Tell.QuestsAre(q.Finished, q.Quests) : null!,
         12 => new Tell.Told(new Notice(One<NoticeKind>(r), r.ReadString(), r.ReadInt32(), r.ReadInt32())),
         13 => new Tell.Said(r.ReadString(), r.ReadString()),
+        14 => new Tell.ChestIs(r.ReadBoolean() ? SavedRealm.ReadChest(r) : null),
         _ => throw new InvalidDataException("No host says that."),
     });
 
@@ -161,7 +179,7 @@ public static class Wire
             if (dial >= DimensionId.Dials || way == 0) throw new InvalidDataException("There is no such dial.");
             want = want with { Turning = new Turning((Dial)dial, way) };
         }
-        Spot? Next(int flag) => (flags & flag) == 0 ? null : new Spot(Within(r.ReadInt32()), Within(r.ReadInt32()));
+        Spot? Next(int flag) => (flags & flag) == 0 ? null : Place(r);
         return want with { Dig = Next(8), Place = Next(16), Strike = Next(32) };
     }
 
@@ -295,6 +313,8 @@ public static class Wire
         var value = (T)Enum.ToObject(typeof(T), r.ReadByte());
         return Enum.IsDefined(value) ? value : throw new InvalidDataException($"There is no such {typeof(T).Name}.");
     }
+
+    private static Spot Place(BinaryReader r) => new(Within(r.ReadInt32()), Within(r.ReadInt32()));
 
     private static Item Thing(BinaryReader r) => Item.TryRead(r.ReadUInt16(), out var item) ? item : throw new InvalidDataException("There is no such thing.");
 

@@ -31,6 +31,8 @@ public sealed class Guest : IDisposable
     /// <summary>The last thing we and the host agreed on.</summary>
     private (uint Tick, BodyState Body, ulong Curtain) _agreed;
     private uint _tick;
+    /// <summary>They mean to have a chest open. Word of one they have just shut may still be on its way.</summary>
+    private bool _opening;
     private int _beat = 1;
 
     /// <summary>Someone sliding from where they were last seen to where they are now said to be.</summary>
@@ -110,6 +112,23 @@ public sealed class Guest : IDisposable
     public void Make(Recipe recipe) => Say(new Ask.Make(Craft.All.IndexOf(recipe)));
     public void Upgrade(Station station) => Say(new Ask.Upgrade(station));
     public void AskOut() => Say(new Ask.ShowOut());
+    public void PutIn(Item item, int count) => Say(new Ask.PutIn(item, count));
+    public void TakeOut(Item item, int count) => Say(new Ask.TakeOut(item, count));
+
+    /// <summary>Asks to see in a chest. It is open once <see cref="Journey.Opened"/> says so.</summary>
+    public void Open(Spot at)
+    {
+        _opening = true;
+        Say(new Ask.Open(at));
+    }
+
+    public void Shut()
+    {
+        _opening = false;
+        Journey?.Correct(opened: null);
+        Say(new Ask.Shut());
+    }
+
     public void Speak(string words) => Say(new Ask.Say(words));
 
     public void Dispose()
@@ -152,6 +171,7 @@ public sealed class Guest : IDisposable
             case Tell.ClaimGone m: Claims.Remove(m.Holder); break;
             case Tell.Moment m: Settle(m); break;
             case Tell.PackIs m: _pack = m.Pack; Journey?.Pack.Replace(m.Pack); break;
+            case Tell.ChestIs m when _opening: Journey?.Correct(m.Chest); break;
             case Tell.QuestsAre m: Demand(Quests.Restore(m.Finished, m.Quests)); break;
             case Tell.Told m: _notices.Enqueue(m.Notice); break;
             case Tell.Said m: _said.Enqueue((Short(m.Who), Short(m.Words))); break;

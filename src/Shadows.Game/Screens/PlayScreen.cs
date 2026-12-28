@@ -54,18 +54,20 @@ internal sealed class PlayScreen : IScreen
         if (_draft is not null) Type(guest);
         else if (_shell.Input.Tapped(Keys.Escape))
         {
-            if (_talking is null && !Workshop.IsOpen) return new TitleScreen(_shell, _sitting.Leave());
-            _talking = null;
-            Workshop.Close();
+            if (_talking is null && !Workshop.IsOpen && journey.Opened is null) return new TitleScreen(_shell, _sitting.Leave());
+            PutAway(guest, journey);
         }
         else
         {
-            if (Workshop.IsOpen) Craft(guest, journey);
+            if (journey.Opened is { } chest) Store(guest, journey, chest);
+            else if (Workshop.IsOpen) Craft(guest, journey);
             else if (_shell.Input.Tapped(Keys.Enter)) _draft = "";
+            else if (_shell.Input.RightClicked) TryOpen(guest, journey, _shell.Stage.View.SpotAt(_shell.Input.Mouse));
             if (_shell.Input.Tapped(Keys.T) && journey.Fallen <= 0)
             {
-                (_talking, _help) = (null, false);
-                Workshop.Toggle(journey);
+                var isOpen = Workshop.IsOpen;
+                PutAway(guest, journey);
+                if (!isOpen) Workshop.Open(journey);
             }
             if (_shell.Input.Tapped(Keys.G) && IsShutIn(guest, journey)) guest.AskOut();
             if (_shell.Input.Tapped(Keys.H)) _help = !_help;
@@ -74,7 +76,7 @@ internal sealed class PlayScreen : IScreen
             Converse(guest, journey, lands.Town);
         }
 
-        _want = _controls.Read(_shell.Stage.View, _draft is not null ? Busy.Typing : _talking is not null ? Busy.Talking : Workshop.IsOpen ? Busy.Making : Busy.No, journey);
+        _want = _controls.Read(_shell.Stage.View, _draft is not null ? Busy.Typing : _talking is not null ? Busy.Talking : Workshop.IsOpen || journey.Opened is not null ? Busy.Choosing : Busy.No, journey);
         guest.Act(_want);
         Notice(guest, journey);
         if ((_messageLeft -= Journey.Tick) <= 0) _message = null;
@@ -104,7 +106,7 @@ internal sealed class PlayScreen : IScreen
         var home = guest.Claims.Of(guest.Named);
         _shell.Stage.Hud.Draw(journey, view, new HudState
         {
-            Dial = _controls.Dial, Turning = _want.Turning, Belt = _controls.Belt, Held = _controls.At(_controls.Held), Mode = guest.Mode, Workshop = Workshop.IsOpen ? Workshop : null, Quests = guest.Quests,
+            Dial = _controls.Dial, Turning = _want.Turning, Belt = _controls.Belt, Held = _controls.At(_controls.Held), Mode = guest.Mode, Workshop = Workshop.IsOpen ? Workshop : null, Chest = journey.Opened is null ? null : _shell.Stage.ChestPanel, Quests = guest.Quests,
             Goal = _guide switch
             {
                 Guide.Home when home is not null => new Goal("Home", home.Dimension, home.X),
@@ -133,6 +135,33 @@ internal sealed class PlayScreen : IScreen
         var ending = port == Door.UsualPort ? "" : $":{port}";
         Hear("", $"Others can join you. On this network: {string.Join(" or ", Door.LocalAddresses().Take(2).Select(a => a + ending).DefaultIfEmpty("no network found"))}");
         Hear("", $"From anywhere else, your router has to pass port {port} on to this computer.");
+    }
+
+    /// <summary>Whatever is open over the land goes, so that something else can.</summary>
+    private void PutAway(Guest guest, Journey journey)
+    {
+        (_talking, _help) = (null, false);
+        Workshop.Close();
+        if (journey.Opened is not null) guest.Shut();
+    }
+
+    private void Store(Guest guest, Journey journey, Chest chest)
+    {
+        if (_shell.Stage.ChestPanel.Step(_shell.Input, _shell.Stage.View, journey, chest) is not var (item, count, isOut)) return;
+        if (isOut) guest.TakeOut(item, count);
+        else guest.PutIn(item, count);
+    }
+
+    /// <summary>Opens a chest that was clicked on, or says why it won't.</summary>
+    private void TryOpen(Guest guest, Journey journey, Spot spot)
+    {
+        if (!Near(journey, spot) || !journey.TileAt(spot.X, spot.Row).IsChest()) return;
+        if (journey.CanOpen(spot))
+        {
+            PutAway(guest, journey);
+            guest.Open(spot);
+        }
+        else if (journey.Fallen <= 0 && guest.Claims.At(journey.Curtain.At(spot.X), spot.X) is { } land) Say(Words.Shut(land.Holder, guest.Mode));
     }
 
     private void Craft(Guest guest, Journey journey)
@@ -174,11 +203,15 @@ internal sealed class PlayScreen : IScreen
                         else guest.GiveUp(n - QuestLog.OffersEach);
             return;
         }
-        if (beside is null) return;
         if (!_shell.Input.Tapped(Keys.V)) return;
-        (_talking, _help) = (beside.Trade, false);
-        Workshop.Close();
-        guest.Talk(beside.Trade);
+        if (beside is not null)
+        {
+            PutAway(guest, journey);
+            _talking = beside.Trade;
+            guest.Talk(beside.Trade);
+        }
+        else if (journey.Opened is not null) PutAway(guest, journey);
+        else if (journey.ChestNear() is { } spot) TryOpen(guest, journey, spot);
     }
 
     private Conversation Conversation(Trade trade, Guest guest, Town town)
@@ -227,7 +260,7 @@ internal sealed class PlayScreen : IScreen
             }
         }
         if (_shell.Input.RightClicked && _want.Holding == Tile.ClaimStone && _want.Place is { } set && journey.Has(Tile.ClaimStone) > 0 && Near(journey, set)
-            && guest.Claims.MayBuild(guest.Named, journey.Curtain.At(set.X), set.X) && !journey.CanPlace(set, Tile.ClaimStone)) Say("Set your claim stone in an open space, on the ground or against a wall.");
+            && guest.Claims.MayBuild(guest.Named, journey.Curtain.At(set.X), set.X) && !journey.TileAt(set.X, set.Row).IsChest() && !journey.CanPlace(set, Tile.ClaimStone)) Say("Set your claim stone in an open space, on the ground or against a wall.");
         if (_want.Dig is { } hard && journey.Lacks(hard) is var (tool, least)) Say($"That is too hard. It takes {Words.Some(new Item(tool, least), 1)} or better.");
         if (_want.Dig is { } dig && journey.Digging is not null && guest.Claims.At(journey.Curtain.At(dig.X), dig.X) is { } theirs && theirs.Holder != guest.Named)
             Say($"This is {theirs.Holder}'s land. You can break in, but it is slow, and you can't build here.");

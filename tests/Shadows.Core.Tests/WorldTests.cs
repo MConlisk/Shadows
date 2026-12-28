@@ -96,6 +96,9 @@ public class WorldTests
         ash.Journey.Pack.Add(Tile.Stone, 3);
         ash.Quests.TryTake(ash.Quests.Offers("ash", Trade.Gathering)[0]);
         realm.Edits.Record(Any.Middle, 3, 250, Tile.Wood);
+        realm.Edits.Record(Any.Middle, 4, 250, Tile.ChestWest);
+        realm.Edits.Record(Any.Middle, 5, 250, Tile.ChestEast);
+        realm.Chests.At(Any.Middle, 5, 250, Tile.ChestEast).Add(Tile.Iron, 640);
         var good = Bytes(realm);
 
         for (var length = 0; length < good.Length; length++) Assert.Throws<InvalidDataException>(() => SavedRealm.Read(new MemoryStream(good[..length])));
@@ -113,6 +116,21 @@ public class WorldTests
         var to = new MemoryStream();
         SavedRealm.Write(to, realm);
         return to.ToArray();
+    }
+
+    [Fact]
+    public void A_save_from_before_there_were_chests_still_opens_and_one_from_a_later_game_says_so()
+    {
+        var realm = Any.NewRealm(mode: Mode.Hardcore);
+        realm.Leave("birch", Any.Middle, 7.5, 300, [(Tile.Gold, 2)]);
+        // The same as now, but for its number and the count of chests at its end.
+        var before = Bytes(realm)[..^4];
+        before[3] = (byte)'4';
+        var back = SavedRealm.Read(new MemoryStream(before));
+        Assert.Equal((Mode.Hardcore, 1), (back.Mode, back.Bundles.Count));
+        Assert.Empty(back.Chests.Filled);
+        before[3] = (byte)'6';
+        Assert.Contains("newer", Assert.Throws<InvalidDataException>(() => SavedRealm.Read(new MemoryStream(before))).Message);
     }
 
     [Fact]

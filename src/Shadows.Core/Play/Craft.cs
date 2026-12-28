@@ -79,6 +79,7 @@ public static class Craft
         new(Station.WorkBench, 1, Tile.BuilderBench1, 1, [(Tile.Wood, 10), (Tile.Stone, 10)]),
         new(Station.WorkBench, 1, Tile.WeaponBench1, 1, [(Tile.Wood, 10), (Tile.Stone, 10)]),
         new(Station.WorkBench, 1, Tile.ArmorBench1, 1, [(Tile.Wood, 10), (Good.Hide, 6)]),
+        new(Station.WorkBench, 1, Tile.Chest, 1, [(Tile.Wood, 10)]),
         new(Station.WorkBench, 3, Tile.AdvancedBench1, 1, [(Tile.Wood, 20), (Tile.Stone, 20), (Tile.Copper, 12)]),
     ];
 

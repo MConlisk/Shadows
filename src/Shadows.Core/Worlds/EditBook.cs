@@ -39,6 +39,10 @@ public sealed class EditBook
         foreach (var here in _byStretch.Values) here.Remove(id);
     }
 
+    /// <summary>What somebody last left at a square, or null if nobody has touched it.</summary>
+    internal Tile? At(DimensionId id, int x, int row) =>
+        _pages.TryGetValue(id, out var page) && page.TryGetValue(Land.Around(x), out var column) && column.TryGetValue(row, out var tile) ? tile : null;
+
     internal IEnumerable<(int X, int Row, Tile Tile)> In(DimensionId id) =>
         _pages.TryGetValue(id, out var page) ? page.SelectMany(c => c.Value.Select(e => (c.Key, e.Key, e.Value))) : [];
 

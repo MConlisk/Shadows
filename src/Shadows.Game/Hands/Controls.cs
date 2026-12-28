@@ -7,7 +7,12 @@ using Shadows.Game.Look;
 namespace Shadows.Game.Hands;
 
 /// <summary>What is on the player's mind besides walking, which decides what the keys mean.</summary>
-internal enum Busy { No, Talking, Typing, Making }
+internal enum Busy
+{
+    No, Talking, Typing,
+    /// <summary>Choosing things in a panel, at a bench or in a chest.</summary>
+    Choosing,
+}
 
 /// <summary>One place on the belt. With nothing in it, it is for digging or for fists.</summary>
 internal readonly record struct Slot(Item Item, bool Fights)
@@ -35,7 +40,7 @@ internal sealed class Controls(Input input)
     public Intent Read(View view, Busy busy, Journey journey)
     {
         Fill(journey);
-        Aim = input.Active && busy is not (Busy.Typing or Busy.Making) ? view.SpotAt(input.Mouse) : null;
+        Aim = input.Active && busy is not (Busy.Typing or Busy.Choosing) ? view.SpotAt(input.Mouse) : null;
         if (busy == Busy.Typing) return new Intent();
 
         if (input.Tapped(Keys.Q)) Dial = Next(-1);
@@ -45,8 +50,8 @@ internal sealed class Controls(Input input)
         if (input.Tapped(Keys.C)) Hold(Held.Item == Tile.ClaimStone ? _before : Belt[^1]);
         if (input.Wheel != 0) Hold(Belt[(At(Held) - input.Wheel + Belt.Count) % Belt.Count]);
 
-        // Arrow keys choose what to make while that is what they are for.
-        var arrows = busy != Busy.Making;
+        // Arrow keys choose things while that is what they are for.
+        var arrows = busy != Busy.Choosing;
         var turn = (input.Down(Keys.R) ? 1 : 0) - (input.Down(Keys.F) ? 1 : 0);
         return new Intent
         {
@@ -71,8 +76,8 @@ internal sealed class Controls(Input input)
         // Coal and crystal can be built with, but they are worth more at a bench.
         foreach (var item in pack.Counts.Keys)
             if (item.AsTile is { } tile && tile.IsPlaceable() && tile is not (Tile.Coal or Tile.Crystal) && !_blocks.Contains(item)) _blocks.Add(item);
-        // A bench is set down once, and then it is off your hands.
-        _blocks.RemoveAll(b => pack[b] == 0 && b != Held.Item && b.AsTile?.IsBench() == true);
+        // A bench or a chest is set down once, and then it is off your hands.
+        _blocks.RemoveAll(b => pack[b] == 0 && b != Held.Item && b.AsTile?.IsFurniture() == true);
         while (_blocks.Count > Roomy && _blocks.FindIndex(b => pack[b] == 0 && b != Held.Item) is >= 0 and var gone) _blocks.RemoveAt(gone);
 
         var weapons = new[] { Gear.Sword, Gear.Spear }.Where(g => pack.Best(g) is not null).Select(g => new Slot(new Item(g, pack.Best(g)!.Value), true)).DefaultIfEmpty(Slot.Fists).ToArray();

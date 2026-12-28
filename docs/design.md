@@ -78,6 +78,7 @@ it and have to deal with its walls. A test plays that raider, with a claim and w
 |---|---|---|
 | When you fall | you keep all you carry | it all stays where you fell, and whoever walks over it has it |
 | Your land | nobody else can break anything on it | anyone can break in, slowly |
+| Your chests | nobody else can open or break them | nobody else can open them, but anyone can break them, slowly |
 | Fighting other people | anywhere but the town and claimed land | anywhere but the town |
 
 The mode belongs to the **world** and not to the player. If each player chose, someone in normal mode could raid people who could
@@ -98,7 +99,7 @@ what the next level is for before paying for it.
 
 | Bench | Made at | Levels | Makes |
 |---|---|---|---|
-| Work bench | by hand, 12 wood | 3 | picks, axes and shovels of wood, stone, enhanced stone, and the other benches |
+| Work bench | by hand, 12 wood | 3 | picks, axes and shovels of wood, stone, enhanced stone; chests; and the other benches |
 | Advanced work bench | work bench, level 3 | 10 | the same in copper, enhanced copper, iron, enhanced iron, and so on through silver, gold and crystal |
 | Weapon bench | work bench | 6 | swords and spears. Level 1 is wood and stone, then one metal a level, with its enhanced kind |
 | Armor bench | work bench | 6 | helms, mail and boots. Level 1 is hide, then one metal a level, with its enhanced kind |
@@ -133,6 +134,28 @@ everything in the game can be reached.
 
 Doors open to whoever holds the land, and on wild land to anyone. Beasts can't open them. In echoes a door wears down to an
 opening like any other. Ladders hold you where you stop, and a hole one square wide is enough to climb through.
+
+## Keeping things
+
+A chest is made at a work bench from 10 wood and wants a floor to stand on. It has 20 places, and each takes a pile of up to
+100 of one thing.
+
+![A double chest, open over the house it stands in](storage.png)
+
+**Two side by side become one,** with 40 places. A third beside them stands alone until it has a neighbour of its own. It
+is in the land itself which half is which, so everyone sees the same pairs and nothing has to be worked out again.
+
+- A chest opens to whoever may build where it stands, just as a door does: on claimed land its holder, and on wild land anyone.
+- Anyone else has to dig it up. In a normal world they can't, and in a hardcore one it takes them six times as long. Its
+  holder is told, if they are playing.
+- Digging up a chest gives you what was in it. Dig up half of a double one and the other half keeps all it has room for, so
+  a raider after everything has to break both.
+- If a border runs between two halves, both are on the claimed side of it. Two chests with a border between them never join.
+- Chests don't echo. Otherwise anyone passing in shadow could see where the treasure is.
+- What is in a chest is told only to whoever has it open. A changed copy of the game can't look inside the rest.
+
+Whatever is done to chests, by however many people and in any order, there is as much of everything afterwards as before.
+A test has three people fill, empty, join and break them at random, on land that is claimed and given up under them, and counts.
 
 ## Echoes: how a build shows in other dimensions
 
@@ -261,9 +284,12 @@ the one player they held.
 ## Where it stands
 
 Working: finding, shifting, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
-quests, beasts, fighting, benches, tools, weapons, armor, doors and ladders, both modes, hosting, joining, talking, saving.
+quests, beasts, fighting, benches, tools, weapons, armor, doors and ladders, chests, both modes, hosting, joining, talking, saving.
 
-Not started: chests to keep things in, hunger, peaceful animals, flowing water, falling sand, sound.
+Next: building parts that move and work. A back wall with a track on it, and a platform fixed to the track, make an
+elevator. Buttons and detectors go on back walls too, and set off elevators, lights, drawbridges and the like.
+
+Not started: hunger, peaceful animals, flowing water, falling sand, sound.
 
 Known limits:
 
@@ -278,6 +304,7 @@ These are placeholders until they are chosen properly:
 - **How strong a claim is.** In hardcore, six times slower to dig. 24 squares each side, growing to 256. All guesses until people raid.
 - **What everything costs to make,** how much better each grade is, and what the metals after iron are. The order of the first four
   levels was chosen; the rest carries it on.
-- **Where things are kept.** There are no chests yet, so in hardcore everything you own is always at stake.
+- **How much anyone can carry.** There is no limit yet, so chests matter most in hardcore, where what you carry is what you can lose.
+- **Who else your doors and chests open to.** Only you, for now. Friends who share a stronghold will want more.
 - **How much land each quest is worth,** and how many it takes. Now 3 to 12 squares each side a quest, up to 256.
 - **The beasts.** Their kinds, names, strength and homes.
