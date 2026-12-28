@@ -118,7 +118,7 @@ public class ClaimTests
         Assert.True(journey.CanDig(spot));
         Assert.False(journey.CanPlace(spot with { Row = spot.Row - 1 }, Tile.Stone));
         var tile = lands.At(Any.Middle, spot.X)[spot.Row];
-        var alone = tile.DigTime()!.Value * Tools.Toil(tile, journey.Pack);
+        var alone = tile.DigTime()!.Value * Tools.Toil(tile, journey.Pack, journey.Character);
         Assert.Equal(alone * ClaimBook.SiegeSlowness, journey.DigTime(spot), 3);
         var ticks = 0;
         while (journey.TileAt(spot.X, spot.Row).IsSolid() && ++ticks < 600) journey.Step(new Intent { Dig = spot }, Tick);

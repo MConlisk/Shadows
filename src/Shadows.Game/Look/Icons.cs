@@ -53,9 +53,9 @@ internal static class Icons
     }
 
     /// <summary>The place on the belt for digging, or for fists.</summary>
-    public static void DrawHand(SpriteBatch batch, Sheet sheet, Pack pack, bool fist, int x, int y, in Palette p)
+    public static void DrawHand(SpriteBatch batch, Sheet sheet, Journey journey, bool fist, int x, int y, in Palette p)
     {
-        if (!fist && pack.Best(Gear.Pick) is { } grade) Draw(batch, sheet, new Item(Gear.Pick, grade), x, y, p);
+        if (!fist && journey.Best(Gear.Pick) is { } grade) Draw(batch, sheet, new Item(Gear.Pick, grade), x, y, p);
         else batch.Draw(sheet.Texture, new Vector2(x, y), Sheet.Hand(fist), Color.White);
     }
 

@@ -22,8 +22,8 @@ internal sealed record HudState
     /// <summary>Which place on the belt is in hand.</summary>
     public required int Held { get; init; }
     public Mode Mode { get; init; }
-    /// <summary>Where things are made, if it is open.</summary>
-    public Workshop? Workshop { get; init; }
+    /// <summary>What a key has opened over the land, if anything has been.</summary>
+    public IPanel? Panel { get; init; }
     /// <summary>What is in the open chest, if one is.</summary>
     public ChestPanel? Chest { get; init; }
     public required QuestLog Quests { get; init; }
@@ -55,8 +55,9 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
         DrawPlace(journey, view, s);
         DrawBelt(journey, view, s, paletteOf);
         DrawQuests(journey, s);
-        // The workshop, a chest and the help stand where people's words would be.
-        if (s.Workshop is null && s.Chest is null && !s.Help) DrawSaid(view, s);
+        DrawPromise(journey, view, s);
+        // A panel, a chest and the help stand where people's words would be.
+        if (s.Panel is null && s.Chest is null && !s.Help) DrawSaid(view, s);
         if (s.Message is { } words)
         {
             var lines = pen.Wrap(words, view.Size.X - 40).ToArray();
@@ -64,7 +65,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
         }
         if (s.Speed is { } speed) pen.Text(speed, 6, view.Size.Y - 84, Pen.Ink);
         if (s.Chest is { } panel && journey.Opened is { } chest) panel.Draw(journey, view, chest, s.Mode, paletteOf(journey.Here));
-        else if (s.Workshop is { } workshop) workshop.Draw(journey, view, paletteOf(journey.Here));
+        else if (s.Panel is { } open) open.Draw(journey, view, paletteOf(journey.Here));
         else if (s.Talk is { } talk) DrawTalk(journey, view, talk, s.Quests);
         else if (s.Help) DrawHelp(view);
         batch.End();
@@ -115,11 +116,15 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
 
         const int wide = 100;
         var y = view.Size.Y - 45;
-        var share = journey.Health / Journey.FullHealth;
+        var share = journey.Health / journey.Character.FullHealth;
         pen.Box(6, y, wide + 2, 8, Color.Black * 0.6f);
         pen.Box(7, y + 1, wide, 6, new Color(60, 26, 32));
         pen.Box(7, y + 1, (int)Math.Ceiling(wide * share), 6, share < 0.3 ? new Color(255, 84, 72) : new Color(206, 74, 74));
         pen.Box(7, y + 1, (int)Math.Ceiling(wide * share), 1, Color.White * 0.35f);
+        // How much you carry of all you can, thin under how you are.
+        var load = Math.Clamp((double)journey.Pack.Weight / journey.Character.Carries, 0, 1);
+        pen.Box(6, y + 8, wide + 2, 3, Color.Black * 0.6f);
+        pen.Box(7, y + 8, (int)Math.Ceiling(wide * load), 2, load >= 0.97 ? new Color(255, 170, 72) : new Color(150, 146, 128));
 
         // Beside the bar and not on the line below it, where a full belt would cover it.
         pen.Text($"{whose}{(s.Mode == Mode.Hardcore ? "  hardcore" : "")}", wide + 14, y - 3, Pen.Ink);
@@ -146,7 +151,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
             Grid.DrawCell(pen, place, n == s.Held ? Pen.Lit : null);
             if (item.IsNothing)
             {
-                Icons.DrawHand(batch, sheet, journey.Pack, belt[n].Fights, x + 2, y + 2, p);
+                Icons.DrawHand(batch, sheet, journey, belt[n].Fights, x + 2, y + 2, p);
                 continue;
             }
             var count = journey.Has(item);
@@ -166,6 +171,15 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
             var line = done >= quest.Count ? $"{Words.Short(quest)}: tell {(quest.Beast is null ? "Tansy" : "Marrow")}" : $"{Words.Short(quest)} {done}/{quest.Count}";
             pen.Text(line, 6, 66 + n * 14, done >= quest.Count ? Pen.Good : Pen.Ink);
         }
+    }
+
+    /// <summary>Says so for as long as there is something to decide about yourself.</summary>
+    private void DrawPromise(Journey journey, View view, HudState s)
+    {
+        var you = journey.Character;
+        if (s.Panel is not null || s.Chest is not null || s.Talk is not null || s.Help || (you.Class != CharacterClass.None && !Character.Attributes.Any(you.CanRaise))) return;
+        var words = you.Class == CharacterClass.None ? "K  choose what you are" : $"K  {Words.Count(you.Unspent, "point")} to spend";
+        pen.Text(words, view.Size.X - 6 - pen.Width(words), 66, Pen.Lit);
     }
 
     private void DrawSaid(View view, HudState s)
@@ -198,7 +212,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
 
     private void DrawTalk(Journey journey, View view, Conversation talk, QuestLog quests)
     {
-        const int wide = 440;
+        const int wide = 476;
         var words = pen.Wrap(talk.Words, wide - 24).ToArray();
         var h = 34 + words.Length * Line + talk.Offers.Count * 32 + (quests.Taken.Count > 0 && talk.Offers.Count > 0 ? 8 + quests.Taken.Count * Line : 0) + 20;
         var (x, y) = ((view.Size.X - wide) / 2, 68);
@@ -217,8 +231,8 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
         {
             var offer = talk.Offers[n];
             var taken = quests.Taken.Any(t => t.Quest == offer);
-            pen.Text($"{n + 1}  {Words.Of(offer)}{(taken ? "  (taken)" : "")}", x + 12, y, taken ? Pen.Quiet : Pen.Lit);
-            var reward = Words.Reward(offer);
+            pen.Text($"{n + 1}  {Words.Of(offer)}", x + 12, y, taken ? Pen.Quiet : Pen.Lit);
+            var reward = taken ? "taken" : Words.Reward(offer);
             pen.Text(reward, x + wide - 12 - pen.Width(reward), y, taken ? Pen.Quiet : Pen.Good);
             pen.Text(Words.Where(offer), x + 28, y + 13, Pen.Quiet);
         }
@@ -246,7 +260,9 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
             "T  make things: start by cutting trees for a work bench",
             "X  your weapon, or put it away: left click swings it",
             "C  take out your claim stone, then right click to claim land",
-            "V  talk, or open a chest      B  show the way home, or to town",
+            "K  what you are, and points to spend      I  what you carry",
+            "V  talk, or open a chest      Z  pick up what is lying here",
+            "B  show the way home, or to town",
             "Enter  speak to others      F11  full screen      Esc  leave",
             "H  hide or show this",
         ];

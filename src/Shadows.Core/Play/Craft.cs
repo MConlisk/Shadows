@@ -5,7 +5,18 @@ namespace Shadows.Core.Play;
 
 /// <summary>One thing that can be made, where, and from what.</summary>
 /// <param name="Level">How far the bench must have been upgraded.</param>
-public sealed record Recipe(Station At, int Level, Item Makes, int Count, IReadOnlyList<(Item Item, int Count)> Needs);
+public sealed record Recipe(Station At, int Level, Item Makes, int Count, IReadOnlyList<(Item Item, int Count)> Needs)
+{
+    /// <summary>How much skill it asks of whoever makes it.</summary>
+    public int Skill => Makes.AsGear is var (_, grade) ? grade.Asks() : Makes.AsTile switch { Tile.Glass => Grade.Copper.Asks(), Tile.BoundBrick => Grade.Iron.Asks(), _ => 0 };
+
+    /// <summary>
+    /// The one class that can make it, or none if anyone can. Every metal can be worked plain by anyone, and each opens the
+    /// next, so nobody playing alone is ever stuck for want of somebody else.
+    /// </summary>
+    public CharacterClass Master =>
+        Makes == Tile.BoundBrick || (Makes.AsGear is var (_, grade) && grade >= Grade.Copper && grade.Making().Enhanced) ? Craft.MasterOf(At) : CharacterClass.None;
+}
 
 /// <summary>
 /// Everything that can be made. Gear is worked out from a few rules and not listed, so a new metal is one more
@@ -25,6 +36,16 @@ public static class Craft
     public static ImmutableArray<Recipe> All { get; }
 
     public static IReadOnlyList<Recipe> At(Station station) => ByStation[station];
+
+    /// <summary>Whose craft a bench is for.</summary>
+    public static CharacterClass MasterOf(Station station) => station switch
+    {
+        Station.WeaponBench => CharacterClass.Fighter,
+        Station.ArmorBench => CharacterClass.Warden,
+        Station.AdvancedBench => CharacterClass.Smith,
+        Station.BuilderBench => CharacterClass.Builder,
+        _ => CharacterClass.None,
+    };
 
     public static int TopLevel(Station station) => station switch { Station.WorkBench or Station.BuilderBench => 3, Station.AdvancedBench => 10, Station.WeaponBench or Station.ArmorBench => 6, _ => 1 };
 

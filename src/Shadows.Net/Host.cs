@@ -54,6 +54,7 @@ public sealed class Host : IDisposable
         public long LastSpoke { get; set; } = long.MinValue / 2;
         public int PackSent { get; set; } = -1;
         public int QuestsSent { get; set; } = -1;
+        public int CharacterSent { get; set; } = -1;
         public (Chest? Chest, int Changes) ChestSent { get; set; }
 
         public void Send(Tell tell) => Link.Send(Wire.Write(tell));
@@ -214,6 +215,10 @@ public sealed class Host : IDisposable
             case Ask.Shut: Realm.Open(t, null); break;
             case Ask.PutIn put: Realm.PutIn(t, put.Item, put.Count); break;
             case Ask.TakeOut take: Realm.TakeOut(t, take.Item, take.Count); break;
+            case Ask.Choose choose: Realm.Choose(t, choose.Class); break;
+            case Ask.Raise raise: Realm.Raise(t, raise.Kind); break;
+            case Ask.Drop drop: Realm.Drop(t, drop.Item, drop.Count); break;
+            case Ask.PickUp: Realm.PickUp(t); break;
             case Ask.Say say when _tick - s.LastSpoke > 20:
                 var words = new string([.. say.Words.Where(c => !char.IsControl(c)).Take(Wire.LongestSaying)]).Trim();
                 if (words.Length == 0) break;
@@ -238,6 +243,11 @@ public sealed class Host : IDisposable
     private void Inform(Session s, Traveller t)
     {
         if (_tick % Tending == 0 || t.Journey.Curtain.Heading != s.Heading) Tend(s, t);
+        if (s.CharacterSent != t.Journey.Character.Changes)
+        {
+            s.CharacterSent = t.Journey.Character.Changes;
+            s.Send(new Tell.CharacterIs(t.Journey.Character.State));
+        }
         if (s.PackSent != t.Journey.Pack.Changes)
         {
             s.PackSent = t.Journey.Pack.Changes;

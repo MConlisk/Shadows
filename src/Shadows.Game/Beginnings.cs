@@ -8,11 +8,13 @@ namespace Shadows.Game;
 /// <summary>Worlds that start some other way than in the town, for looking at things. None of them are kept.</summary>
 internal static class Beginnings
 {
+    /// <summary>As much as anyone can carry to begin with, and enough learnt to be able to use and make anything.</summary>
     private static readonly (Item, int)[] Plenty =
     [
-        (Tile.Dirt, 400), (Tile.Stone, 400), (Tile.Deepstone, 400), (Tile.Wood, 400), (Tile.Lamp, 40), (Tile.Ladder, 40), (Tile.Door, 12), (Tile.Chest, 6), (Tile.Brick, 200), (Tile.Glass, 40),
-        (Tile.Coal, 200), (Tile.Copper, 100), (Tile.Iron, 100), (Good.Hide, 60), (Good.Shell, 40),
+        (Tile.WorkBench3, 1), (Tile.BuilderBench2, 1), (Tile.Chest, 2), (Tile.Lamp, 20), (Tile.Ladder, 20), (Tile.Door, 6), (Tile.Wood, 60), (Tile.Stone, 45), (Tile.Coal, 20),
+        (Tile.Copper, 12), (Tile.Iron, 6), (Good.Hide, 12), (Good.Shell, 6),
     ];
+    private static readonly int Schooled = Character.ExperienceFor(Character.TopLevel);
 
     // # stone, = wood, . cleared, C the claim stone.
     private static readonly string[] Stronghold =
@@ -43,7 +45,7 @@ internal static class Beginnings
     ];
 
     /// <summary>Somewhere in particular, with plenty to build with.</summary>
-    public static Realm At(DimensionId start, int x, Mode mode) => new(mode: mode) { Arrivals = (start, x), Gifts = Plenty };
+    public static Realm At(DimensionId start, int x, Mode mode) => new(mode: mode) { Arrivals = (start, x), Gifts = Plenty, Schooling = Schooled };
 
     /// <summary>A stronghold somebody else has built and claimed, seen from some clicks away along one dial.</summary>
     public static Realm Example(DimensionId home, int clicks, Mode mode)
@@ -64,6 +66,6 @@ internal static class Beginnings
                 lands.Change(home, column, row, tile);
             }
         var way = home[Dial.Grass] + clicks < DimensionId.Notches ? 1 : -1;
-        return new Realm(edits: edits, claims: claims, mode: mode) { Arrivals = (home.Turn(Dial.Grass, clicks * way), x - 9), Gifts = Plenty };
+        return new Realm(edits: edits, claims: claims, mode: mode) { Arrivals = (home.Turn(Dial.Grass, clicks * way), x - 9), Gifts = Plenty, Schooling = Schooled };
     }
 }

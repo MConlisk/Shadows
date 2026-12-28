@@ -21,7 +21,7 @@ public class FightTests(ITestOutputHelper output)
             realm.Step();
             foreach (var beast in realm.Beasts)
                 if (known.Add(beast.Id)) Assert.True(Math.Abs(beast.Body.X - t.Journey.Body.X) > Curtain.Reach, "it appeared in plain sight");
-            hurt = t.Journey.Health < Journey.FullHealth;
+            hurt = t.Journey.Health < Character.UsualHealth;
         }
         output.WriteLine($"{known.Count} beasts came");
         Assert.True(hurt);
@@ -90,7 +90,7 @@ public class FightTests(ITestOutputHelper output)
             for (var n = 0; n < 60; n++) realm.Act(t, new Intent { Walk = 1 });
             Assert.InRange(t.Journey.Body.X, x - 6, x + 6);
             for (var n = 0; n < 60 * 4; n++) realm.Act(t, new Intent());
-            Assert.Equal((0, Journey.FullHealth), (t.Journey.Fallen, t.Journey.Health));
+            Assert.Equal((0, Character.UsualHealth), (t.Journey.Fallen, t.Journey.Health));
             Assert.Equal(claimed ? home : Town.Dimension, t.Journey.Here);
             Assert.Equal(claimed ? 900 : realm.Town.Middle, t.Journey.Body.Column);
             Assert.True(t.Journey.Curtain.IsWhole);
@@ -108,7 +108,7 @@ public class FightTests(ITestOutputHelper output)
         var realm = new Realm();
         var (ash, birch) = (Any.Enter(realm, "ash"), Any.Enter(realm, "birch"));
         for (var n = 0; n < 200; n++) realm.Act(ash, new Intent { Strike = new Spot(birch.Journey.Body.Column, (int)birch.Journey.Body.Waist) });
-        Assert.Equal(Journey.FullHealth, birch.Journey.Health);
+        Assert.Equal(Character.UsualHealth, birch.Journey.Health);
 
         static double Strikes(DimensionId victimAt, bool wall)
         {
@@ -121,7 +121,7 @@ public class FightTests(ITestOutputHelper output)
             if (wall) ash.Journey.Body.State = ash.Journey.Body.State with { X = -0.5 };
             for (var n = 0; n < 30; n++) foreach (var t in realm.Here) realm.Act(t, new Intent());
             for (var n = 0; n < 20; n++) realm.Act(ash, new Intent { Strike = new Spot(birch.Journey.Body.Column, (int)birch.Journey.Body.Waist) });
-            return Journey.FullHealth - birch.Journey.Health;
+            return Character.UsualHealth - birch.Journey.Health;
         }
     }
 

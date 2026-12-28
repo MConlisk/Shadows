@@ -21,6 +21,8 @@ internal sealed class Stage : IDisposable
         Hud = new Hud(_batch, _sheet, Pen);
         Workshop = new Workshop(_batch, _sheet, Pen);
         ChestPanel = new ChestPanel(_batch, _sheet, Pen);
+        PackPanel = new PackPanel(_batch, _sheet, Pen);
+        CharacterPanel = new CharacterPanel(Pen);
     }
 
     public View View { get; } = new();
@@ -29,6 +31,10 @@ internal sealed class Stage : IDisposable
     public Hud Hud { get; }
     public Workshop Workshop { get; }
     public ChestPanel ChestPanel { get; }
+    public PackPanel PackPanel { get; }
+    public CharacterPanel CharacterPanel { get; }
+    /// <summary>Everything a key opens over the land.</summary>
+    public IReadOnlyList<IPanel> Panels => [Workshop, PackPanel, CharacterPanel];
     public RenderTarget2D Frame => _frame ?? throw new InvalidOperationException("The stage isn't set yet.");
 
     public void Set()

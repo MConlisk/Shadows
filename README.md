@@ -31,6 +31,11 @@ Chests keep what you don't want to carry. Two set down side by side become one, 
 
 ![A double chest, open over the house it stands in](docs/storage.png)
 
+Be a fighter, a warden, a smith or a builder. You learn from hunting and from jobs, and what you put your points into decides
+how much you can carry, and which gear you can use and make:
+
+![A smith, with points to spend](docs/character.png)
+
 Written in C# on .NET 10 with [MonoGame](https://monogame.net). It is early: see [where it stands](docs/design.md#where-it-stands).
 
 ## Play
@@ -65,11 +70,15 @@ on your own computer or on a server online.
 | V | in town, talk to whoever is beside you, for work or advice. Talking to them again hands in what you have done |
 | G | in a normal world, be let out of someone else's land |
 | B | show the way home, or to town: the number under each dial says how far to turn it |
+| K | what you are: choose your class, and spend the points each level brings |
+| I | what you carry. Click a thing to put a pile of it down, right click to put down one, Shift and click for all |
+| Z | pick up whatever is lying here |
 | Enter | speak to everyone |
 | H, F3, F11, Esc | help, speed, full screen, save and leave |
 
-To begin, cut down a few trees with your bare hands, press T, and make a work bench. The best tool you carry for whatever
-you dig is used by itself, and so is the best armor. [Everything that can be made](docs/design.md#making-things) is listed
+To begin, cut down a few trees with your bare hands, press T, and make a work bench. The best tool you are able to use for whatever
+you dig is used by itself, and so is the best armor. To use or make anything of metal you have to be good enough: press K.
+[Everything that can be made](docs/design.md#making-things) is listed
 in the design notes.
 
 Beasts live where the dials say they do, and stay out of town. If you fall you wake at your claim stone, or in town if

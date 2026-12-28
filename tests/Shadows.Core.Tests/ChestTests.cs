@@ -79,6 +79,10 @@ public class ChestTests
         Assert.Equal((7, 3900, 40), (chest.Holds[Tile.Gold], chest.Holds[Tile.Stone], chest.PlacesUsed));
         Assert.Equal((93, 0, 0), (chest.RoomFor(Tile.Gold), chest.RoomFor(Tile.Stone), chest.RoomFor(Tile.Iron)));
         Assert.Equal(40, chest.Piles.Count());
+        // They have far too much already, and can take nothing until they put some of it down.
+        realm.TakeOut(ash, Tile.Stone, 30);
+        Assert.Equal((0, 6100), (chest.RoomFor(Tile.Stone), ash.Journey.Pack[Tile.Stone]));
+        realm.Drop(ash, Tile.Stone, 6000);
         realm.TakeOut(ash, Tile.Stone, 30);
         Assert.Equal(30, chest.RoomFor(Tile.Stone));
         foreach (var nonsense in new[] { 0, -5, int.MinValue })
@@ -88,14 +92,18 @@ public class ChestTests
         }
         // The claim stone is never carried like other things, so it can't be put away and lost.
         realm.PutIn(ash, Tile.ClaimStone, 1);
-        Assert.Equal((3870, 6130, 2), (chest.Holds[Tile.Stone], ash.Journey.Pack[Tile.Stone], chest.Holds.Count));
+        Assert.Equal((3870, 130, 2), (chest.Holds[Tile.Stone], ash.Journey.Pack[Tile.Stone], chest.Holds.Count));
 
+        // What comes away is more than they can carry, so the rest lies at their feet.
         Dig(realm, ash, 2);
-        Assert.Equal((20, 10_000, 7), (chest.PlacesUsed, chest.Holds[Tile.Stone] + ash.Journey.Pack[Tile.Stone], chest.Holds.GetValueOrDefault(Tile.Gold) + ash.Journey.Pack[Tile.Gold]));
+        Assert.Equal((20, 10_000, 7), (chest.PlacesUsed, chest.Holds[Tile.Stone] + Had(Tile.Stone), chest.Holds.GetValueOrDefault(Tile.Gold) + Had(Tile.Gold)));
         Dig(realm, ash, 3);
-        Assert.Equal((10_000, 7, 8), (ash.Journey.Pack[Tile.Stone], ash.Journey.Pack[Tile.Gold], ash.Journey.Pack[Tile.Chest]));
+        Assert.Equal((10_000, 7, 8), (Had(Tile.Stone), Had(Tile.Gold), Had(Tile.Chest)));
+        Assert.InRange(ash.Journey.Pack.Weight, ash.Journey.Character.Carries - 5, ash.Journey.Character.Carries);
         Assert.Empty(realm.Chests.Filled);
         Assert.Null(ash.Journey.Opened);
+
+        long Had(Item item) => ash.Journey.Pack[item] + Any.Lying(realm, item);
     }
 
     [Theory]
@@ -219,20 +227,25 @@ public class ChestTests
     }
 
     /// <summary>
-    /// Three people open, fill, empty, break and set down chests in any order, on land that is claimed and given up
-    /// under them. Whatever they do, there is as much of everything afterwards as there was before.
+    /// Three people open, fill, empty, break and set down chests in any order, and drop things and pick them up, on land that
+    /// is claimed and given up under them. One has more than they can carry and the others nearly as much. Whatever they do, there is as much of everything afterwards as there was before.
     /// </summary>
     [Theory]
     [InlineData(Mode.Normal)]
     [InlineData(Mode.Hardcore)]
     public void Nothing_is_ever_lost_or_copied(Mode mode) =>
-        Gen.Select(Gen.Int[0, 2], Gen.Int[0, 11], Gen.Int[-1, 7], Gen.Int[0, 5], Gen.Int[1, 900]).Array[10, 60].Sample(deeds =>
+        Gen.Select(Gen.Int[0, 2], Gen.Int[0, 15], Gen.Int[-1, 7], Gen.Int[0, 5], Gen.Int[1, 900]).Array[10, 60].Sample(deeds =>
         {
             Item[] things = [Tile.Stone, Tile.Gold, Good.Hide, new Item(Gear.Pick, Grade.Iron), Tile.Lamp, Tile.Chest];
             var (realm, ash) = Room(mode, at: 2);
             Traveller[] all = [ash, Enter(realm, "birch"), Enter(realm, "cedar")];
-            foreach (var t in all) foreach (var thing in things[..5]) t.Journey.Pack.Add(thing, 1500);
-            foreach (var t in all[1..]) t.Journey.Pack.Add(Tile.Chest, 8);
+            foreach (var thing in things[..5]) ash.Journey.Pack.Add(thing, 1500);
+            foreach (var t in all[1..])
+            {
+                Any.School(t.Journey.Character, CharacterClass.Fighter, (AttributeKind.Strength, Character.MostOfOne));
+                foreach (var (thing, count) in things.Zip([90, 90, 300, 20, 100, 8])) t.Journey.Pack.Add(thing, count);
+                Assert.InRange(t.Journey.RoomFor(Good.Hide), 1, 300);
+            }
             var before = things.Select(Count).ToArray();
             foreach (var (who, deed, x, what, count) in deeds)
             {
@@ -244,12 +257,15 @@ public class ChestTests
                     case < 8: realm.PutIn(t, things[what], count); break;
                     case 8: realm.TakeOut(t, things[what], count); break;
                     case < 11: Dig(realm, t, x); break;
+                    case 11: realm.Drop(t, things[what], count); break;
+                    case < 15: realm.PickUp(t); break;
                     default:
                         if (realm.Claims.Of(t.Name) is null) realm.Claims.Place(t.Name, Any.Middle, x + 10 * (what - 2), 200);
                         else realm.Claims.Remove(t.Name);
                         break;
                 }
                 Assert.Equal(before, things.Select(Count));
+                Assert.All(all[1..], o => Assert.InRange(o.Journey.Pack.Weight, 0, o.Journey.Character.Carries));
                 // Every half has its other half, and whatever is kept is kept in a chest that stands.
                 var row = Row(realm, -3, 14);
                 for (var n = 0; n < row.Length; n++) if (row[n].OtherHalf() is { } off) Assert.Equal(-off, row[n + off].OtherHalf());
@@ -263,7 +279,7 @@ public class ChestTests
             Assert.Equal(realm.Chests.Filled.OrderBy(c => c.X).Select(Describe), back.Chests.Filled.OrderBy(c => c.X).Select(Describe));
 
             long Count(Item item) => all.Sum(t => (long)t.Journey.Pack[item]) + realm.Chests.Filled.Sum(c => (long)c.Holds.GetValueOrDefault(item))
-                + (item == Tile.Chest ? Row(realm, -3, 14).Count(tile => tile.IsChest()) : 0);
+                + Any.Lying(realm, item) + (item == Tile.Chest ? Row(realm, -3, 14).Count(tile => tile.IsChest()) : 0);
         }, iter: 150);
 
     [Fact]

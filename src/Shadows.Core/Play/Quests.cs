@@ -11,6 +11,9 @@ namespace Shadows.Core.Play;
 public sealed record Quest(BeastKind? Beast, Tile Tile, int Count, int Far, int Land, int Lamps)
 {
     public Trade From => Beast is null ? Trade.Gathering : Trade.Hunting;
+
+    /// <summary>What whoever does it learns from it.</summary>
+    public int Experience => 20 + 5 * Land;
 }
 
 /// <summary>What one player has promised to do. The town is where their land comes from: each quest done makes it wider.</summary>
@@ -107,7 +110,6 @@ public sealed class QuestLog
         _taken.RemoveAt(n);
         Finished++;
         Changes++;
-        pack.Add(Tile.Lamp, quest.Lamps);
         return quest;
     }
 

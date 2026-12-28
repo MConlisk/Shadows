@@ -15,12 +15,17 @@ public sealed class Pack
 
     public int this[Item item] => _counts.GetValueOrDefault(item);
 
+    /// <summary>What all of it weighs together.</summary>
+    public long Weight { get; private set; }
+
     /// <summary>The best of one kind of gear in here, if there is any.</summary>
-    public Grade? Best(Gear gear)
+    /// <param name="user">Counts only what they are able to use.</param>
+    public Grade? Best(Gear gear, Character? user = null)
     {
         for (var grade = Grade.EnhancedCrystal; ; grade--)
         {
-            if (_counts.ContainsKey(new Item(gear, grade))) return grade;
+            var item = new Item(gear, grade);
+            if (_counts.ContainsKey(item) && user?.CanUse(item) != false) return grade;
             if (grade == Grade.Wood) return null;
         }
     }
@@ -28,7 +33,8 @@ public sealed class Pack
     public void Add(Item item, int count = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-        _counts[item] = this[item] + count;
+        _counts[item] = checked(this[item] + count);
+        Weight += (long)count * item.Weight;
         Changes++;
     }
 
@@ -39,6 +45,7 @@ public sealed class Pack
         if (left < 0) return false;
         if (left == 0) _counts.Remove(item);
         else _counts[item] = left;
+        Weight -= (long)count * item.Weight;
         Changes++;
         return true;
     }
@@ -57,6 +64,7 @@ public sealed class Pack
     {
         _counts.Clear();
         foreach (var (item, count) in with) _counts[item] = count;
+        Weight = _counts.Sum(c => (long)c.Value * c.Key.Weight);
         Changes++;
     }
 }

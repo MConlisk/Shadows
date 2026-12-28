@@ -45,7 +45,7 @@ internal sealed class Controls(Input input)
 
         if (input.Tapped(Keys.Q)) Dial = Next(-1);
         if (input.Tapped(Keys.E)) Dial = Next(1);
-        if (busy != Busy.Talking) for (var n = 0; n < Math.Min(9, Belt.Count); n++) if (input.Tapped(Keys.D1 + n)) Hold(Belt[n]);
+        if (busy is Busy.No) for (var n = 0; n < Math.Min(9, Belt.Count); n++) if (input.Tapped(Keys.D1 + n)) Hold(Belt[n]);
         if (input.Tapped(Keys.X)) Hold(NextWeapon());
         if (input.Tapped(Keys.C)) Hold(Held.Item == Tile.ClaimStone ? _before : Belt[^1]);
         if (input.Wheel != 0) Hold(Belt[(At(Held) - input.Wheel + Belt.Count) % Belt.Count]);
@@ -80,7 +80,7 @@ internal sealed class Controls(Input input)
         _blocks.RemoveAll(b => pack[b] == 0 && b != Held.Item && b.AsTile?.IsFurniture() == true);
         while (_blocks.Count > Roomy && _blocks.FindIndex(b => pack[b] == 0 && b != Held.Item) is >= 0 and var gone) _blocks.RemoveAt(gone);
 
-        var weapons = new[] { Gear.Sword, Gear.Spear }.Where(g => pack.Best(g) is not null).Select(g => new Slot(new Item(g, pack.Best(g)!.Value), true)).DefaultIfEmpty(Slot.Fists).ToArray();
+        var weapons = new[] { Gear.Sword, Gear.Spear }.Where(g => journey.Best(g) is not null).Select(g => new Slot(new Item(g, journey.Best(g)!.Value), true)).DefaultIfEmpty(Slot.Fists).ToArray();
         Belt = [Slot.Tools, .. weapons, .. _blocks.Select(b => new Slot(b, false)), new Slot(Tile.ClaimStone, false)];
         // The weapon in hand may just have been bettered, or lost.
         if (!Belt.Contains(Held)) Held = !Held.Fights ? Slot.Tools : weapons.FirstOrDefault(w => w.Item.AsGear?.Gear == Held.Item.AsGear?.Gear, weapons[0]);

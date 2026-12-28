@@ -27,6 +27,13 @@ public abstract record Ask
     /// <summary>Put so many of these in the chest I have open, or as many as I have and it can take.</summary>
     public sealed record PutIn(Item Item, int Count) : Ask;
     public sealed record TakeOut(Item Item, int Count) : Ask;
+    /// <summary>This is what I am. It can be said once.</summary>
+    public sealed record Choose(CharacterClass Class) : Ask;
+    /// <summary>Put one of my points into this.</summary>
+    public sealed record Raise(AttributeKind Kind) : Ask;
+    public sealed record Drop(Item Item, int Count) : Ask;
+    /// <summary>Pick up whatever is lying beside me.</summary>
+    public sealed record PickUp : Ask;
 }
 
 /// <summary>Something the host says to a guest.</summary>
@@ -46,6 +53,7 @@ public abstract record Tell
     public sealed record ClaimGone(string Holder) : Tell;
     /// <summary>How things stood after the host had done everything you wanted up to a tick.</summary>
     public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, IReadOnlyList<Sighting> Others) : Tell;
+    public sealed record CharacterIs(CharacterState Character) : Tell;
     public sealed record PackIs(IReadOnlyCollection<(Item Item, int Count)> Pack) : Tell;
     /// <summary>What is in the chest you have open, or null if you no longer have one open.</summary>
     public sealed record ChestIs(Chest? Chest) : Tell;
@@ -59,7 +67,7 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 3;
+    public const int Protocol = 4;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
@@ -87,6 +95,10 @@ public static class Wire
             case Ask.Shut: w.Write((byte)11); break;
             case Ask.PutIn m: w.Write((byte)12); w.Write(m.Item.Code); w.Write(m.Count); break;
             case Ask.TakeOut m: w.Write((byte)13); w.Write(m.Item.Code); w.Write(m.Count); break;
+            case Ask.Choose m: w.Write((byte)14); w.Write((byte)m.Class); break;
+            case Ask.Raise m: w.Write((byte)15); w.Write((byte)m.Kind); break;
+            case Ask.Drop m: w.Write((byte)16); w.Write(m.Item.Code); w.Write(m.Count); break;
+            case Ask.PickUp: w.Write((byte)17); break;
             default: throw new ArgumentOutOfRangeException(nameof(ask));
         }
     });
@@ -109,6 +121,7 @@ public static class Wire
             case Tell.Told m: w.Write((byte)12); w.Write((byte)m.Notice.Kind); w.Write(m.Notice.Who); w.Write(m.Notice.A); w.Write(m.Notice.B); break;
             case Tell.Said m: w.Write((byte)13); w.Write(m.Who); w.Write(m.Words); break;
             case Tell.ChestIs m: w.Write((byte)14); w.Write(m.Chest is not null); if (m.Chest is { } chest) SavedRealm.WriteChest(w, chest); break;
+            case Tell.CharacterIs m: w.Write((byte)15); SavedRealm.WriteCharacter(w, m.Character); break;
             default: throw new ArgumentOutOfRangeException(nameof(tell));
         }
     });
@@ -128,6 +141,10 @@ public static class Wire
         11 => new Ask.Shut(),
         12 => new Ask.PutIn(Thing(r), r.ReadInt32()),
         13 => new Ask.TakeOut(Thing(r), r.ReadInt32()),
+        14 => new Ask.Choose(One<CharacterClass>(r)),
+        15 => new Ask.Raise(One<AttributeKind>(r)),
+        16 => new Ask.Drop(Thing(r), r.ReadInt32()),
+        17 => new Ask.PickUp(),
         _ => throw new InvalidDataException("Nobody asks that."),
     });
 
@@ -147,6 +164,7 @@ public static class Wire
         12 => new Tell.Told(new Notice(One<NoticeKind>(r), r.ReadString(), r.ReadInt32(), r.ReadInt32())),
         13 => new Tell.Said(r.ReadString(), r.ReadString()),
         14 => new Tell.ChestIs(r.ReadBoolean() ? SavedRealm.ReadChest(r) : null),
+        15 => new Tell.CharacterIs(SavedRealm.ReadCharacter(r)),
         _ => throw new InvalidDataException("No host says that."),
     });
 

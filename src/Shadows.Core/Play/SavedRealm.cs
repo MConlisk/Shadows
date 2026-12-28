@@ -9,9 +9,11 @@ public static class SavedRealm
 {
     /// <summary>"SHW", and after it a digit for the version.</summary>
     private const uint Mark = 0x574853;
-    private const int Version = 5;
+    private const int Version = 6;
     /// <summary>The version that first had each of these. Before stones a claim was a whole dimension, with no spot to put one on.</summary>
-    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5;
+    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6;
+    /// <summary>What a job done before there was anything to learn from it counts for now.</summary>
+    private const int OldJob = 50;
     private const int Most = 1 << 24;
 
     public static void Write(Stream to, Realm realm)
@@ -58,6 +60,7 @@ public static class SavedRealm
             w.Write(r.Health);
             WritePack(w, r.Pack);
             WriteQuests(w, r.Finished, r.Quests);
+            WriteCharacter(w, r.Character);
         }
         w.Write(realm.Bundles.Count);
         foreach (var bundle in realm.Bundles)
@@ -110,11 +113,13 @@ public static class SavedRealm
                 var key = shared ? r.ReadString() : Realm.Unkeyed;
                 var (name, here, x, feet) = (r.ReadString(), Id(r), r.ReadDouble(), r.ReadDouble());
                 Demand(IsSomewhere(x, feet), "A player is nowhere.");
-                var health = shared ? r.ReadDouble() : Journey.FullHealth;
-                Demand(health is > 0 and <= Journey.FullHealth, "A player's health is damaged.");
+                var health = shared ? r.ReadDouble() : Character.UsualHealth;
                 var pack = ReadPack(r, small: version < Modes);
                 var (finished, quests) = shared ? ReadQuests(r) : (0, []);
-                Demand(realm.Recall(new Remembered(key, name, here, x, feet, health, pack, finished, quests)), "Two players conflict.");
+                var state = version >= Characters ? ReadCharacter(r) : new CharacterState(CharacterClass.None, OldJob * Math.Min(finished, Character.ExperienceFor(Character.TopLevel) / OldJob));
+                var character = new Character();
+                Demand(character.TryRestore(state) && health > 0 && health <= character.FullHealth, "A player's health is damaged.");
+                Demand(realm.Recall(new Remembered(key, name, here, x, feet, health, pack, finished, quests, state)), "Two players conflict.");
             }
             for (var n = version >= Modes ? Count(r) : 0; n > 0; n--)
             {
@@ -160,6 +165,21 @@ public static class SavedRealm
             pack.Add((item, count));
         }
         return pack;
+    }
+
+    internal static void WriteCharacter(BinaryWriter w, CharacterState character)
+    {
+        w.Write((byte)character.Class);
+        w.Write(character.Experience);
+        foreach (var kind in Character.Attributes) w.Write((byte)character[kind]);
+    }
+
+    internal static CharacterState ReadCharacter(BinaryReader r)
+    {
+        var state = new CharacterState((CharacterClass)r.ReadByte(), r.ReadInt32());
+        foreach (var kind in Character.Attributes) state = state.With(kind, r.ReadByte());
+        Demand(new Character().TryRestore(state), "Nobody could be that.");
+        return state;
     }
 
     internal static void WriteChest(BinaryWriter w, Chest chest)

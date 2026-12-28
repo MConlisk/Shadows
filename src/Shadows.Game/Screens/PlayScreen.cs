@@ -23,7 +23,7 @@ internal sealed class PlayScreen : IScreen
     private Intent _want;
     private Guide _guide;
     private string? _message, _draft, _felledBy;
-    private double _messageLeft, _time, _hurtAt = -1, _healthBefore = Journey.FullHealth, _frameTime = Journey.Tick;
+    private double _messageLeft, _time, _hurtAt = -1, _healthBefore, _frameTime = Journey.Tick;
     private float _swingWay;
     private bool _help, _showSpeed, _begun, _hintedWeapon;
     private Trade? _talking;
@@ -39,7 +39,9 @@ internal sealed class PlayScreen : IScreen
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or SocketException) { return new TitleScreen(shell, e.Message); }
     }
 
-    private Workshop Workshop => _shell.Stage.Workshop;
+    private Stage Stage => _shell.Stage;
+    /// <summary>Whatever a key has opened over the land.</summary>
+    private IPanel? Panel => Stage.Panels.FirstOrDefault(p => p.IsOpen);
 
     public IScreen? Step()
     {
@@ -54,21 +56,23 @@ internal sealed class PlayScreen : IScreen
         if (_draft is not null) Type(guest);
         else if (_shell.Input.Tapped(Keys.Escape))
         {
-            if (_talking is null && !Workshop.IsOpen && journey.Opened is null) return new TitleScreen(_shell, _sitting.Leave());
+            if (_talking is null && Panel is null && journey.Opened is null) return new TitleScreen(_shell, _sitting.Leave());
             PutAway(guest, journey);
         }
         else
         {
             if (journey.Opened is { } chest) Store(guest, journey, chest);
-            else if (Workshop.IsOpen) Craft(guest, journey);
+            else if (Panel is { } panel) Choose(guest, journey, panel);
             else if (_shell.Input.Tapped(Keys.Enter)) _draft = "";
-            else if (_shell.Input.RightClicked) TryOpen(guest, journey, _shell.Stage.View.SpotAt(_shell.Input.Mouse));
-            if (_shell.Input.Tapped(Keys.T) && journey.Fallen <= 0)
+            else if (_shell.Input.RightClicked) TryOpen(guest, journey, Stage.View.SpotAt(_shell.Input.Mouse));
+            foreach (var (key, opens) in new (Keys, IPanel)[] { (Keys.T, Stage.Workshop), (Keys.I, Stage.PackPanel), (Keys.K, Stage.CharacterPanel) })
             {
-                var isOpen = Workshop.IsOpen;
+                if (!_shell.Input.Tapped(key) || journey.Fallen > 0) continue;
+                var wasOpen = opens.IsOpen;
                 PutAway(guest, journey);
-                if (!isOpen) Workshop.Open(journey);
+                if (!wasOpen) opens.Open(journey);
             }
+            if (_shell.Input.Tapped(Keys.Z)) guest.PickUp();
             if (_shell.Input.Tapped(Keys.G) && IsShutIn(guest, journey)) guest.AskOut();
             if (_shell.Input.Tapped(Keys.H)) _help = !_help;
             if (_shell.Input.Tapped(Keys.F3)) _showSpeed = !_showSpeed;
@@ -76,7 +80,7 @@ internal sealed class PlayScreen : IScreen
             Converse(guest, journey, lands.Town);
         }
 
-        _want = _controls.Read(_shell.Stage.View, _draft is not null ? Busy.Typing : _talking is not null ? Busy.Talking : Workshop.IsOpen || journey.Opened is not null ? Busy.Choosing : Busy.No, journey);
+        _want = _controls.Read(Stage.View, _draft is not null ? Busy.Typing : _talking is not null ? Busy.Talking : Panel is not null || journey.Opened is not null ? Busy.Choosing : Busy.No, journey);
         guest.Act(_want);
         Notice(guest, journey);
         if ((_messageLeft -= Journey.Tick) <= 0) _message = null;
@@ -85,10 +89,10 @@ internal sealed class PlayScreen : IScreen
 
     public void Draw(double dt)
     {
-        var (view, pen) = (_shell.Stage.View, _shell.Stage.Pen);
+        var (view, pen) = (Stage.View, Stage.Pen);
         if (_sitting.Guest is not { Journey: { } journey, Lands: { } lands } guest)
         {
-            pen.Batch.GraphicsDevice.SetRenderTarget(_shell.Stage.Frame);
+            pen.Batch.GraphicsDevice.SetRenderTarget(Stage.Frame);
             pen.Batch.GraphicsDevice.Clear(Pen.Panel);
             pen.Batch.Begin(samplerState: Microsoft.Xna.Framework.Graphics.SamplerState.PointClamp);
             pen.Centred(_sitting.Doing, view.Size.X / 2, view.Size.Y / 2 - 8, Pen.Ink);
@@ -99,14 +103,14 @@ internal sealed class PlayScreen : IScreen
         _frameTime += (dt - _frameTime) * 0.05;
         view.Follow(journey.Body, dt);
         var aim = _controls.Aim is { } a && Near(journey, a) && !_controls.Held.Fights ? _controls.Aim : null;
-        _shell.Stage.Scene.Draw(_shell.Stage.Frame, view, new Sights(journey, guest.Claims, lands.Town, [.. journey.InSight(guest.Others)], aim,
+        Stage.Scene.Draw(Stage.Frame, view, new Sights(journey, guest.Claims, lands.Town, [.. journey.InSight(guest.Others)], aim,
             journey.Swing < 1 ? (_swingWay, (float)journey.Swing) : null, Ready(guest.Quests, journey),
             _talking is null && journey.Fallen <= 0 ? lands.Town.Beside(journey.Here, journey.Body.X, journey.Body.Feet)?.Trade : null, _time - _hurtAt < 0.14, _time));
 
         var home = guest.Claims.Of(guest.Named);
-        _shell.Stage.Hud.Draw(journey, view, new HudState
+        Stage.Hud.Draw(journey, view, new HudState
         {
-            Dial = _controls.Dial, Turning = _want.Turning, Belt = _controls.Belt, Held = _controls.At(_controls.Held), Mode = guest.Mode, Workshop = Workshop.IsOpen ? Workshop : null, Chest = journey.Opened is null ? null : _shell.Stage.ChestPanel, Quests = guest.Quests,
+            Dial = _controls.Dial, Turning = _want.Turning, Belt = _controls.Belt, Held = _controls.At(_controls.Held), Mode = guest.Mode, Panel = Panel, Chest = journey.Opened is null ? null : Stage.ChestPanel, Quests = guest.Quests,
             Goal = _guide switch
             {
                 Guide.Home when home is not null => new Goal("Home", home.Dimension, home.X),
@@ -117,7 +121,7 @@ internal sealed class PlayScreen : IScreen
             Said = [.. _said.TakeLast(12).Select(s => (s.Who, s.Words, _draft is not null ? 1f : (float)Math.Clamp(SaidTime - (_time - s.At), 0, 1))).Where(s => s.Item3 > 0)],
             Draft = _draft, Message = _message, FelledBy = _felledBy, Help = _help,
             Speed = _showSpeed ? $"{1 / _frameTime:0} frames a second. Column {journey.Body.Column}, row {journey.Body.Feet:0}. Put right {guest.Corrections} times." : null,
-        }, _shell.Stage.Scene.PaletteOf, dt);
+        }, Stage.Scene.PaletteOf, dt);
     }
 
     public void Dispose() => _sitting.Dispose();
@@ -129,7 +133,7 @@ internal sealed class PlayScreen : IScreen
         _help = home is null && guest.Quests is { Finished: 0, Taken.Count: 0 };
         _guide = home is null ? Guide.Off : Guide.Home;
         _healthBefore = guest.Journey!.Health;
-        Workshop.Close();
+        foreach (var panel in Stage.Panels) panel.Close();
         Hear("", Words.About(guest.Mode));
         if (_sitting.Port is not { } port) return;
         var ending = port == Door.UsualPort ? "" : $":{port}";
@@ -141,13 +145,13 @@ internal sealed class PlayScreen : IScreen
     private void PutAway(Guest guest, Journey journey)
     {
         (_talking, _help) = (null, false);
-        Workshop.Close();
+        Panel?.Close();
         if (journey.Opened is not null) guest.Shut();
     }
 
     private void Store(Guest guest, Journey journey, Chest chest)
     {
-        if (_shell.Stage.ChestPanel.Step(_shell.Input, _shell.Stage.View, journey, chest) is not var (item, count, isOut)) return;
+        if (Stage.ChestPanel.Step(_shell.Input, Stage.View, journey, chest) is not var (item, count, isOut)) return;
         if (isOut) guest.TakeOut(item, count);
         else guest.PutIn(item, count);
     }
@@ -164,16 +168,27 @@ internal sealed class PlayScreen : IScreen
         else if (journey.Fallen <= 0 && guest.Claims.At(journey.Curtain.At(spot.X), spot.X) is { } land) Say(Words.Shut(land.Holder, guest.Mode));
     }
 
-    private void Craft(Guest guest, Journey journey)
+    /// <summary>Asks for whatever was chosen in the panel that is open.</summary>
+    private void Choose(Guest guest, Journey journey, IPanel panel)
     {
         if (journey.Fallen > 0)
         {
-            Workshop.Close();
+            panel.Close();
             return;
         }
-        var order = Workshop.Step(_shell.Input, _shell.Stage.View, journey);
-        if (order.Upgrade is { } station) guest.Upgrade(station);
-        if (order.Make is { } recipe) for (var n = 0; n < order.Times; n++) guest.Make(recipe);
+        if (panel is Workshop workshop)
+        {
+            var order = workshop.Step(_shell.Input, Stage.View, journey);
+            if (order.Upgrade is { } station) guest.Upgrade(station);
+            if (order.Make is { } recipe) for (var n = 0; n < order.Times; n++) guest.Make(recipe);
+        }
+        else if (panel is PackPanel pack && pack.Step(_shell.Input, Stage.View, journey) is var (item, count)) guest.Drop(item, count);
+        else if (panel is CharacterPanel character)
+        {
+            var decision = character.Step(_shell.Input, Stage.View, journey);
+            if (decision.Be is { } who) guest.Choose(who);
+            if (decision.Raise is { } kind) guest.Raise(kind);
+        }
     }
 
     /// <summary>On someone's land in a world where nothing there can be broken.</summary>
@@ -243,8 +258,9 @@ internal sealed class PlayScreen : IScreen
         var told = new List<string>();
         while (guest.TryGetNotice(out var notice))
         {
-            if (notice.Kind == NoticeKind.Fell) _felledBy = Words.Of(notice);
-            else if (told.LastOrDefault() != Words.Of(notice)) told.Add(Words.Of(notice));
+            var words = Words.Of(notice, guest.Named);
+            if (notice.Kind == NoticeKind.Fell) _felledBy = words;
+            else if (told.LastOrDefault() != words) told.Add(words);
             if (notice.Kind == NoticeKind.Claimed) _guide = Guide.Home;
         }
         if (told.Count > 0) Say(string.Join(' ', told));
@@ -261,7 +277,7 @@ internal sealed class PlayScreen : IScreen
         }
         if (_shell.Input.RightClicked && _want.Holding == Tile.ClaimStone && _want.Place is { } set && journey.Has(Tile.ClaimStone) > 0 && Near(journey, set)
             && guest.Claims.MayBuild(guest.Named, journey.Curtain.At(set.X), set.X) && !journey.TileAt(set.X, set.Row).IsChest() && !journey.CanPlace(set, Tile.ClaimStone)) Say("Set your claim stone in an open space, on the ground or against a wall.");
-        if (_want.Dig is { } hard && journey.Lacks(hard) is var (tool, least)) Say($"That is too hard. It takes {Words.Some(new Item(tool, least), 1)} or better.");
+        if (_want.Dig is { } hard && journey.Lacks(hard) is var (tool, least)) Say($"That is too hard. It takes {Words.Some(new Item(tool, least), 1)} or better{(journey.Pack.Best(tool) >= least ? $", and {least.Asks()} skill to use one" : "")}.");
         if (_want.Dig is { } dig && journey.Digging is not null && guest.Claims.At(journey.Curtain.At(dig.X), dig.X) is { } theirs && theirs.Holder != guest.Named)
             Say($"This is {theirs.Holder}'s land. You can break in, but it is slow, and you can't build here.");
         else if (_shell.Input.LeftClicked && _want.Dig is { } tried && Near(journey, tried) && journey.TileAt(tried.X, tried.Row).DigTime() is not null && guest.Claims.At(journey.Curtain.At(tried.X), tried.X) is { } held && held.Holder != guest.Named)

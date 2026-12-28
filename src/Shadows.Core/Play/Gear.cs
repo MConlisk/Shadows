@@ -24,6 +24,18 @@ public static class Grades
     ];
 
     public static Making Making(this Grade grade) => All[(int)grade];
+
+    /// <summary>How much of an attribute it takes to use a grade, and how much skill to make it. Anyone can manage wood, stone and hide.</summary>
+    public static int Asks(this Grade grade) => grade < Grade.Copper ? 0 : Character.AtFirst + 1 + (grade - Grade.Copper);
+
+    /// <summary>The attribute it takes to use something and the least there must be of it, or null if anyone can.</summary>
+    public static (AttributeKind Kind, int Least)? ToUse(Item item) => item.AsGear is not var (gear, grade) || grade.Asks() == 0 ? null : (gear switch
+    {
+        Gear.Sword => AttributeKind.Strength,
+        Gear.Spear or Gear.Boots => AttributeKind.Agility,
+        Gear.Helm or Gear.Mail => AttributeKind.Toughness,
+        _ => AttributeKind.Skill,
+    }, grade.Asks());
 }
 
 /// <summary>Something to hit with.</summary>
@@ -45,7 +57,7 @@ public sealed record Weapon(double Harm, double Reach, double Width, double Time
     public static bool Is(Item item) => item.AsGear is (Gear.Sword or Gear.Spear, _);
 }
 
-/// <summary>What digs what. Whoever digs always uses the best tool they carry for it, so there is nothing to choose.</summary>
+/// <summary>What digs what. Whoever digs always uses the best tool they carry and are able to use, so there is nothing to choose.</summary>
 public static class Tools
 {
     /// <summary>The tool for a square, and the least it must be made of. No grade means bare hands will do, slowly.</summary>
@@ -68,17 +80,17 @@ public static class Tools
     /// Only rock that was always there is too hard for a poor tool. Whatever one person can put up another can take down,
     /// if it takes them all day, or a newcomer could be walled in for good.
     /// </param>
-    public static bool CanBreak(Tile tile, bool natural, Pack pack) => !natural || For(tile) is not { Least: { } least } need || pack.Best(need.Tool) >= least;
+    public static bool CanBreak(Tile tile, bool natural, Pack pack, Character who) => !natural || For(tile) is not { Least: { } least } need || pack.Best(need.Tool, who) >= least;
 
     /// <summary>How many times longer or shorter than <see cref="Tiles.DigTime"/> a square takes with what is in this pack.</summary>
-    public static double Toil(Tile tile, Pack pack) =>
-        For(tile) is not { } need ? 1 : pack.Best(need.Tool) is { } grade ? 1 / grade.Making().Speed : need.Tool == Gear.Pick ? 4 : 2;
+    public static double Toil(Tile tile, Pack pack, Character who) =>
+        For(tile) is not { } need ? 1 : pack.Best(need.Tool, who) is { } grade ? 1 / grade.Making().Speed : need.Tool == Gear.Pick ? 4 : 2;
 
     /// <summary>What everything worn is worth together. The best of each is worn without asking.</summary>
-    public static double Armor(Pack pack)
+    public static double Armor(Pack pack, Character who)
     {
         return Worn(Gear.Helm) * 0.3 + Worn(Gear.Mail) * 0.45 + Worn(Gear.Boots) * 0.25;
 
-        double Worn(Gear piece) => pack.Best(piece)?.Making().Armor ?? 0;
+        double Worn(Gear piece) => pack.Best(piece, who)?.Making().Armor ?? 0;
     }
 }

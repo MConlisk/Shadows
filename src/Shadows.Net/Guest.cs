@@ -115,6 +115,11 @@ public sealed class Guest : IDisposable
     public void PutIn(Item item, int count) => Say(new Ask.PutIn(item, count));
     public void TakeOut(Item item, int count) => Say(new Ask.TakeOut(item, count));
 
+    public void Choose(CharacterClass who) => Say(new Ask.Choose(who));
+    public void Raise(AttributeKind kind) => Say(new Ask.Raise(kind));
+    public void Drop(Item item, int count) => Say(new Ask.Drop(item, count));
+    public void PickUp() => Say(new Ask.PickUp());
+
     /// <summary>Asks to see in a chest. It is open once <see cref="Journey.Opened"/> says so.</summary>
     public void Open(Spot at)
     {
@@ -171,6 +176,7 @@ public sealed class Guest : IDisposable
             case Tell.ClaimGone m: Claims.Remove(m.Holder); break;
             case Tell.Moment m: Settle(m); break;
             case Tell.PackIs m: _pack = m.Pack; Journey?.Pack.Replace(m.Pack); break;
+            case Tell.CharacterIs m: Demand(_character.TryRestore(m.Character)); break;
             case Tell.ChestIs m when _opening: Journey?.Correct(m.Chest); break;
             case Tell.QuestsAre m: Demand(Quests.Restore(m.Finished, m.Quests)); break;
             case Tell.Told m: _notices.Enqueue(m.Notice); break;
@@ -181,6 +187,7 @@ public sealed class Guest : IDisposable
     /// <summary>What the host calls you.</summary>
     public string Named { get; private set; } = "";
     private IReadOnlyCollection<(Item Item, int Count)> _pack = [];
+    private readonly Character _character = new();
 
     private void Enter(Tell.Hello hello)
     {
@@ -203,7 +210,7 @@ public sealed class Guest : IDisposable
         if (Lands is null) return;
         if (Journey is not { } journey)
         {
-            Journey = journey = new Journey(Named, Lands, Claims, m.Curtain.Heading, m.Body.X, m.Body.Feet, new Pack());
+            Journey = journey = new Journey(Named, Lands, Claims, m.Curtain.Heading, m.Body.X, m.Body.Feet, new Pack(), character: _character);
             journey.Pack.Replace(_pack);
             _asTold = new Curtain(m.Curtain.Heading, m.Curtain.Centre, Claims);
             State = GuestState.Inside;

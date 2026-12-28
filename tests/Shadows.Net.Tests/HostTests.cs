@@ -25,7 +25,7 @@ public class HostTests(ITestOutputHelper output)
         using var table = new Table();
         var ash = table.SeatOwner("ash");
         table.Run(3);
-        var (blows, health) = (0, Journey.FullHealth);
+        var (blows, health) = (0, Character.UsualHealth);
         table.Run(60 * 40, (g, n) =>
         {
             // A blow, or waking up somewhere else after one too many.
@@ -281,9 +281,39 @@ public class HostTests(ITestOutputHelper output)
         table.Run(20);
         Assert.Contains(birch.Others, o => o is { IsBundle: true, Name: "cedar" });
         table["birch"].Journey.Body.State = table["birch"].Journey.Body.State with { X = 20.5, Feet = ash.Journey.ColumnAt(20).Surface };
+        table.Run(20);
+        birch.PickUp();
         table.Run(30);
         Assert.DoesNotContain(ash.Others, o => o.IsBundle);
         Assert.Equal(3, birch.Journey!.Pack[Tile.Gold]);
+    }
+
+    [Fact]
+    public void Who_someone_is_reaches_their_screen_and_what_they_let_go_of_reaches_everyones()
+    {
+        using var table = new Table(new Realm(random: new Random(5)) { Arrivals = (Table.Middle, 0), Schooling = 130 });
+        var (ash, birch) = (table.Seat("ash", () => 4), table.Seat("birch", () => 9));
+        table.Run(60);
+        Assert.Equal((CharacterClass.None, 3, 4), (ash.Journey!.Character.Class, ash.Journey.Character.Level, ash.Journey.Character.Unspent));
+        ash.Raise(AttributeKind.Strength); // Not before they have said what they are.
+        ash.Choose(CharacterClass.Smith);
+        ash.Choose(CharacterClass.Fighter); // It is too late to change.
+        for (var n = 0; n < 6; n++) ash.Raise(AttributeKind.Skill);
+        table.Run(20);
+        Assert.Equal(table["ash"].Journey.Character.State, ash.Journey.Character.State);
+        Assert.Equal((CharacterClass.Smith, 10, 0), (ash.Journey.Character.Class, ash.Journey.Character[AttributeKind.Skill], ash.Journey.Character.Unspent));
+
+        table["ash"].Journey.Pack.Add(Tile.Gold, 8);
+        ash.Drop(Tile.Gold, 5);
+        table.Run(30);
+        Assert.Equal(3, ash.Journey.Pack[Tile.Gold]);
+        var heap = Assert.Single(birch.Others, o => o.IsBundle);
+        Assert.Equal("ash", heap.Name);
+        Assert.True(birch.Journey!.IsBeside(heap.Dimension, heap.X, heap.Feet));
+        birch.PickUp();
+        table.Run(30);
+        Assert.Equal(5, birch.Journey.Pack[Tile.Gold]);
+        Assert.DoesNotContain(ash.Others, o => o.IsBundle);
     }
 
     [Fact]

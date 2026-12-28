@@ -93,33 +93,43 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
             if (p.HazeDepth > 0) batch.Draw(sheet.Texture, new Rectangle((left + n) * U - view.Corner.X, ground - 260, U, 260), Sheet.Fade, p.Haze * (p.HazeDepth * 0.7f));
         }
         for (var x = left; x < left + wide; x++) DrawBorder(journey, claims, view, x, time);
+        var (heaps, canPickUp) = (new List<Sighting>(), false);
         foreach (var (who, clarity) in others)
         {
             if (who.IsBundle)
             {
                 // Something worth finding should be found.
                 DrawAura(who, 0.99f * clarity, view, time);
-                if (Math.Abs(who.X - body.X) < 8) pen.Centred($"{who.Name}'s things", (int)(who.X * U) - view.Corner.X, (int)(who.Feet * U) - view.Corner.Y - 22, Pen.Lit * clarity, Pen.Small);
+                if (Math.Abs(who.X - body.X) >= 8) continue;
+                // One name above another where two people's things lie together.
+                var (mid, over) = ((int)(who.X * U) - view.Corner.X, (int)(who.Feet * U) - view.Corner.Y - 22 - 9 * heaps.Count(h => Math.Abs(h.X - who.X) < 9 && Math.Abs(h.Feet - who.Feet) < 2));
+                heaps.Add(who);
+                pen.Centred($"{who.Name}'s things", mid, over, Pen.Lit * clarity, Pen.Small);
+                canPickUp |= journey.Fallen <= 0 && journey.IsBeside(who.Dimension, who.X, who.Feet);
                 continue;
             }
             if (who.Kind is null) DrawAura(who, clarity, view, time);
             else DrawEye(who, clarity, view);
             DrawLabel(who, clarity, view);
         }
+        if (canPickUp) DrawKey("Z", (int)(body.X * U) - view.Corner.X, (int)(body.Feet * U) - view.Corner.Y - Sheet.FigureTall - 18 - 9 * heaps.Count(h => Math.Abs(h.Feet - body.Feet) < 2.5));
         foreach (var (who, x, clarity) in villagers)
         {
             var (px, py) = ((int)(x * U) - view.Corner.X, who.Row * U - view.Corner.Y - Sheet.FigureTall);
             pen.Centred(who.Name, px, py - 11, Pen.Lit * clarity, Pen.Small);
-            if (sights.Beside == who.Trade)
-            {
-                pen.Box(px - 6, py - 26, 12, 13, Pen.Lit);
-                pen.Box(px - 5, py - 25, 10, 11, Pen.Panel);
-                pen.Centred("V", px + 1, py - 25, Pen.Lit, Pen.Small);
-            }
+            if (sights.Beside == who.Trade) DrawKey("V", px, py - 26);
             else if (sights.Ready.Contains(who.Trade)) pen.Centred("!", px, py - 28 + (int)(Math.Sin(time * 4) * 2), Pen.Good * clarity);
         }
         if (sights.Aim is { } spot) DrawAim(view, spot, journey);
         batch.End();
+    }
+
+    /// <summary>A key that does something with whatever it hangs over.</summary>
+    private void DrawKey(string key, int middle, int y)
+    {
+        pen.Box(middle - 6, y, 12, 13, Pen.Lit);
+        pen.Box(middle - 5, y + 1, 10, 11, Pen.Panel);
+        pen.Centred(key, middle + 1, y + 1, Pen.Lit, Pen.Small);
     }
 
     public Palette PaletteOf(DimensionId id)

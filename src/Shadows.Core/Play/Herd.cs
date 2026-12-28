@@ -23,6 +23,9 @@ public sealed class Beast
     public double FullHealth { get; }
     public double Health { get; internal set; }
 
+    /// <summary>What there is to learn from bringing it down.</summary>
+    public int Experience => (int)(FullHealth / 4);
+
     /// <summary>Everyone who has drawn blood. A kill counts for all of them.</summary>
     internal HashSet<string> HurtBy { get; } = new(StringComparer.Ordinal);
     internal double Mood { get; set; }

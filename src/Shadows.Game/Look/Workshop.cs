@@ -14,7 +14,7 @@ internal readonly record struct Order(Recipe? Make, int Times, Station? Upgrade)
 /// Where things are made. It shows one bench at a time out of those within reach, and everything that bench will ever make,
 /// so what the next level is for can be seen before paying for it.
 /// </summary>
-internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen)
+internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen) : IPanel
 {
     private const int Wide = 476, Edge = 12, Line = 15, Top = 66;
 
@@ -59,7 +59,8 @@ internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen)
         var near = Near(journey);
         if (!near.Contains(_at)) return;
         var level = _at == Station.Hands ? 1 : journey.BenchNear(_at)!.Value.Level;
-        var carried = pen.Wrap($"You carry {Carried(journey.Pack)}", Wide - 2 * Edge).ToArray();
+        var you = journey.Character;
+        var carried = pen.Wrap($"You carry {Words.Load(journey.Pack.Weight, you.Carries)}: {Carried(journey)}", Wide - 2 * Edge).ToArray();
         pen.Box(left, y, Wide, Foot(view, journey) + carried.Length * Line + 6 - y, Pen.Panel * 0.92f);
         pen.Box(left, y, Wide, 1, Pen.Lit * 0.6f);
         foreach (var (station, place) in Tabs(view, near)) pen.Text(Words.Tab(station), place.X, place.Y, station == _at ? Pen.Lit : Pen.Quiet);
@@ -71,7 +72,7 @@ internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen)
 
         foreach (var (recipe, place) in Cells(view))
         {
-            var open = recipe.Level <= level;
+            var open = recipe.Level <= level && you.CanMake(recipe);
             Grid.DrawCell(pen, place, recipe == _chosen ? Pen.Lit : open && journey.Pack.Holds(recipe.Needs) ? Pen.Good * 0.8f : null);
             Icons.Draw(batch, sheet, recipe.Makes, place.X + 2, place.Y + 2, p, open ? 1 : 0.3f);
             if (recipe.Count > 1) Grid.DrawCount(pen, place, recipe.Count);
@@ -84,8 +85,14 @@ internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen)
             var effect = Words.Effect(chosen.Makes);
             pen.Text(effect, left + Edge + pen.Width(Words.Some(chosen.Makes, chosen.Count)) + 10, y, Pen.Quiet);
             DrawNeeds(chosen.Needs, journey.Pack, left + Edge, y + Line + 1, p);
-            var note = chosen.Level > level ? $"Needs level {chosen.Level}" : journey.Pack.Holds(chosen.Needs) ? "Enter: make. Shift: five" : "not enough yet";
-            pen.Text(note, left + Wide - Edge - pen.Width(note), y + Line + 3, chosen.Level > level ? Pen.Bad : Pen.Quiet);
+            var note = chosen.Level > level ? $"Needs level {chosen.Level}" : !you.CanMake(chosen) ? "You can't make this" : journey.Pack.Holds(chosen.Needs) ? "Enter: make. Shift: five" : "not enough yet";
+            pen.Text(note, left + Wide - Edge - pen.Width(note), y + Line + 3, chosen.Level > level || !you.CanMake(chosen) ? Pen.Bad : Pen.Quiet);
+            var x = left + Edge;
+            foreach (var (words, isMet) in Words.Asks(chosen, you))
+            {
+                pen.Text(words, x, y + 2 * Line + 4, isMet ? Pen.Good : Pen.Bad);
+                x += pen.Width(words) + 14;
+            }
         }
         if (NextLevel(journey) is { } next)
         {
@@ -148,14 +155,14 @@ internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen)
     }
 
     private int About(View view) => Cells(view).Max(c => c.Place.Bottom) + 8;
-    private Rectangle UpgradePlace(View view) => new(Left(view) + Edge - 6, About(view) + 40, Wide - 2 * Edge + 12, 21);
-    private int Foot(View view, Journey journey) => About(view) + (NextLevel(journey) is null ? 40 : 68);
+    private Rectangle UpgradePlace(View view) => new(Left(view) + Edge - 6, About(view) + 55, Wide - 2 * Edge + 12, 21);
+    private int Foot(View view, Journey journey) => About(view) + (NextLevel(journey) is null ? 55 : 83);
 
-    /// <summary>What the belt doesn't show: the makings, and the best of each kind of gear.</summary>
-    private static string Carried(Pack pack)
+    /// <summary>What the belt doesn't show: the makings, and the gear that is in use.</summary>
+    private static string Carried(Journey journey)
     {
-        var gear = Enum.GetValues<Gear>().Where(g => pack.Best(g) is not null).Select(g => Words.Of(new Item(g, pack.Best(g)!.Value)));
-        var makings = pack.Counts.Where(c => c.Key.AsGood is not null || c.Key == Tile.Coal || c.Key == Tile.Crystal).Select(c => $"{c.Value} {Words.Of(c.Key)}");
+        var gear = Enum.GetValues<Gear>().Where(g => journey.Best(g) is not null).Select(g => Words.Of(new Item(g, journey.Best(g)!.Value)));
+        var makings = journey.Pack.Counts.Where(c => c.Key.AsGood is not null || c.Key == Tile.Coal || c.Key == Tile.Crystal).Select(c => $"{c.Value} {Words.Of(c.Key)}");
         string[] all = [.. makings, .. gear];
         return all.Length == 0 ? "no tools yet, and nothing to wear." : $"{string.Join(", ", all)}.";
     }

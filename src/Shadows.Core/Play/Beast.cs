@@ -63,7 +63,7 @@ public static class Bestiary
 /// <summary>What can be seen of what someone is carrying.</summary>
 public readonly record struct Outfit(Item Held, Grade? Helm, Grade? Mail, Grade? Boots)
 {
-    public static Outfit Of(Journey journey) => new(journey.Held, journey.Pack.Best(Gear.Helm), journey.Pack.Best(Gear.Mail), journey.Pack.Best(Gear.Boots));
+    public static Outfit Of(Journey journey) => new(journey.Held, journey.Best(Gear.Helm), journey.Best(Gear.Mail), journey.Best(Gear.Boots));
 }
 
 /// <summary>Anyone or anything else, wherever in shadow they are. A person has a name; a beast has a kind; a bundle has the name of whoever dropped it.</summary>

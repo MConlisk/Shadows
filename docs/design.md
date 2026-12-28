@@ -76,10 +76,11 @@ it and have to deal with its walls. A test plays that raider, with a claim and w
 
 | | Normal | Hardcore |
 |---|---|---|
-| When you fall | you keep all you carry | it all stays where you fell, and whoever walks over it has it |
+| When you fall | you keep all you carry | it all stays where you fell, and whoever picks it up has it |
 | Your land | nobody else can break anything on it | anyone can break in, slowly |
 | Your chests | nobody else can open or break them | nobody else can open them, but anyone can break them, slowly |
 | Fighting other people | anywhere but the town and claimed land | anywhere but the town |
+| Everything else, and how much you can carry | the same | the same |
 
 The mode belongs to the **world** and not to the player. If each player chose, someone in normal mode could raid people who could
 never raid them back. It is chosen when a world is made and never changes, so nobody can wake up to find their walls stopped
@@ -87,10 +88,60 @@ counting. Worlds from before there were modes are normal ones.
 
 - A claim stone is never dropped. Everyone always has theirs.
 - Leaving the game as you fall saves nothing: your things are on the ground already.
-- Nobody owns what has been dropped. Things lie there until someone picks them up, or until there are more than 500 heaps in a
-  world, when the oldest goes.
+- Nobody owns what has been dropped. Things lie there until someone picks them up, or until there are
+  [too many heaps](#who-you-are), when the oldest goes.
 - Where nothing can be broken, somebody could be walled in. So in a normal world anyone on someone else's land can press G and
   be put down outside it.
+
+## Who you are
+
+K shows four attributes, and what each does for you now:
+
+| | What it is for | Gear it lets you use |
+|---|---|---|
+| Strength | how much you can carry: 300, and 100 more for each point | swords |
+| Agility | striking sooner, by 2% a point | spears, boots |
+| Toughness | health, 5 a point | helms, mail |
+| Skill | what you can make | picks, axes, shovels |
+
+And four classes. You choose one, once, when you like:
+
+| | Starts with | What nobody else can make |
+|---|---|---|
+| Fighter | 3 more strength, 1 more toughness | enhanced metal swords and spears |
+| Warden | 3 more toughness, 1 more strength | enhanced metal armor |
+| Smith | 3 more skill, 1 more strength | enhanced metal tools |
+| Builder | 3 more agility, 1 more skill | bound brick |
+
+![A smith, with points to spend](character.png)
+
+**Attributes decide what you can use and what you can make.** Everyone starts at 3 in each. Wood, stone and hide ask for nothing. Copper asks
+for 4, enhanced copper for 5, iron for 6, and so on up to 13 for enhanced crystal: skill to make it, and the attribute in
+the table to use it. What you carry and can't use is only weight.
+
+**Your class decides what you can make best.** Anyone with the skill can work every metal plain, and each metal opens the
+next, so whoever plays alone can still reach the bottom of the mine. The enhanced kind of each belongs to one class, so
+there is a reason to know a smith. Whoever is good enough can *use* the best of everything, whoever made it. A test plays each class
+alone from bare hands and checks that it gets everything but the other three's best.
+
+**You learn by hunting and by doing jobs.** Everyone who drew blood learns from a beast, more from a stronger one. Each level brings
+2 points, which can't be taken back, and the last level is 15. That is 28 points, and no attribute goes past 15, so nobody
+is ever good at all four.
+
+**There is a limit to what you can carry, and it is the same in both modes.** Everything weighs something: a square of wood 2,
+of stone 4, of gold 6, a pick 8, a bench 20. The thin bar under your health fills as you load up, and I shows the rest.
+
+- What is too much lies at your feet, and so does whatever you put down. Z picks things up again, gear first.
+- Nothing lying about is anybody's, in either mode. That is also how you give somebody something.
+- Digging goes on when you are full, and what you dig stays behind you in heaps.
+- Nothing you make weighs more than what went into it, so a bench never leaves you overloaded. No recipe, upgrade or job
+  asks for more than the weakest can carry.
+- In an older save someone may have more than they can carry. They keep it all, and can take up nothing else until it is less.
+- One person's heaps in a world are never more than 20, and everyone's together 500. Past that their oldest is lost for good, so
+  that nobody can bury what others dropped by throwing dirt about. Whoever digs on for long while full loses what they left first.
+
+**It is all worked out from a few numbers,** in `Character.cs` and `Grades`, and the panels say what they find there. To change
+how strong anyone gets, or what a class is good at, change it in that one place.
 
 ## Making things
 
@@ -125,7 +176,7 @@ what the next level is for before paying for it.
 That is only for rock that was always there. Whatever a person has placed can be dug by anyone who may dig there, with bare hands if
 need be, or a newcomer could be walled in with deepstone for good.
 
-**There is nothing to equip.** The best tool for whatever you dig is used by itself, and the best of each piece of armor is worn.
+**There is nothing to equip.** The best tool you are able to use for whatever you dig is used by itself, and the best of each piece of armor is worn.
 A weapon has to be in your hand, because swinging and digging are the same button.
 
 **Gear is worked out, not listed.** A grade is one line of numbers in `Grades` and the recipes follow from it, so a new metal is
@@ -148,14 +199,14 @@ is in the land itself which half is which, so everyone sees the same pairs and n
 - A chest opens to whoever may build where it stands, just as a door does: on claimed land its holder, and on wild land anyone.
 - Anyone else has to dig it up. In a normal world they can't, and in a hardcore one it takes them six times as long. Its
   holder is told, if they are playing.
-- Digging up a chest gives you what was in it. Dig up half of a double one and the other half keeps all it has room for, so
+- Digging up a chest gives you what was in it, and what you can't carry lies at your feet. Dig up half of a double one and the other half keeps all it has room for, so
   a raider after everything has to break both.
 - If a border runs between two halves, both are on the claimed side of it. Two chests with a border between them never join.
 - Chests don't echo. Otherwise anyone passing in shadow could see where the treasure is.
 - What is in a chest is told only to whoever has it open. A changed copy of the game can't look inside the rest.
 
-Whatever is done to chests, by however many people and in any order, there is as much of everything afterwards as before.
-A test has three people fill, empty, join and break them at random, on land that is claimed and given up under them, and counts.
+Whatever is done to chests and to things lying about, by however many people and in any order, there is as much of everything afterwards as before.
+A test has three people fill, empty, join and break them, and drop things and pick them up, at random, on land that is claimed and given up under them, and counts.
 
 ## Echoes: how a build shows in other dimensions
 
@@ -206,7 +257,7 @@ casts echoes like any other building, so whoever comes home through shadow meets
 
 Marrow and Tansy each have three jobs to choose from, and you can hold three at once. The offers are worked out from
 your name and how many you have finished, so they stay the same until you finish one. The more you have done, the
-more is asked, the further from town it has to be done, and the more land it earns. Lamps come with every job.
+more is asked, the further from town it has to be done, and the more land it earns. Lamps come with every job, and so does experience.
 
 ## Beasts
 
@@ -224,7 +275,7 @@ Where a beast lives is read off the dials, so finding one means turning the righ
 - They can't walk in shadow, so turning a dial and walking on is always a way out.
 - None starts on claimed land, and none sets foot in the town.
 - They are stronger the further you are from town.
-- A kill counts for everyone who drew blood, and each of them gets what the beast leaves.
+- A kill counts for everyone who drew blood, and each of them gets what the beast leaves, and learns from it.
 
 ## Fighting
 
@@ -233,7 +284,7 @@ in a normal world except on claimed land. Whoever falls lies still for a few sec
 town.
 
 A sword is quicker, and a spear reaches further. Two people in the same grade of sword and armor take about ten blows to settle it, whatever
-the grade. Armor that is worth 100 halves a blow, and 300 quarters it, so more always helps but nobody can't be hurt.
+the grade, and more if they are tough. Armor that is worth 100 halves a blow, and 300 quarters it, so more always helps but nobody can't be hurt.
 
 ## Playing together
 
@@ -278,13 +329,14 @@ everywhere, and a test holds its fingerprint. If the land must change, `Land.Ver
 instead of being dropped into the wrong hills.
 
 A save holds everyone who has played there, and not only whoever is there now. Someone who only looked in and left is forgotten.
-Saves from every earlier version still open. In those from before the game had many players, whoever plays on that computer is
+Saves from every earlier version still open. Whoever played before there were classes gets 50 experience for each job they had done, and chooses
+their class when they come back. In those from before the game had many players, whoever plays on that computer is
 the one player they held.
 
 ## Where it stands
 
 Working: finding, shifting, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
-quests, beasts, fighting, benches, tools, weapons, armor, doors and ladders, chests, both modes, hosting, joining, talking, saving.
+quests, beasts, fighting, benches, tools, weapons, armor, doors and ladders, chests, attributes, classes, a limit to what you can carry, both modes, hosting, joining, talking, saving.
 
 Next: building parts that move and work. A back wall with a track on it, and a platform fixed to the track, make an
 elevator. Buttons and detectors go on back walls too, and set off elevators, lights, drawbridges and the like.
@@ -304,7 +356,9 @@ These are placeholders until they are chosen properly:
 - **How strong a claim is.** In hardcore, six times slower to dig. 24 squares each side, growing to 256. All guesses until people raid.
 - **What everything costs to make,** how much better each grade is, and what the metals after iron are. The order of the first four
   levels was chosen; the rest carries it on.
-- **How much anyone can carry.** There is no limit yet, so chests matter most in hardcore, where what you carry is what you can lose.
+- **What the attributes and classes are.** That strength sets how much you can carry, that attributes decide what you can use and
+  make, and that class decides what you can make as well, was chosen. The other three attributes, the four classes, how they grow
+  and every number are guesses. Builders have the least to call their own, and the parts that move could be theirs.
 - **Who else your doors and chests open to.** Only you, for now. Friends who share a stronghold will want more.
 - **How much land each quest is worth,** and how many it takes. Now 3 to 12 squares each side a quest, up to 256.
 - **The beasts.** Their kinds, names, strength and homes.

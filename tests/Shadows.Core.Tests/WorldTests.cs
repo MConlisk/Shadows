@@ -68,6 +68,7 @@ public class WorldTests
         realm.Claims.Grow("ash", 12);
         realm.Claims.Place("birch", Any.Middle.Turn(Dial.Ore, 2), 700, 310);
         ash.Journey.Pack.Add(Tile.Wood, 12);
+        Any.School(ash.Journey.Character, CharacterClass.Builder, (AttributeKind.Toughness, 9), (AttributeKind.Strength, 5));
         Assert.True(ash.Quests.TryTake(ash.Quests.Offers("ash", Trade.Hunting)[1]));
         realm.Edits.Record(Any.Middle, 3, 250, Tile.Wood);
         realm.Edits.Record(Any.Middle.Turn(Dial.Air, 1), 4, 260, Tile.Air);
@@ -79,6 +80,8 @@ public class WorldTests
         Assert.Equal((ash.Journey.Here, ash.Journey.Body.X, ash.Journey.Body.Feet), (again!.Journey.Here, again.Journey.Body.X, again.Journey.Body.Feet));
         Assert.Equal(12, again.Journey.Pack[Tile.Wood]);
         Assert.Equal(ash.Quests.Taken, again.Quests.Taken);
+        Assert.Equal(ash.Journey.Character.State, again.Journey.Character.State);
+        Assert.Equal((130, 800, 20), (again.Journey.Character.FullHealth, again.Journey.Character.Carries, again.Journey.Character.Unspent));
         Assert.Equal(Tile.Wood, back.Lands.At(Any.Middle, 3)[250]);
         Assert.Equal(realm.Claims.All.OrderBy(c => c.Holder), back.Claims.All.OrderBy(c => c.Holder));
         Assert.Equal(ClaimBook.FirstReach + 12, back.Claims.ReachOf("ash"));
@@ -94,6 +97,7 @@ public class WorldTests
         realm.Claims.Place("ash", Any.Middle, 9, 300);
         realm.Claims.Grow("ash", 12);
         ash.Journey.Pack.Add(Tile.Stone, 3);
+        Any.School(ash.Journey.Character, CharacterClass.Warden, (AttributeKind.Skill, 8));
         ash.Quests.TryTake(ash.Quests.Offers("ash", Trade.Gathering)[0]);
         realm.Edits.Record(Any.Middle, 3, 250, Tile.Wood);
         realm.Edits.Record(Any.Middle, 4, 250, Tile.ChestWest);
@@ -129,8 +133,26 @@ public class WorldTests
         var back = SavedRealm.Read(new MemoryStream(before));
         Assert.Equal((Mode.Hardcore, 1), (back.Mode, back.Bundles.Count));
         Assert.Empty(back.Chests.Filled);
-        before[3] = (byte)'6';
+        before[3] = (byte)'7';
         Assert.Contains("newer", Assert.Throws<InvalidDataException>(() => SavedRealm.Read(new MemoryStream(before))).Message);
+    }
+
+    [Fact]
+    public void Whoever_played_before_there_were_classes_has_learnt_from_what_they_did()
+    {
+        var realm = Any.NewRealm();
+        var ash = Any.Enter(realm, "ash");
+        ash.Quests.Restore(3, []);
+        ash.Journey.Pack.Add(Tile.Stone, 5000);
+        // The same as now, but for its number and the last nine bytes about its one player.
+        var now = Bytes(realm);
+        byte[] before = [.. now[..^17], .. now[^8..]];
+        before[3] = (byte)'5';
+        var back = SavedRealm.Read(new MemoryStream(before));
+        Assert.Equal(Entry.Welcome, back.Join("key of ash", "ash", false, out var again));
+        Assert.Equal((CharacterClass.None, 150, 3), (again!.Journey.Character.Class, again.Journey.Character.Experience, again.Journey.Character.Level));
+        // Nothing is taken from anyone who had more than they could carry now, but they can take up nothing else.
+        Assert.Equal((5000, 0), (again.Journey.Pack[Tile.Stone], again.Journey.RoomFor(Tile.Lamp)));
     }
 
     [Fact]

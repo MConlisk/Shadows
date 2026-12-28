@@ -34,15 +34,19 @@ public enum NoticeKind : byte
     Upgraded,
     /// <summary>Everything you carried is lying where you fell. Who: the dimension that is in.</summary>
     Dropped,
-    /// <summary>You picked up everything someone dropped. Who: them.</summary>
+    /// <summary>You picked up what someone left lying. Who: them. A: 0 for all of it, 1 if some was too much to carry, 2 if all of it was.</summary>
     Found,
     /// <summary>You dug up a chest, and have what was in it. A: 1 if half of it still stands, and holds what it can.</summary>
     Emptied,
     /// <summary>Someone broke a chest on your land and has what was in it. Who: them.</summary>
     Robbed,
+    /// <summary>You can't carry any more, and what you couldn't is at your feet.</summary>
+    Spilled,
+    /// <summary>You have reached a new level. A: which.</summary>
+    Levelled,
 }
 
-/// <summary>Everything someone was carrying when they fell in a hardcore world, lying there for whoever comes by.</summary>
+/// <summary>Things lying in the world for whoever comes by: what someone let go of, couldn't carry, or had on them when they fell in a hardcore world.</summary>
 internal sealed record Bundle(int Id, string Whose, DimensionId Dimension, double X, double Feet, IReadOnlyList<(Item Item, int Count)> Holds);
 
 /// <summary>Something one player should be told. The words are for their own screen to choose.</summary>
@@ -63,7 +67,7 @@ public sealed class Traveller
 }
 
 /// <summary>What is kept of a player between visits.</summary>
-internal sealed record Remembered(string Key, string Name, DimensionId Here, double X, double Feet, double Health, IReadOnlyList<(Item Item, int Count)> Pack, int Finished, IReadOnlyList<(Quest Quest, int Slain)> Quests);
+internal sealed record Remembered(string Key, string Name, DimensionId Here, double X, double Feet, double Health, IReadOnlyList<(Item Item, int Count)> Pack, int Finished, IReadOnlyList<(Quest Quest, int Slain)> Quests, CharacterState Character = default);
 
 public enum Entry
 {
@@ -89,6 +93,8 @@ public sealed class Realm
 
     /// <summary>Bundles a world will hold. Past that the oldest are gone, or an old world would fill up with them.</summary>
     internal const int MostBundles = 500;
+    /// <summary>And how many of them can be one person's, or somebody could throw stones about until everyone else's things were gone.</summary>
+    internal const int MostBundlesEach = 20;
     /// <summary>Columns either side in which others are worth telling a player about.</summary>
     private const int Earshot = 64;
 
@@ -124,8 +130,11 @@ public sealed class Realm
     /// <summary>Where someone new arrives: the town square, unless the realm says otherwise.</summary>
     public (DimensionId Id, int X)? Arrivals { get; init; }
 
-    /// <summary>What someone new arrives with.</summary>
+    /// <summary>What someone new arrives with. Whatever is too much for them to carry is at their feet.</summary>
     public IReadOnlyList<(Item Item, int Count)> Gifts { get; init; } = [];
+
+    /// <summary>What someone new has learnt already.</summary>
+    public int Schooling { get; init; }
 
     /// <summary>Trims a name to something that can be shown, or null if nothing is left to call them by.</summary>
     public static string? CleanName(string? name)
@@ -159,14 +168,17 @@ public sealed class Realm
             if (r.Name != clean) Claims.Rename(r.Name, clean);
             var pack = new Pack();
             pack.Replace(r.Pack);
-            journey = new Journey(clean, Lands, Claims, r.Here, r.X, r.Feet, pack, r.Health, Chests);
+            var character = new Character();
+            character.TryRestore(r.Character);
+            journey = new Journey(clean, Lands, Claims, r.Here, r.X, r.Feet, pack, r.Health, Chests, character);
             quests.Restore(r.Finished, r.Quests);
         }
         else
         {
             var (id, x) = Arrivals ?? (Town.Dimension, Town.Middle);
             journey = new Journey(clean, Lands, Claims, id, x, Chests);
-            foreach (var (item, count) in Gifts) journey.Pack.Add(item, count);
+            foreach (var (item, count) in Gifts) journey.Gain(item, count);
+            journey.Character.Learn(Schooling);
         }
         traveller = new Traveller(++_lastId, key, journey, quests);
         _known[key] = Remember(traveller);
@@ -188,7 +200,7 @@ public sealed class Realm
     {
         var (id, x) = Arrivals ?? (Town.Dimension, Town.Middle);
         return t.Journey.Here == id && Math.Abs(Land.Between(x, t.Journey.Body.X)) < 100 && t.Quests is { Finished: 0, Taken.Count: 0 }
-            && Claims.Of(t.Name) is null && Gifts.Count == 0 && t.Journey.Pack.Counts.All(c => c.Value == 0);
+            && Claims.Of(t.Name) is null && Gifts.Count == 0 && t.Journey.Pack.Counts.Count == 0 && t.Journey.Character.Experience == 0;
     }
 
     /// <summary>One tick of one player doing what they want.</summary>
@@ -215,6 +227,7 @@ public sealed class Realm
             Told?.Invoke(t, new(NoticeKind.Emptied, A: halfIsLeft ? 1 : 0));
             if (whose != t.Name && _here.Find(o => o.Name == whose) is { } robbed) Told?.Invoke(robbed, new(NoticeKind.Robbed, t.Name));
         }
+        Spill(t);
         if (journey.Swung is { } at) Strike(t, at);
     }
 
@@ -225,7 +238,46 @@ public sealed class Realm
         _herd.Step(_journeys, dt);
         foreach (var t in standing)
             if (t.Journey.Fallen > 0) Fall(t);
-            else PickUp(t);
+    }
+
+    /// <summary>What someone is, once and for all.</summary>
+    public void Choose(Traveller t, CharacterClass who) => t.Journey.Character.TryChoose(who);
+
+    /// <summary>Puts one of someone's points into an attribute.</summary>
+    public void Raise(Traveller t, AttributeKind kind) => t.Journey.Character.TryRaise(kind);
+
+    /// <summary>Lets go of so many of something, or as many as they have. It lies at their feet, for anyone.</summary>
+    public void Drop(Traveller t, Item item, int count)
+    {
+        count = Math.Min(count, t.Journey.Pack[item]);
+        if (t.Journey.Fallen <= 0 && count > 0 && t.Journey.Pack.TryTake(item, count)) Lay(t, [(item, count)]);
+    }
+
+    /// <summary>Picks up whatever lies beside someone, what is worth most first, and leaves what is too much to carry.</summary>
+    public void PickUp(Traveller t)
+    {
+        var journey = t.Journey;
+        if (journey.Fallen > 0) return;
+        var beside = _bundles.Where(b => journey.IsBeside(b.Dimension, b.X, b.Feet)).OrderBy(b => Math.Abs(Land.Between(b.X, journey.Body.X))).ToArray();
+        var tookAny = false;
+        foreach (var bundle in beside)
+        {
+            var (left, took) = (new List<(Item Item, int Count)>(), false);
+            foreach (var (item, count) in bundle.Holds.OrderByDescending(h => h.Item))
+            {
+                var held = Math.Min(count, journey.RoomFor(item));
+                if (held < count) left.Add((item, count - held));
+                if (held == 0) continue;
+                journey.Pack.Add(item, held);
+                took = true;
+            }
+            if (!took) continue;
+            if (left.Count == 0) _bundles.Remove(bundle);
+            else _bundles[_bundles.IndexOf(bundle)] = bundle with { Holds = left };
+            Told?.Invoke(t, new(NoticeKind.Found, bundle.Whose, left.Count == 0 ? 0 : 1));
+            tookAny = true;
+        }
+        if (beside.Length > 0 && !tookAny) Told?.Invoke(t, new(NoticeKind.Found, beside[0].Whose, 2));
     }
 
     /// <summary>Makes something, if they are at the right bench and have what it takes.</summary>
@@ -261,8 +313,11 @@ public sealed class Realm
         while (t.Quests.HandIn(trade, t.Journey.Pack) is { } done)
         {
             Claims.Grow(t.Name, done.Land);
+            t.Journey.Gain(Tile.Lamp, done.Lamps);
             Told?.Invoke(t, new(NoticeKind.QuestDone, A: done.Land, B: done.Lamps));
+            Learn(t, done.Experience);
         }
+        Spill(t);
     }
 
     public void Take(Traveller t, Trade trade, int which)
@@ -285,7 +340,7 @@ public sealed class Realm
             if (other != t && Near(other.Journey.Here, other.Journey.Body))
                 yield return new Sighting(other.Id, null, other.Name, other.Journey.Here, other.Journey.Body.X, other.Journey.Body.Feet, other.Journey.Body.Facing)
                 {
-                    Health = (float)(other.Journey.Health / Journey.FullHealth), Swing = (float)other.Journey.Swing, Grounded = other.Journey.Body.Grounded,
+                    Health = (float)(other.Journey.Health / other.Journey.Character.FullHealth), Swing = (float)other.Journey.Swing, Grounded = other.Journey.Body.Grounded,
                     Outfit = Outfit.Of(other.Journey),
                 };
         foreach (var beast in _herd.All)
@@ -316,7 +371,7 @@ public sealed class Realm
     }
 
     internal bool Recall(Remembered r) =>
-        CleanName(r.Name) == r.Name && !_known.Values.Any(o => o.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase)) && new QuestLog().Restore(r.Finished, r.Quests) && _known.TryAdd(r.Key, r);
+        CleanName(r.Name) == r.Name && new Character().TryRestore(r.Character) && !_known.Values.Any(o => o.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase)) && new QuestLog().Restore(r.Finished, r.Quests) && _known.TryAdd(r.Key, r);
 
     private bool IsBeside(Traveller t, Trade trade) => t.Journey.Fallen <= 0 && Town.Beside(t.Journey.Here, t.Journey.Body.X, t.Journey.Body.Feet)?.Trade == trade;
 
@@ -325,24 +380,38 @@ public sealed class Realm
         var journey = t.Journey;
         Told?.Invoke(t, journey.Foe.Kind is { } kind ? new(NoticeKind.Fell, A: (int)kind + 1) : new(NoticeKind.Fell, journey.Foe.Name));
         if (Mode != Mode.Hardcore || journey.Pack.Counts.Count == 0) return;
-        var (here, x, row) = (journey.Here, journey.Body.X, (int)Math.Ceiling(journey.Body.Feet - 0.01));
-        var column = journey.ColumnAt(journey.Body.Column);
-        while (row < Column.Height && !column[row].IsSolid()) row++;
-        Leave(t.Name, here, x, row, journey.Pack.List);
+        Lay(t, journey.Pack.List);
         journey.Pack.Replace([]);
-        Told?.Invoke(t, new(NoticeKind.Dropped, here.ToString()));
+        Told?.Invoke(t, new(NoticeKind.Dropped, journey.Here.ToString()));
     }
 
-    /// <summary>Walking over a bundle is all it takes.</summary>
-    private void PickUp(Traveller t)
+    /// <summary>Lays things on the ground under someone, along with anything of theirs that is lying there already. So a heap keeps up with whoever goes on digging.</summary>
+    private void Lay(Traveller t, IReadOnlyList<(Item Item, int Count)> holds)
     {
-        var body = t.Journey.Body;
-        foreach (var bundle in _bundles.Where(b => Math.Abs(Land.Between(b.X, body.X)) < 1.8 && Math.Abs(b.Feet - body.Feet) < 2.5 && b.Dimension == t.Journey.Here).ToArray())
+        var (journey, x, row) = (t.Journey, t.Journey.Body.X, (int)Math.Ceiling(t.Journey.Body.Feet - 0.01));
+        var column = journey.ColumnAt(journey.Body.Column);
+        while (row < Column.Height && !column[row].IsSolid()) row++;
+        var theirs = _bundles.Where(b => b.Whose == t.Name).ToList();
+        if (theirs.Find(b => b.Dimension == journey.Here && Journey.AreClose((b.X, b.Feet), (x, row))) is { } near)
         {
-            _bundles.Remove(bundle);
-            foreach (var (item, count) in bundle.Holds) t.Journey.Pack.Add(item, count);
-            Told?.Invoke(t, new(NoticeKind.Found, bundle.Whose));
+            _bundles.Remove(near);
+            holds = [.. near.Holds.Concat(holds).GroupBy(h => h.Item).Select(g => (g.Key, g.Sum(h => h.Count)))];
         }
+        else if (theirs.Count >= MostBundlesEach) _bundles.Remove(theirs[0]);
+        Leave(t.Name, journey.Here, x, row, holds);
+    }
+
+    /// <summary>Whatever someone came by and couldn't carry is laid at their feet, and not lost.</summary>
+    private void Spill(Traveller t)
+    {
+        if (t.Journey.TakeSpilled() is not { Count: > 0 } spilled) return;
+        Lay(t, [.. spilled.GroupBy(h => h.Item).Select(g => (g.Key, g.Sum(h => h.Count)))]);
+        Told?.Invoke(t, new(NoticeKind.Spilled));
+    }
+
+    private void Learn(Traveller t, int experience)
+    {
+        if (t.Journey.Character.Learn(experience)) Told?.Invoke(t, new(NoticeKind.Levelled, A: t.Journey.Character.Level));
     }
 
     /// <summary>In a normal world a claim keeps the peace on its land, or its stone would guard a stronghold's walls and nobody in it.</summary>
@@ -399,8 +468,10 @@ public sealed class Realm
         foreach (var hunter in _here.Where(t => beast.HurtBy.Contains(t.Name) && t.Journey.Fallen <= 0))
         {
             var (good, count) = beast.Nature.Leaves;
-            hunter.Journey.Pack.Add(good, count);
+            hunter.Journey.Gain(good, count);
             Told?.Invoke(hunter, new(NoticeKind.Spoils, A: ((Item)good).Code, B: count));
+            Spill(hunter);
+            Learn(hunter, beast.Experience);
             if (!hunter.Quests.Slew(beast.Kind, beast.Dimension.ClicksTo(Town.Dimension))) continue;
             var (quest, slain) = hunter.Quests.Taken.First(q => q.Quest.Beast == beast.Kind);
             Told?.Invoke(hunter, new(NoticeKind.Counted, A: slain, B: quest.Count));
@@ -411,5 +482,5 @@ public sealed class Realm
     private static Remembered Remember(Traveller t) => Remember(t, t.Journey.Fallen > 0 ? (t.Journey.WakesAt.Id, t.Journey.WakesAt.X + 0.5, t.Journey.WakesAt.Row) : (t.Journey.Here, t.Journey.Body.X, t.Journey.Body.Feet));
 
     private static Remembered Remember(Traveller t, (DimensionId Id, double X, double Feet) at) => new(t.Key, t.Name, at.Id, at.X, at.Feet,
-        t.Journey.Fallen > 0 ? Journey.FullHealth : t.Journey.Health, t.Journey.Pack.List, t.Quests.Finished, [.. t.Quests.Taken]);
+        t.Journey.Fallen > 0 ? t.Journey.Character.FullHealth : t.Journey.Health, t.Journey.Pack.List, t.Quests.Finished, [.. t.Quests.Taken], t.Journey.Character.State);
 }

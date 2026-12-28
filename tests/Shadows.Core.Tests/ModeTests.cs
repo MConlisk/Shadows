@@ -34,11 +34,12 @@ public class ModeTests
         Assert.True(realm.Lands.At(bundle.Dimension, (int)Math.Floor(bundle.X))[(int)bundle.Feet].IsSolid(), "it lies on the ground");
         Assert.Contains(realm.Around(birch), s => s.IsBundle && s.Name == "ash");
 
-        // It isn't theirs until they walk back to it, and it is anyone's before that.
-        for (var n = 0; n < 60; n++) realm.Step();
+        // It isn't theirs until they come back for it, and it is anyone's before that.
+        realm.PickUp(ash);
+        realm.PickUp(birch);
         Assert.Single(realm.Bundles);
         birch.Journey.Body.State = birch.Journey.Body.State with { X = bundle.X, Feet = bundle.Feet };
-        realm.Step();
+        realm.PickUp(birch);
         Assert.Empty(realm.Bundles);
         Assert.Equal((4, 1), (birch.Journey.Pack[Tile.Gold], birch.Journey.Pack[Spear]));
         Assert.Contains(("birch", NoticeKind.Found), told);
@@ -90,7 +91,7 @@ public class ModeTests
         var (ash, birch) = (Any.Enter(realm, "ash"), Any.Enter(realm, "birch"));
         realm.Claims.Place("birch", Any.Middle, 0, 200);
         for (var n = 0; n < 40; n++) realm.Act(ash, new Intent { Strike = new Spot(birch.Journey.Body.Column, (int)birch.Journey.Body.Waist) });
-        Assert.Equal(mode == Mode.Normal, birch.Journey.Health == Journey.FullHealth);
+        Assert.Equal(mode == Mode.Normal, birch.Journey.Health == Character.UsualHealth);
     }
 
     [Fact]

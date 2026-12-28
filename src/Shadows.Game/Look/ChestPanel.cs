@@ -13,19 +13,18 @@ internal readonly record struct Haul(Item Item, int Count, bool Out);
 /// <summary>The chest that is open, over what you carry. Choosing a thing in either sends it to the other.</summary>
 internal sealed class ChestPanel(SpriteBatch batch, Sheet sheet, Pen pen)
 {
-    private const int Across = 20, Down = 2, RowsShown = 4, Edge = 12, Line = 15, Top = 66;
-    private const int Wide = Across * Grid.Cell - 2 + 2 * Edge, ChestTop = Top + 26, PackTop = ChestTop + Down * Grid.Cell + 22;
+    private const int Down = 2, Edge = PackRows.Edge, Wide = PackRows.Wide, Line = 15, Top = 66;
+    private const int ChestTop = Top + 26, PackTop = ChestTop + Down * Grid.Cell + 4 + PackRows.Head;
 
     private readonly record struct Thing(Item Item, int Count, bool IsStored, Rectangle Place);
 
-    /// <summary>Which place is chosen, on which side, and the first row of the pack in sight.</summary>
+    private readonly PackRows _rows = new(batch, sheet, pen, shown: 4);
+    /// <summary>Which place is chosen, and on which side.</summary>
     private (bool IsStored, int Place) _chosen;
-    private int _firstRow;
 
     public Haul? Step(Input input, View view, Journey journey, Chest chest)
     {
-        var rows = (journey.Pack.Counts.Count + Across - 1) / Across;
-        _firstRow = Math.Clamp(_firstRow, 0, Math.Max(0, rows - RowsShown));
+        _rows.Settle(journey.Pack);
         var all = Things(view, journey, chest);
         var mouse = view.PixelAt(input.Mouse);
         var under = all.Where(t => IsShown(t) && t.Place.Contains(mouse)).Cast<Thing?>().FirstOrDefault();
@@ -36,8 +35,7 @@ internal sealed class ChestPanel(SpriteBatch batch, Sheet sheet, Pen pen)
         if (way != default)
         {
             Choose(all, chosen = Grid.Toward(all, chosen, t => t.Place, way));
-            // The pack slides to keep what is chosen in sight.
-            if (!chosen.IsStored) _firstRow += Math.Min(0, RowOf(chosen)) + Math.Max(0, RowOf(chosen) - RowsShown + 1);
+            if (!chosen.IsStored) _rows.Reveal(chosen.Place, PackTop);
             return null;
         }
         if (input.RightClicked && under is { } one) return new Haul(one.Item, 1, one.IsStored);
@@ -51,31 +49,23 @@ internal sealed class ChestPanel(SpriteBatch batch, Sheet sheet, Pen pen)
     {
         var left = (view.Size.X - Wide) / 2;
         var all = Things(view, journey, chest);
-        var rows = Math.Clamp((journey.Pack.Counts.Count + Across - 1) / Across, 1, RowsShown);
-        var foot = PackTop + rows * Grid.Cell + 4;
+        var foot = PackTop + _rows.Tall(journey.Pack) + 4;
         pen.Box(left, Top, Wide, foot + 2 * Line + 5 - Top, Pen.Panel * 0.92f);
         pen.Box(left, Top, Wide, 1, Pen.Lit * 0.6f);
         pen.Text(chest.IsDouble ? "double chest" : "chest", left + Edge, Top + 5, Pen.Lit);
         var used = $"{chest.PlacesUsed} of {chest.Places} places full";
         pen.Text(used, left + Wide - Edge - pen.Width(used), Top + 5, chest.PlacesUsed == chest.Places ? Pen.Bad : Pen.Ink);
-        pen.Text("you carry", left + Edge, PackTop - 18, Pen.Quiet);
+        _rows.DrawHead(journey, left + Edge, PackTop);
 
         for (var n = 0; n < chest.Places; n++) Grid.DrawCell(pen, ChestPlace(view, chest, n));
         var chosen = Chosen(all);
-        foreach (var thing in all.Where(IsShown))
-        {
-            Grid.DrawCell(pen, thing.Place, thing == chosen ? Pen.Lit : null);
-            Icons.Draw(batch, sheet, thing.Item, thing.Place.X + 2, thing.Place.Y + 2, p);
-            if (thing.Count > 1) Grid.DrawCount(pen, thing.Place, thing.Count);
-        }
-        if (journey.Pack.Counts.Count == 0) pen.Text("nothing", left + Edge, PackTop + 2, Pen.Quiet);
-        else if (journey.Pack.Counts.Count > RowsShown * Across) pen.Text("more: arrow keys", left + Wide - Edge - pen.Width("more: arrow keys"), PackTop - 18, Pen.Quiet);
+        foreach (var thing in all.Where(IsShown)) _rows.DrawThing(journey.Character, thing.Item, thing.Count, thing.Place, thing == chosen, p);
 
         if (chosen is { } about)
         {
-            var isFull = !about.IsStored && chest.RoomFor(about.Item) == 0;
+            var isFull = about.IsStored ? journey.RoomFor(about.Item) == 0 : chest.RoomFor(about.Item) == 0;
             pen.Text(Words.Of(about.Item), left + Edge, foot, Pen.Lit);
-            var note = isFull ? "There is no more room for it." : $"Click or Enter: {(about.IsStored ? "take" : "put in")} {(about.Count > 1 ? "a pile" : "it")}. Right click: one. Shift: all";
+            var note = isFull ? about.IsStored ? "You can't carry any more." : "There is no more room for it." : $"Click or Enter: {(about.IsStored ? "take" : "put in")} {(about.Count > 1 ? "a pile" : "it")}. Right click: one. Shift: all";
             pen.Text(note, left + Wide - Edge - pen.Width(note), foot, isFull ? Pen.Bad : Pen.Quiet);
         }
         pen.Text(Words.Keeping(journey.LandOf(chest), mode), left + Edge, foot + Line, Pen.Quiet);
@@ -94,7 +84,7 @@ internal sealed class ChestPanel(SpriteBatch batch, Sheet sheet, Pen pen)
     private List<Thing> Things(View view, Journey journey, Chest chest) =>
     [
         .. chest.Piles.Select((pile, n) => new Thing(pile.Item, pile.Count, true, ChestPlace(view, chest, n))),
-        .. journey.Pack.List.Select((held, n) => new Thing(held.Item, held.Count, false, Grid.Place((view.Size.X - Wide) / 2 + Edge, PackTop, n % Across, n / Across - _firstRow))),
+        .. _rows.Things(journey.Pack, (view.Size.X - Wide) / 2 + Edge, PackTop).Select(held => new Thing(held.Item, held.Count, false, held.Place)),
     ];
 
     /// <summary>Two chests side by side are drawn as wide as two, and one as wide as one.</summary>
@@ -104,7 +94,5 @@ internal sealed class ChestPanel(SpriteBatch batch, Sheet sheet, Pen pen)
         return Grid.Place((view.Size.X - wide * Grid.Cell + 2) / 2, ChestTop, n % wide, n / wide);
     }
 
-    private static int RowOf(Thing thing) => (thing.Place.Y - PackTop) / Grid.Cell;
-
-    private static bool IsShown(Thing thing) => thing.IsStored || (thing.Place.Y >= PackTop && RowOf(thing) < RowsShown);
+    private bool IsShown(Thing thing) => thing.IsStored || _rows.IsShown(thing.Place, PackTop);
 }

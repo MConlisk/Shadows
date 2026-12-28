@@ -97,6 +97,8 @@ public class TownTests
                 {
                     Assert.Equal(trade, offer.From);
                     Assert.True(new QuestLog().Restore(0, [(offer, 0)]));
+                    // Nobody is asked for more than the weakest could bring.
+                    Assert.True(offer.Beast is not null || offer.Count * ((Item)offer.Tile).Weight <= new Character().Carries);
                     // Whatever they ask to have hunted lives somewhere at least that far off.
                     if (offer.Beast is { } beast) Assert.Contains(Far(offer.Far), id => id.ClicksTo(Town.Dimension) >= offer.Far && (Bestiary.LivingIn(id, 0).Contains(beast) || Bestiary.LivingIn(id, 200).Contains(beast)));
                 }
@@ -132,6 +134,7 @@ public class TownTests
         Assert.Equal(ClaimBook.FirstReach + quest.Land, realm.Claims.ReachOf("ash"));
         Assert.Contains(told, n => n.Kind == NoticeKind.QuestDone && n.A == quest.Land);
         Assert.Equal(1, t.Quests.Finished);
+        Assert.Equal(quest.Experience, t.Journey.Character.Experience);
     }
 
     [Fact]

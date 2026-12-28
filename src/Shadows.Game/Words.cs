@@ -8,7 +8,8 @@ namespace Shadows.Game;
 /// <summary>Everything the game says. The rules deal in kinds and numbers; this is where they become sentences.</summary>
 internal static class Words
 {
-    public static string Of(Notice n) => n.Kind switch
+    /// <param name="you">The name of whoever is being told.</param>
+    public static string Of(Notice n, string you) => n.Kind switch
     {
         NoticeKind.Claimed => $"This land is yours, {n.A} squares of it. Shadow can't cross it now.",
         NoticeKind.StoneInUse => "Your claim stone is already standing. Dig it up to move it.",
@@ -29,7 +30,10 @@ internal static class Words
         NoticeKind.Made => $"Made {Some(ItemOf(n.A), n.B)}.",
         NoticeKind.Upgraded => $"Your {Of((Station)n.A)} is now level {n.B}.",
         NoticeKind.Dropped => $"All you carried is lying where you fell, in {n.Who}. Anyone can take it.",
-        NoticeKind.Found => $"You pick up everything {n.Who} was carrying.",
+        NoticeKind.Found when n.A == 2 => "You can't carry any more. Put something down, or be stronger.",
+        NoticeKind.Found => $"You pick up {(n.A == 1 ? "some of " : "")}{(n.Who == you ? "your" : $"{n.Who}'s")} things{(n.A == 1 ? ", all that you can carry" : "")}.",
+        NoticeKind.Spilled => "You can't carry it all. The rest is at your feet: Z picks things up, I shows what you carry.",
+        NoticeKind.Levelled => $"You are level {n.A} now, with points to spend. Press K.",
         NoticeKind.Emptied => n.A == 1 ? "You have what the half that is left has no room for." : "You have what was in the chest.",
         NoticeKind.Robbed => $"{n.Who} has broken open a chest of yours, and taken what fell out!",
         NoticeKind.Counted => n.A >= n.B ? $"That's all {n.B}. Marrow will want to hear of it." : $"{n.A} of {n.B}.",
@@ -97,6 +101,59 @@ internal static class Words
         return !counted ? count == 1 ? name : $"{count} {name}" : count > 1 ? $"{count} {name}s" : $"{("aeiou".Contains(name[0]) ? "an" : "a")} {name}";
     }
 
+    public static string Of(CharacterClass who) => who == CharacterClass.None ? "no class yet" : who.ToString().ToLowerInvariant();
+
+    public static string Of(AttributeKind kind) => kind.ToString().ToLowerInvariant();
+
+    /// <summary>What someone is, and how far on.</summary>
+    public static string Standing(Character you) => $"{Of(you.Class)}, level {you.Level}";
+
+    public static string ToCome(Character you) =>
+        you.Level == Character.TopLevel ? "there is nothing more to learn" : $"{Character.ExperienceFor(you.Level + 1) - you.Experience} experience to level {you.Level + 1}";
+
+    /// <summary>The head start a class has.</summary>
+    public static string Start(CharacterClass who) =>
+        string.Join(", ", Character.Attributes.Select(kind => (Kind: kind, By: Character.Bonus(who, kind))).Where(b => b.By > 0).OrderByDescending(b => b.By).Select(b => $"+{b.By} {Of(b.Kind)}"));
+
+    /// <summary>What nobody else can do.</summary>
+    public static string Mastery(CharacterClass who) => who switch
+    {
+        CharacterClass.Fighter => "Only fighters can enhance metal swords and spears.",
+        CharacterClass.Warden => "Only wardens can enhance metal armor.",
+        CharacterClass.Smith => "Only smiths can enhance metal tools.",
+        CharacterClass.Builder => "Only builders can make bound brick, the hardest there is to break.",
+        _ => "",
+    };
+
+    /// <summary>What an attribute does for someone as it is now.</summary>
+    public static string Does(Character you, AttributeKind kind)
+    {
+        var best = Enum.GetValues<Grade>().Last(g => g.Asks() <= you[kind]);
+        var upTo = best < Grade.Copper ? "no metal yet" : best == Grade.EnhancedCrystal ? "all of them" : $"up to {Of(best)}";
+        return kind switch
+        {
+            AttributeKind.Strength => $"You can carry {you.Carries}. Swords: {upTo}",
+            AttributeKind.Agility => $"{(you.SwingTime < 1 ? $"You strike {1 - you.SwingTime:0%} sooner. " : "")}Spears, boots: {upTo}",
+            AttributeKind.Toughness => $"{you.FullHealth:0} health. Helms, mail: {upTo}",
+            _ => $"Tools, and what you make: {upTo}",
+        };
+    }
+
+    /// <summary>What it takes to make something, and to use it once it is made, and whether they have it.</summary>
+    public static IEnumerable<(string Words, bool IsMet)> Asks(Recipe recipe, Character you)
+    {
+        if (recipe.Skill > 0) yield return ($"to make: {recipe.Skill} skill", you[AttributeKind.Skill] >= recipe.Skill);
+        if (recipe.Master != CharacterClass.None) yield return ($"only a {Of(recipe.Master)}", you.IsMasterOf(recipe));
+        if (Grades.ToUse(recipe.Makes) is var (kind, least)) yield return (ToUse(kind, least), you[kind] >= least);
+    }
+
+    public static string ToUse(AttributeKind kind, int least) => $"to use: {least} {Of(kind)}";
+
+    public static string Load(long weight, int most) => $"{weight} of {most}";
+
+    /// <summary>What so many of something weigh.</summary>
+    public static string Heft(Item item, int count) => count == 1 ? $"weighs {item.Weight}" : $"weighs {(long)item.Weight * count}, {item.Weight} each";
+
     /// <summary>What something is good for.</summary>
     public static string Effect(Item item)
     {
@@ -125,7 +182,7 @@ internal static class Words
         var weapon = Weapon.Of(item);
         return gear switch
         {
-            Gear.Pick => $"for stone and ore, {Speed()}{(opens.Length > 0 ? $". Breaks {string.Join(" and ", opens)}" : "")}",
+            Gear.Pick => opens.Length > 0 ? $"{Speed()}. Breaks {string.Join(" and ", opens)}" : $"for stone and ore, {Speed()}",
             Gear.Axe => $"for wood, {Speed()}",
             Gear.Shovel => $"for earth and sand, {Speed()}",
             Gear.Sword => $"hits for {weapon.Harm:0.#}",
@@ -151,11 +208,11 @@ internal static class Words
     private static Item ItemOf(int code) => Item.TryRead((ushort)code, out var item) ? item : default;
 
     public static string Of(Quest quest) =>
-        quest.Beast is { } beast ? $"Hunt {quest.Count} {Many(beast)}{(quest.Far > 0 ? $", {quest.Far} clicks from town or further" : "")}" : $"Bring {quest.Count} {Of(quest.Tile)}";
+        quest.Beast is { } beast ? $"Hunt {quest.Count} {Many(beast)}{(quest.Far > 0 ? $", {quest.Far}+ clicks from town" : "")}" : $"Bring {quest.Count} {Of(quest.Tile)}";
 
     public static string Short(Quest quest) => quest.Beast is { } beast ? Many(beast) : Of(quest.Tile);
 
-    public static string Reward(Quest quest) => $"+{quest.Land} land, {quest.Lamps} lamps";
+    public static string Reward(Quest quest) => $"+{quest.Land} land, {quest.Lamps} lamps, {quest.Experience} xp";
 
     /// <summary>Where something is found, as a dial to turn.</summary>
     public static string Where(Quest quest) => quest.Beast switch
@@ -181,6 +238,9 @@ internal static class Words
             ? "Your land can't be split by shadow, so nobody can slip past your walls. They have to come over the border on foot."
             : "Find a dimension you like, stand where you'd make a home, take out your claim stone and set it down. Each of us gets one. If it's ever broken it comes back to your hand.",
         "Cut a few trees with your bare hands and make yourself a work bench. Everything starts there: tools, and then the benches for everything else.",
+        "Everybody is good at something. Press K and say what you are. Anyone can work plain metal, but it takes a smith to enhance a pick, a fighter a blade and a warden a coat of mail. Builders bind brick.",
+        "You learn from every beast you bring down and every job you do. Put what you learn where you need it: the best gear in the world is only weight if you aren't able to use it.",
+        "Nobody can carry everything. Strength helps, and so does a chest. What you can't hold lies at your feet, and it's anybody's until you come back for it.",
         "A bench can be bettered where it stands, and dug up and carried off without losing a thing. Stone needs coal to be made better, and so does every metal.",
         "A chest on your own land opens only to you. Put two side by side and they're one big one. Out in the wild, anybody can help themselves.",
         "Each metal breaks the next one down: stone for copper, copper for iron, iron for silver, silver for gold, and gold for crystal.",
@@ -188,7 +248,7 @@ internal static class Words
         "Remember your combination. It is the only way back, and the only thing between your door and everyone else.",
         "What you build throws echoes. One click away it's all still there, two and it's half a cave, and by five there's nothing. Follow an echo and you'll find who built it.",
         "Anyone you can see through is standing in another dimension. The fainter they are, the more clicks away.",
-        "Armor wants hide, and tuskers and hounds have it. Shell comes from skitters and husks. Whatever you're wearing, you're wearing the best you've got.",
+        "Armor wants hide, and tuskers and hounds have it. Shell comes from skitters and husks. Whatever you carry, you're wearing the best of it you're able to.",
         "Beasts don't walk in shadow. If one is after you, turn a dial and keep going. They won't come into town either.",
         "Do a job for Marrow or Tansy and your claim holds more land. Hang the lamps they give you where you dig.",
     ];

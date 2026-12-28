@@ -82,5 +82,31 @@ public readonly record struct Item : IComparable<Item>
         };
     }
 
+    /// <summary>How heavy one is. Nothing that is made weighs more than what goes into it, so making things never overloads anyone.</summary>
+    public int Weight => this switch
+    {
+        { AsGear: var (gear, grade) } => (gear, grade is Grade.Hide or Grade.EnhancedHide) switch
+        {
+            (Gear.Pick or Gear.Axe or Gear.Sword, _) => 8,
+            (Gear.Shovel or Gear.Spear, _) => 6,
+            (Gear.Mail, false) => 16,
+            (Gear.Mail, true) => 8,
+            (Gear.Helm, true) => 3,
+            (Gear.Boots, true) => 2,
+            _ => 5,
+        },
+        { AsTile: { } tile } => tile switch
+        {
+            Tile.Lamp or Tile.Ladder => 1,
+            Tile.Trunk or Tile.Wood or Tile.Door or Tile.Coal or Tile.Glass => 2,
+            Tile.Turf or Tile.Dirt or Tile.Sand or Tile.Brick or Tile.Crystal => 3,
+            Tile.Copper or Tile.Iron or Tile.Silver => 5,
+            Tile.Gold => 6,
+            Tile.Chest => 10,
+            _ => tile.IsBench() ? 20 : 4,
+        },
+        _ => 1,
+    };
+
     public int CompareTo(Item other) => Code.CompareTo(other.Code);
 }

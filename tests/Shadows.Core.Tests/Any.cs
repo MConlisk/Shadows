@@ -25,6 +25,17 @@ internal static class Any
         return traveller!;
     }
 
+    /// <summary>Has someone learn all there is to learn, choose what to be, and put points into what they are asked to.</summary>
+    public static void School(Character who, CharacterClass what, params ReadOnlySpan<(AttributeKind Kind, int To)> raise)
+    {
+        who.Learn(Character.ExperienceFor(Character.TopLevel));
+        Assert.True(who.TryChoose(what));
+        foreach (var (kind, to) in raise) while (who[kind] < to) Assert.True(who.TryRaise(kind), $"there aren't enough points for {kind}");
+    }
+
+    /// <summary>How much of something is lying about.</summary>
+    public static long Lying(Realm realm, Item item) => realm.Bundles.Sum(b => b.Holds.Where(h => h.Item == item).Sum(h => (long)h.Count));
+
     public static (Journey Journey, EditBook Edits, ClaimBook Claims, Lands Lands) NewJourney(DimensionId? at = null, int x = 0, string name = "ash")
     {
         var edits = new EditBook();

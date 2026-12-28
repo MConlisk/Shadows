@@ -43,32 +43,62 @@ public class CraftTests
         Assert.Equal(all.Length, Enumerable.Range(0, ushort.MaxValue + 1).Count(code => Item.TryRead((ushort)code, out _)));
     }
 
-    /// <summary>Plays the whole ladder from bare hands: whatever can be dug, hunted or made is had, until there is nothing new.</summary>
+    /// <summary>
+    /// Plays the whole ladder from bare hands: whatever can be dug, hunted or made is had, until there is nothing new. Alone, a
+    /// player of any class gets to the bottom of the mine and has everything but the best of the other classes' crafts.
+    /// </summary>
     [Fact]
     public void Everything_there_is_can_be_reached_from_bare_hands()
     {
-        var (pack, levels) = (new Pack(), new Dictionary<Station, int> { [Station.Hands] = 1 });
+        var made = Character.Classes.SelectMany(who =>
+        {
+            var had = ReachedAlone(who);
+            Assert.All(Craft.All, r => Assert.True(had[r.Makes] > 0 == (r.Master == CharacterClass.None || r.Master == who), $"{r.Makes.Code} for a {who}"));
+            return had.Counts.Keys;
+        }).ToHashSet();
+        Assert.All(Craft.All, r => Assert.Contains(r.Makes, made));
+        // Each class has something nobody else can make.
+        Assert.All(Character.Classes, who => Assert.Contains(Craft.All, r => r.Master == who));
+    }
+
+    private static Pack ReachedAlone(CharacterClass who)
+    {
+        var (pack, levels, you) = (new Pack(), new Dictionary<Station, int> { [Station.Hands] = 1 }, new Character());
+        Any.School(you, who, (AttributeKind.Skill, Grade.EnhancedCrystal.Asks()));
         foreach (var good in Enum.GetValues<BeastKind>().Select(k => Bestiary.Of(k).Leaves.What).Distinct()) pack.Add(good, 1000);
         for (var before = -1; before != pack.Counts.Count + levels.Values.Sum();)
         {
             before = pack.Counts.Count + levels.Values.Sum();
             foreach (var tile in new[] { Tile.Dirt, Tile.Sand, Tile.Stone, Tile.Deepstone, Tile.Trunk }.Concat(Enum.GetValues<Tile>().Where(t => t.IsOre())))
-                if (Tools.CanBreak(tile, true, pack) && pack[tile.Yield()] == 0) pack.Add(tile.Yield(), 1000);
+                if (Tools.CanBreak(tile, true, pack, you) && pack[tile.Yield()] == 0) pack.Add(tile.Yield(), 1000);
             foreach (var recipe in Craft.All)
-                if (recipe.Level <= levels.GetValueOrDefault(recipe.At) && pack[recipe.Makes] == 0 && pack.Holds(recipe.Needs)) pack.Add(recipe.Makes, 1000);
+                if (recipe.Level <= levels.GetValueOrDefault(recipe.At) && you.CanMake(recipe) && pack[recipe.Makes] == 0 && pack.Holds(recipe.Needs)) pack.Add(recipe.Makes, 1000);
             foreach (var station in Enum.GetValues<Station>().Where(s => s != Station.Hands))
                 if (levels.GetValueOrDefault(station) is var level && (level == 0 ? pack[Craft.Bench(station, 1)] > 0 : level < Craft.TopLevel(station) && pack.Holds(Craft.Upgrade(station, level + 1)))) levels[station] = level + 1;
         }
-        Assert.All(Craft.All, r => Assert.True(pack[r.Makes] > 0, $"{r.Makes.Code} can't be made"));
         Assert.All(Enum.GetValues<Station>(), s => Assert.Equal(Craft.TopLevel(s), levels[s]));
+        return pack;
+    }
+
+    [Fact]
+    public void Nothing_needs_more_than_anyone_can_carry_and_nothing_made_is_heavier_than_what_went_into_it()
+    {
+        var weakest = new Character().Carries;
+        Assert.All(Craft.All, r => Assert.InRange(Weight(r.Needs), r.Count * r.Makes.Weight, weakest));
+        foreach (var station in Enum.GetValues<Station>())
+            for (var level = 2; level <= Craft.TopLevel(station); level++) Assert.InRange(Weight(Craft.Upgrade(station, level)), 1, weakest);
+
+        static int Weight(IEnumerable<(Item Item, int Count)> all) => all.Sum(a => a.Item.Weight * a.Count);
     }
 
     [Fact]
     public void Making_takes_exactly_what_it_says_and_nothing_can_be_made_without_the_bench_or_the_makings() =>
-        Gen.Select(Gen.Int[-2, Craft.All.Length + 2].Array[1, 25], Gen.Int[1, 10], Gen.Int[0, 30]).Sample((asks, level, each) =>
+        Gen.Select(Gen.Int[-2, Craft.All.Length + 2].Array[1, 25], Gen.Int[1, 10], Gen.Int[0, 30], Gen.Enum<CharacterClass>(), Gen.Int[0, 12]).Sample((asks, level, each, who, points) =>
         {
             var realm = Any.NewRealm();
             var t = Any.Enter(realm, "ash");
+            if (who != CharacterClass.None) Any.School(t.Journey.Character, who, (AttributeKind.Skill, Math.Min(Character.MostOfOne, t.Journey.Character[AttributeKind.Skill] + points)));
+            var skill = t.Journey.Character[AttributeKind.Skill];
             var (pack, spot) = (t.Journey.Pack, new Spot(2, t.Journey.ColumnAt(2).Surface - 1));
             foreach (var station in new[] { Station.WorkBench, Station.AdvancedBench, Station.WeaponBench })
                 realm.Lands.Change(Any.Middle, spot.X + (int)station, spot.Row, Craft.Bench(station, Math.Min(level, Craft.TopLevel(station))));
@@ -84,7 +114,8 @@ public class CraftTests
                 }
                 var recipe = Craft.All[which];
                 var may = recipe.At is Station.Hands or Station.WorkBench or Station.AdvancedBench or Station.WeaponBench
-                    && (recipe.At == Station.Hands || recipe.Level <= Math.Min(level, Craft.TopLevel(recipe.At))) && recipe.Needs.All(n => before.GetValueOrDefault(n.Item) >= n.Count);
+                    && (recipe.At == Station.Hands || recipe.Level <= Math.Min(level, Craft.TopLevel(recipe.At))) && recipe.Needs.All(n => before.GetValueOrDefault(n.Item) >= n.Count)
+                    && recipe.Skill <= skill && (recipe.Master == CharacterClass.None || recipe.Master == who);
                 if (may)
                 {
                     foreach (var (item, count) in recipe.Needs) if ((before[item] -= count) == 0) before.Remove(item);
@@ -147,12 +178,14 @@ public class CraftTests
         var spot = new Spot(journey.Body.Column + 2, (int)journey.Body.Feet - 1);
         foreach (var (tile, least) in new[] { (Tile.Coal, Grade.Wood), (Tile.Copper, Grade.Stone), (Tile.Iron, Grade.Copper), (Tile.Crystal, Grade.Gold) })
         {
-            var pack = new Pack();
-            Assert.False(Tools.CanBreak(tile, true, pack));
+            var (pack, able) = (new Pack(), Able());
+            Assert.False(Tools.CanBreak(tile, true, pack, able));
             if (least > Grade.Wood) pack.Add(new Item(Gear.Pick, least - 1));
-            Assert.False(Tools.CanBreak(tile, true, pack));
+            Assert.False(Tools.CanBreak(tile, true, pack, able));
             pack.Add(new Item(Gear.Pick, least));
-            Assert.True(Tools.CanBreak(tile, true, pack));
+            Assert.True(Tools.CanBreak(tile, true, pack, able));
+            // Having one is nothing without being able to use it.
+            Assert.Equal(least < Grade.Copper, Tools.CanBreak(tile, true, pack, new Character()));
         }
         foreach (var tile in Enum.GetValues<Tile>().Where(t => t.IsPlaceable() && t != Tile.ClaimStone))
         {
@@ -166,17 +199,18 @@ public class CraftTests
     [Fact]
     public void Tools_make_digging_faster_and_the_best_one_is_always_used()
     {
-        var pack = new Pack();
-        var last = Tools.Toil(Tile.Stone, pack);
+        var (pack, able) = (new Pack(), Able());
+        var last = Tools.Toil(Tile.Stone, pack, able);
         foreach (var grade in new[] { Grade.Wood, Grade.Stone, Grade.EnhancedStone, Grade.Copper, Grade.Iron, Grade.EnhancedCrystal })
         {
             pack.Add(new Item(Gear.Pick, grade));
-            Assert.True(Tools.Toil(Tile.Stone, pack) < last);
-            last = Tools.Toil(Tile.Stone, pack);
+            Assert.True(Tools.Toil(Tile.Stone, pack, able) < last);
+            last = Tools.Toil(Tile.Stone, pack, able);
         }
         pack.Add(new Item(Gear.Pick, Grade.Stone));
-        Assert.Equal(last, Tools.Toil(Tile.Stone, pack));
-        Assert.Equal(2, Tools.Toil(Tile.Wood, pack)); // A pick is no axe.
+        Assert.Equal(last, Tools.Toil(Tile.Stone, pack, able));
+        Assert.True(Tools.Toil(Tile.Stone, pack, new Character()) > last);
+        Assert.Equal(2, Tools.Toil(Tile.Wood, pack, able)); // A pick is no axe.
     }
 
     [Fact]
@@ -195,12 +229,15 @@ public class CraftTests
         {
             var realm = Any.NewRealm();
             var (ash, birch) = (Any.Enter(realm, "ash"), Any.Enter(realm, "birch"));
+            Any.School(ash.Journey.Character, CharacterClass.Fighter, (AttributeKind.Strength, 13));
+            Any.School(birch.Journey.Character, CharacterClass.Warden, (AttributeKind.Toughness, 13), (AttributeKind.Agility, 13));
             if (has && !with.IsNothing) ash.Journey.Pack.Add(with);
             if (against is { } grade) foreach (var piece in new[] { Gear.Helm, Gear.Mail, Gear.Boots }) birch.Journey.Pack.Add(new Item(piece, grade));
             Settle(realm, ash, birch);
             birch.Journey.Body.State = birch.Journey.Body.State with { X = ash.Journey.Body.X + 1.5 };
+            var before = birch.Journey.Health;
             realm.Act(ash, new Intent { Holding = with, Strike = new Spot(birch.Journey.Body.Column, (int)birch.Journey.Body.Waist) });
-            return Journey.FullHealth - birch.Journey.Health;
+            return before - birch.Journey.Health;
         }
     }
 
@@ -209,6 +246,7 @@ public class CraftTests
     {
         var realm = Any.NewRealm();
         var (ash, birch, cedar) = (Any.Enter(realm, "ash"), Any.Enter(realm, "birch"), Any.Enter(realm, "cedar"));
+        Any.School(ash.Journey.Character, CharacterClass.Fighter, (AttributeKind.Strength, 13));
         ash.Journey.Pack.Add(new Item(Gear.Sword, Grade.EnhancedCrystal));
         Settle(realm, ash, birch, cedar);
         var beast = realm.Loose(BeastKind.Tusker, Any.Middle, ash.Journey.Body.X + 2, ash.Journey.Body.Feet);
@@ -216,6 +254,15 @@ public class CraftTests
         for (var n = 0; n < 60 && beast.Health > 0; n++) foreach (var t in new[] { birch, ash }) realm.Act(t, new Intent { Holding = new Item(Gear.Sword, Grade.EnhancedCrystal), Strike = new Spot(beast.Body.Column, (int)beast.Body.Waist) });
         Assert.True(beast.Health <= 0);
         Assert.Equal((3, 3, 0), (ash.Journey.Pack[Good.Hide], birch.Journey.Pack[Good.Hide], cedar.Journey.Pack[Good.Hide]));
+        Assert.Equal((beast.Experience, 0), (birch.Journey.Character.Experience, cedar.Journey.Character.Experience));
+    }
+
+    /// <summary>Someone who can use any tool there is.</summary>
+    private static Character Able()
+    {
+        var able = new Character();
+        Any.School(able, CharacterClass.Smith, (AttributeKind.Skill, Grade.EnhancedCrystal.Asks()));
+        return able;
     }
 
     private static void Settle(Realm realm, params Traveller[] all)
