@@ -216,4 +216,49 @@ public class MachineTests
         Assert.Equal((true, Tile.Wood), (wheel.IsSettled, birch.Lands!.At(Table.Middle, 11)[floor - 13]));
         AssertAlike(table, floor, ash, birch, cedar);
     }
+
+    [Fact]
+    public void More_wheels_than_one_message_may_tell_of_leave_everyone_playing_and_seeing_all_of_them()
+    {
+        using var table = new Table();
+        var (lands, id) = (table.Realm.Lands, Table.Middle);
+        const int side = 55, high = 20;
+        var floor = Enumerable.Range(-side, 2 * side + 1).Min(x => lands.At(id, x).Surface) - 5;
+        // One wire runs through every wheel, down to a button.
+        for (var x = -side; x <= side; x++)
+            for (var up = 3; up < 3 + high; up++)
+            {
+                lands.Fit(id, x, floor - up, Fitting.Of(Part.WallSpinner, hasWire: true, hasWall: true));
+                lands.Build(MachineKind.Wheel, id, new Spot(x, floor - up), [((0, 0), Tile.Wood)]);
+            }
+        var button = new Spot(0, floor - 1);
+        lands.Fit(id, 0, floor - 2, Fitting.Of(Part.None, hasWire: true, hasWall: true));
+        lands.Fit(id, button.X, button.Row, Fitting.Of(Part.Button, hasWire: true, hasWall: true));
+        for (var x = -2; x <= 2; x++) lands.Change(id, x, floor + 1, Tile.Brick);
+        Assert.InRange(lands.Machines.All.Count, Wire.MostAtOnce + 1, int.MaxValue);
+        var (ash, birch) = (table.SeatOwner("ash"), table.Seat("birch", () => 4));
+        table.Run(30);
+        // Told of them together. A message for each would be more than a real link lets wait.
+        Assert.Equal(lands.Machines.All.Count, birch.Lands!.Machines.All.Count);
+        Assert.InRange(table.MessagesTo(birch), 1, 100);
+        Stand(table["ash"], 0.5, floor + 1);
+        Stand(table["birch"], 1.5, floor + 1);
+        table.Run(20);
+        ash.Work(button);
+        table.Run(60);
+        Assert.All(lands.Machines.All, m => Assert.False(m.IsSettled));
+        foreach (var guest in new[] { ash, birch })
+        {
+            Assert.Equal((GuestState.Inside, null), (guest.State, guest.Ending));
+            foreach (var wheel in lands.Machines.All)
+            {
+                var seen = guest.Lands!.Machines[wheel.Number]!.Motion;
+                Assert.False(seen.IsSettled);
+                Assert.InRange((seen.Progress - wheel.Motion.Progress + 1) % 1, 0, 0.06);
+            }
+        }
+        ash.Work(button);
+        table.Run(60 * 6);
+        foreach (var guest in new[] { ash, birch }) Assert.Equal(lands.Machines.All.Select(m => (m.Number, m.Motion)), guest.Lands!.Machines.All.Select(m => (m.Number, m.Motion)));
+    }
 }

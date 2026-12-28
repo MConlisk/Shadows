@@ -62,8 +62,8 @@ public abstract record Tell
     public sealed record Edit(DimensionId Id, int X, int Row, Tile Tile) : Tell;
     /// <summary>What is on the wall of one square now.</summary>
     public sealed record Fit(DimensionId Id, int X, int Row, Fitting Fitting) : Tell;
-    /// <summary>Something that can move, all of it, as it is now.</summary>
-    public sealed record MachineIs(Machine Machine) : Tell;
+    /// <summary>Things that can move, all of each, as they are now.</summary>
+    public sealed record MachinesAre(IReadOnlyList<Machine> Machines) : Tell;
     /// <summary>The last of it has been taken down.</summary>
     public sealed record MachineGone(int Number) : Tell;
     /// <summary>A stronghold, as it is now. Whatever else you knew of its holders' claims is over.</summary>
@@ -91,11 +91,12 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 10;
+    public const int Protocol = 11;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
-    private const int MostOthers = 2000;
+    /// <summary>The most people, beasts or machines a host may tell of in one message. A guest takes any more for a mistake, and leaves.</summary>
+    public const int MostAtOnce = 2000;
     /// <summary>Where a beast's kind would be, for something nobody is any more.</summary>
     private const byte Bundle = 255;
 
@@ -153,7 +154,7 @@ public static class Wire
             case Tell.CharacterIs m: w.Write((byte)15); SavedRealm.WriteCharacter(w, m.Character); break;
             case Tell.CompanyIs m: w.Write((byte)16); w.Write((ushort)m.People.Count); foreach (var p in m.People) { w.Write(p.Name); w.Write((byte)p.Bond); w.Write(p.IsHere); w.Write(p.HasTeam); } break;
             case Tell.Fit m: w.Write((byte)17); w.Write(m.Id.Code); w.Write((ushort)m.X); w.Write((ushort)m.Row); w.Write(m.Fitting.Code); break;
-            case Tell.MachineIs m: w.Write((byte)18); w.Write(m.Machine.Number); SavedRealm.WriteMachine(w, m.Machine, m.Machine.Motion); break;
+            case Tell.MachinesAre m: w.Write((byte)18); w.Write((ushort)m.Machines.Count); foreach (var one in m.Machines) { w.Write(one.Number); SavedRealm.WriteMachine(w, one, one.Motion); } break;
             case Tell.MachineGone m: w.Write((byte)19); w.Write(m.Number); break;
             case Tell.BeltIs m: w.Write((byte)20); SavedRealm.WriteBelt(w, m.Belt); break;
             default: throw new ArgumentOutOfRangeException(nameof(tell));
@@ -204,9 +205,9 @@ public static class Wire
         13 => new Tell.Said(r.ReadString(), r.ReadString()),
         14 => new Tell.ChestIs(r.ReadBoolean() ? SavedRealm.ReadChest(r) : null),
         15 => new Tell.CharacterIs(SavedRealm.ReadCharacter(r)),
-        16 => new Tell.CompanyIs(Many(r, r.ReadUInt16(), MostOthers, r => new Person(r.ReadString(), One<Bond>(r), r.ReadBoolean(), r.ReadBoolean()))),
+        16 => new Tell.CompanyIs(Many(r, r.ReadUInt16(), MostAtOnce, r => new Person(r.ReadString(), One<Bond>(r), r.ReadBoolean(), r.ReadBoolean()))),
         17 => new Tell.Fit(SavedRealm.Id(r), Below(r.ReadUInt16(), Land.Width), Below(r.ReadUInt16(), Column.Height), Fitted(r)),
-        18 => new Tell.MachineIs(SavedRealm.ReadMachine(r, r.ReadInt32())),
+        18 => new Tell.MachinesAre(Many(r, r.ReadUInt16(), MostAtOnce, r => SavedRealm.ReadMachine(r, r.ReadInt32()))),
         19 => new Tell.MachineGone(r.ReadInt32()),
         20 => new Tell.BeltIs(SavedRealm.ReadBelt(r)),
         _ => throw new InvalidDataException("No host says that."),
@@ -311,8 +312,8 @@ public static class Wire
             stamps.AddRange(Enumerable.Repeat(id, length));
         }
         var (health, fallen) = ((float)Real(r.ReadSingle()), (float)Real(r.ReadSingle()));
-        var moving = Many(r, r.ReadUInt16(), MostOthers, r => (r.ReadInt32(), SavedRealm.ReadMotion(r)));
-        var others = Many(r, r.ReadUInt16(), MostOthers, r =>
+        var moving = Many(r, r.ReadUInt16(), MostAtOnce, r => (r.ReadInt32(), SavedRealm.ReadMotion(r)));
+        var others = Many(r, r.ReadUInt16(), MostAtOnce, r =>
         {
             var (id, kind) = (r.ReadInt32(), r.ReadByte());
             if (kind is > 0 and not Bundle && !Enum.IsDefined((BeastKind)(kind - 1))) throw new InvalidDataException("There is no such beast.");

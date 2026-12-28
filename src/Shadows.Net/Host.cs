@@ -58,8 +58,8 @@ public sealed class Host : IDisposable
         public int CharacterSent { get; set; } = -1;
         public (Chest? Chest, int Changes) ChestSent { get; set; }
         public int CompanySent { get; set; } = -1;
-        /// <summary>How far each machine near them had got when they were last told.</summary>
-        public Dictionary<int, int> Followed { get; } = [];
+        /// <summary>How far each machine near them had got when they were last told, and which tick that was.</summary>
+        public Dictionary<int, (int Changes, long When)> Followed { get; } = [];
         /// <summary>Whose claims they are told of wherever those are: their own, and their team's as they last heard who was in it.</summary>
         public HashSet<string> Ours { get; } = [];
 
@@ -73,7 +73,7 @@ public sealed class Host : IDisposable
         realm.Told += (who, notice) => _sessions.Find(s => s.Traveller == who)?.Send(new Tell.Told(notice));
         realm.Lands.Changed += (id, x, row, tile) => Spread(id, s => s.Send(new Tell.Edit(id, x, row, tile)));
         realm.Lands.Fitted += (id, x, row, fitting) => Spread(id, s => s.Send(new Tell.Fit(id, x, row, fitting)));
-        realm.Lands.Built += machine => Spread(machine.Dimension, s => Follow(s, machine));
+        realm.Lands.Built += machine => Spread(machine.Dimension, s => Follow(s, [machine]));
         realm.Lands.Dismantled += machine => Spread(machine.Dimension, s =>
         {
             s.Followed.Remove(machine.Number);
@@ -282,20 +282,19 @@ public sealed class Host : IDisposable
             s.Send(new Tell.QuestsAre(t.Quests.Finished, t.Quests.Taken));
         }
         if (!s.IsOwner && _tick % Beat != 0) return;
-        s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, Moved(s, t), [.. Realm.Around(t)]));
+        s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, Moved(s, t), [.. Realm.Around(t).Take(Wire.MostAtOnce)]));
     }
 
-    /// <summary>Whatever near someone has moved since they were last told where it was.</summary>
+    /// <summary>
+    /// Whatever near someone has moved since they were last told where it was. If that is more than one message may hold,
+    /// what has waited longest goes first and the rest goes next time, so nothing is ever left out for good.
+    /// </summary>
     private List<(int Number, Motion Motion)> Moved(Session s, Traveller t)
     {
-        var moved = new List<(int, Motion)>();
-        foreach (var machine in Realm.MachinesAround(t))
-            if (s.Followed.TryGetValue(machine.Number, out var told) && told != machine.Changes)
-            {
-                s.Followed[machine.Number] = machine.Changes;
-                moved.Add((machine.Number, machine.Motion));
-            }
-        return moved;
+        List<Machine> moved = [.. Realm.MachinesAround(t).Where(m => s.Followed.TryGetValue(m.Number, out var told) && told.Changes != m.Changes)];
+        if (moved.Count > Wire.MostAtOnce) moved = [.. moved.OrderBy(m => s.Followed[m.Number].When).Take(Wire.MostAtOnce)];
+        foreach (var machine in moved) s.Followed[machine.Number] = (machine.Changes, _tick);
+        return [.. moved.Select(m => (m.Number, m.Motion))];
     }
 
     /// <summary>
@@ -337,13 +336,17 @@ public sealed class Host : IDisposable
         if (!s.Known.Add(id)) return;
         s.Send(new Tell.Page(id, Realm.Edits.Pack(id)));
         foreach (var land in Realm.Claims.Strongholds) if (land.Dimension == id) s.Send(new Tell.LandIs(land));
-        foreach (var machine in Realm.Lands.Machines.In(id)) Follow(s, machine);
+        Follow(s, Realm.Lands.Machines.In(id));
     }
 
-    private static void Follow(Session s, Machine machine)
+    /// <summary>Tells a guest of machines, as many to a message as it may hold: one apiece, and a place full of them would be more messages than a link lets wait.</summary>
+    private void Follow(Session s, IEnumerable<Machine> machines)
     {
-        s.Followed[machine.Number] = machine.Changes;
-        s.Send(new Tell.MachineIs(machine));
+        foreach (var some in machines.Chunk(Wire.MostAtOnce))
+        {
+            foreach (var machine in some) s.Followed[machine.Number] = (machine.Changes, _tick);
+            s.Send(new Tell.MachinesAre(some));
+        }
     }
 
     /// <summary>Tells everyone who knows a dimension about a change to it, and all about it to anyone who has only now come to need to.</summary>

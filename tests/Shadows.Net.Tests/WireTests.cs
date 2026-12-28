@@ -82,8 +82,8 @@ public class WireTests
     public void Something_that_moves_arrives_as_it_was_sent_unless_nothing_could_be_built_like_that()
     {
         var pieces = new Dictionary<(int, int), Tile> { [(0, 0)] = Tile.Platform, [(-1, 0)] = Tile.Platform, [(-1, -1)] = Tile.Glass };
-        var bytes = Wire.Write(new Tell.MachineIs(Machine.From(7, MachineKind.Platform, Table.Middle, false, new Motion(new Spot(3, 200)) { Progress = 0.25, Goal = new Spot(3, 190), IsSettled = false }, [.. pieces.Select(p => (p.Key, p.Value))])!));
-        var back = Assert.IsType<Tell.MachineIs>(Wire.ReadTell(bytes)).Machine;
+        var bytes = Wire.Write(new Tell.MachinesAre([Machine.From(7, MachineKind.Platform, Table.Middle, false, new Motion(new Spot(3, 200)) { Progress = 0.25, Goal = new Spot(3, 190), IsSettled = false }, [.. pieces.Select(p => (p.Key, p.Value))])!]));
+        var back = Assert.Single(Assert.IsType<Tell.MachinesAre>(Wire.ReadTell(bytes)).Machines);
         Assert.Equal((7, MachineKind.Platform, Table.Middle, 0.25), (back.Number, back.Kind, back.Dimension, back.Motion.Progress));
         Assert.Equal(pieces.OrderBy(p => p.Key), back.Pieces.OrderBy(p => p.Key));
         // The same, but with the last block a square too far off to be joined on, or one that can't be carried.

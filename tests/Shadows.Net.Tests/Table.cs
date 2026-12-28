@@ -11,6 +11,7 @@ internal sealed class SlowLink(ILink link, Func<int> ticks) : ILink
     private long _now;
 
     public long Received { get; private set; }
+    public int Messages { get; private set; }
 
     public void Tick()
     {
@@ -28,6 +29,7 @@ internal sealed class SlowLink(ILink link, Func<int> ticks) : ILink
     {
         message = _in.TryPeek(out var next) && next.Due <= _now ? _in.Dequeue().Message : null;
         Received += message?.Length ?? 0;
+        Messages += message is null ? 0 : 1;
         return message is not null;
     }
 
@@ -68,6 +70,8 @@ internal sealed class Table : IDisposable
         _guests.Add((guest, null));
         return guest;
     }
+
+    public int MessagesTo(Guest guest) => _guests.Single(g => g.Guest == guest).Link!.Messages;
 
     public long ReceivedBy(Guest guest) => _guests.Single(g => g.Guest == guest).Link!.Received;
 

@@ -200,7 +200,7 @@ public sealed class Guest : IDisposable
                 break;
             case Tell.Edit m: Lands?.Change(m.Id, m.X, m.Row, m.Tile); break;
             case Tell.Fit m: Lands?.Fit(m.Id, m.X, m.Row, m.Fitting); break;
-            case Tell.MachineIs m: Lands?.Put(m.Machine); break;
+            case Tell.MachinesAre m: foreach (var machine in m.Machines) Lands?.Put(machine); break;
             case Tell.MachineGone m: Lands?.Remove(m.Number); break;
             case Tell.LandIs m:
                 foreach (var claim in m.Land.Claims) Claims.Remove(claim.Holder);

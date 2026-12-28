@@ -13,6 +13,8 @@ public sealed class Circuit
     public List<Spot> Parts { get; } = [];
     /// <summary>Where its power comes from, or null if no generator touches it.</summary>
     public Mains? Mains { get; internal set; }
+    /// <summary>Whether it was on when that was last worked out, and what the count of changes was then.</summary>
+    internal (int At, bool IsOn)? Known { get; set; }
 }
 
 /// <summary>
@@ -85,6 +87,8 @@ public sealed class Layout
 
     private bool IsOn(Circuit circuit)
     {
+        // Everything on a wire asks this every tick. Going through all of it each time, a long wire would hold up the world.
+        if (circuit.Known is { } known && known.At == _edits.Changes) return known.IsOn;
         var (on, noticed) = (false, false);
         foreach (var spot in circuit.Parts)
         {
@@ -93,6 +97,7 @@ public sealed class Layout
             if (fitting.Part == Part.Button) on = !on;
             else if (fitting.Part.IsDetector()) noticed = true;
         }
+        circuit.Known = (_edits.Changes, on != noticed);
         return on != noticed;
     }
 
