@@ -652,7 +652,8 @@ public sealed class Journey
         return false;
     }
 
-    private bool Near(Spot s)
+    /// <summary>Within arm's length.</summary>
+    public bool Near(Spot s)
     {
         var (dx, dy) = (s.X + 0.5 - Body.X, s.Row + 0.5 - Body.Waist);
         return dx * dx + dy * dy <= ArmsLength * ArmsLength;

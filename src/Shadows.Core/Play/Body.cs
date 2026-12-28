@@ -50,6 +50,8 @@ public sealed class Body(double x, double feet, Build build)
     public int Column => (int)Math.Floor(X);
     /// <summary>The middle, up and down.</summary>
     public double Waist => Feet - Build.Height / 2;
+    /// <summary>What they can see is seen from here.</summary>
+    public double Eyes => Feet - Build.Height * 0.86;
 
     public BodyState State
     {

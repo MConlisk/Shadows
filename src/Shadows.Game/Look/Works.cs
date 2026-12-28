@@ -10,10 +10,14 @@ namespace Shadows.Game.Look;
 /// <summary>One block of a machine as it is this moment.</summary>
 /// <param name="Middle">In squares.</param>
 /// <param name="IsResting">It fills a square of the land, which is lit and stood on like any other.</param>
-internal readonly record struct Carried(Machine Machine, (int Dx, int Dy) Off, Tile Tile, (double X, double Row) Middle, Pose Pose, bool IsResting);
+internal readonly record struct Carried(Machine Machine, (int Dx, int Dy) Off, Tile Tile, (double X, double Row) Middle, Pose Pose, bool IsResting)
+{
+    /// <summary>The square that most of it is in.</summary>
+    public Spot Square => new((int)Math.Floor(Middle.X), (int)Math.Floor(Middle.Row));
+}
 
 /// <summary>Draws what makes buildings work: the parts on the walls, the wire between them, and whatever they set moving.</summary>
-internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks)
+internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks, Vision vision)
 {
     private const int U = Sheet.Unit;
     /// <summary>How thin something is when it is edge on.</summary>
@@ -73,7 +77,7 @@ internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks)
             for (var row = Math.Max(0, top); row < top + tall; row++)
             {
                 var fitting = column.FittingAt(row);
-                if (fitting.Part == Part.None) continue;
+                if (fitting.Part == Part.None || vision[x, row] <= 0) continue;
                 var (px, py) = (x * U - view.Corner.X, row * U - view.Corner.Y);
                 switch (fitting.Part)
                 {
@@ -125,6 +129,7 @@ internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks)
         var underfoot = _carried.Find(c => c is { IsResting: false, Machine.RunsOnTrack: true } && c.Tile.IsSolid() && Math.Abs(c.Middle.Row - 0.5 - body.Feet) < 0.02 && Math.Abs(c.Middle.X - body.X) < 1).Machine;
         foreach (var piece in _carried)
         {
+            if (!IsSeen(piece)) continue;
             var (machine, (dx, dy), tile) = (piece.Machine, piece.Off, piece.Tile);
             // Whatever you ride keeps still under you: rounded by itself, it would shake as the two of you went along.
             var x = machine == underfoot ? Math.Floor(body.X * U) + Math.Round((piece.Middle.X - body.X) * U) : machine.RunsOnTrack ? Math.Floor((piece.Middle.X - 0.5) * U) + U / 2 : piece.Middle.X * U;
@@ -139,9 +144,11 @@ internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks)
         }
         // The pin that a bridge or a wheel turns on goes through the front of it.
         foreach (var piece in _carried)
-            if (piece.Machine.IsPinned && piece.Off == (0, 0))
+            if (piece.Machine.IsPinned && piece.Off == (0, 0) && IsSeen(piece))
                 batch.Draw(sheet.Texture, new Vector2((float)(piece.Middle.X * U - 2 - view.Corner.X), (float)(piece.Middle.Row * U - 2 - view.Corner.Y)), Sheet.Pin, Color.White);
     }
+
+    private bool IsSeen(in Carried piece) => vision[piece.Square.X, piece.Square.Row] > 0;
 
     /// <summary>What a button or a detector shows in the dark while it is doing something, and the fire in a burner.</summary>
     public void DrawGlow(Journey journey, View view, int left, int top, int wide, int tall, double time)
@@ -151,20 +158,23 @@ internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks)
             var column = journey.ColumnAt(x);
             for (var row = Math.Max(0, top); row < top + tall; row++)
             {
-                if (column.FittingAt(row) is not { IsOn: true } on || !column[row].IsOpen()) continue;
+                if (column.FittingAt(row) is not { IsOn: true } on || !column[row].IsOpen() || vision[x, row] is not (> 0 and var seen)) continue;
                 var (px, py) = (x * U - view.Corner.X, row * U - view.Corner.Y);
-                if (on.Part.IsSwitch()) Box(px + 3, py + 3, 2, 2, Sheet.LensOf(on.Part));
-                else if (on.Part == Part.SolarPanel) Box(px + 3, py + 4, 2, 1, Sheet.LensOf(Part.Button));
+                if (on.Part.IsSwitch()) Box(px + 3, py + 3, 2, 2, Sheet.LensOf(on.Part) * seen);
+                else if (on.Part == Part.SolarPanel) Box(px + 3, py + 4, 2, 1, Sheet.LensOf(Part.Button) * seen);
                 else if (on.Part == Part.Burner)
                 {
-                    Box(px, py + 1, 4, 3, new Color(236, 112, 44));
-                    for (var n = 0; n < 4; n++) Box(px + n, py + 4 - (1 + (int)(Noise.Unit(17, n, (int)(time * 9)) * 2.99f)), 1, 2, new Color(255, 206, 96));
+                    Box(px, py + 1, 4, 3, new Color(236, 112, 44) * seen);
+                    for (var n = 0; n < 4; n++) Box(px + n, py + 4 - (1 + (int)(Noise.Unit(17, n, (int)(time * 9)) * 2.99f)), 1, 2, new Color(255, 206, 96) * seen);
                 }
             }
         }
     }
 
-    /// <summary>All the wire there is, over everything and never in the dark, for whoever has a cutter in hand.</summary>
+    /// <summary>
+    /// The wire, over everything and never in the dark, for whoever has a cutter in hand. Within reach of it they find what
+    /// runs through a wall or under a floor as well.
+    /// </summary>
     public void DrawWires(Journey journey, Lands lands, View view, int left, int top, int wide, int tall, double time)
     {
         var beat = 0.8f + 0.2f * MathF.Sin((float)time * 6);
@@ -174,7 +184,7 @@ internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks)
             for (var row = Math.Max(0, top); row < top + tall; row++)
             {
                 var fitting = column.FittingAt(row);
-                if (!fitting.HasWire) continue;
+                if (!fitting.HasWire || (vision[x, row] <= 0 && !journey.Near(new Spot(x, row)))) continue;
                 var (px, py) = (x * U + 3 - view.Corner.X, row * U + 3 - view.Corner.Y);
                 var ink = IsLive(lands.LayoutOf(column.Dimension), new Spot(x, row)) ? Live * beat : Copper;
                 foreach (var (dx, dy) in Sides)

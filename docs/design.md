@@ -16,6 +16,7 @@
 - You can walk without shifting. That is how you gather and build.
 - Every dimension is made from its combination alone, is a decent size, and has caves and land of its own.
 - Other players can be seen, faded, up to four clicks away along any dial.
+- What your character can't see, you can't see either.
 
 ## A combination is a place on a map, not a random seed
 
@@ -53,6 +54,28 @@ by side, and you walk from one into the next.
 - Sight is 48 columns each way for everyone. A wide monitor sees no further, so it shifts no slower.
 - Digging and building change the dimension of the column they happen in, even in the middle of a shift.
 - You can only set down a claim stone when one dimension is all you can see.
+
+## What you can see
+
+Only what your character can see is drawn: whatever a straight line from their eyes comes to with nothing in the way.
+
+![The same yard, seen by somebody indoors and by somebody outside](sight.png)
+
+| | |
+|---|---|
+| Stops the eye | earth, rock, walls and floors, a shut door, a drawbridge that is up, a platform or a cart on its way past |
+| Doesn't | glass, water, trees, ladders, lamps, furniture, a door that somebody stands in, the sails of a windmill |
+
+- Walls and rock show the side of them that you can see. The light goes a little way in behind it, but only ever onto more of
+  the same, so it never gives away ore or a cave.
+- Beasts, people, their names and whatever lies about are hidden with the land they stand on.
+- What is out of sight is not the same as what is dark. A cave can be in full view and still too dark to make out.
+- Within arm's length, a wire cutter finds wire inside walls and under floors.
+- Nothing is remembered: a room you have left is as dark as one you never saw.
+
+`Eyeshot` works it out afresh for each picture, by going along four lines to each square, one to near each of its corners. So a
+square can be seen in part, and edges are soft. It takes 2 to 3 ms.
+
 
 ## Claims
 
@@ -334,6 +357,8 @@ after you have moved. The host only has to say when something sets off, stops or
 
 Lamps on a wire and elevators need power, and carts need coal. Drawbridges, gates and everything that spins need neither.
 
+![An elevator setting off, with a coal burner alight beside it](power.png)
+
 | Makes power | How much | Where |
 |---|---|---|
 | Coal burner | 12 | anywhere, with coal in it. One coal lasts two minutes |
@@ -385,6 +410,8 @@ Which lamps are lit is worked out by everyone from what is on the walls, so the 
 | 5 | the land as it always was |
 
 ![The same stronghold from no clicks away to five](echoes.png)
+
+*Cut open to show the inside. A player would see only the outside of it from here.*
 
 There are 24 neighbours one click away, and thousands within four. Copying a house into all of them would be hopeless, so
 **nothing is copied**. The house is stored once, where it was built. When a column of land is made in some other
@@ -501,7 +528,7 @@ the one player they held.
 ## Where it stands
 
 Working: finding, shifting, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
-quests, beasts, fighting, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, four rows to arrange it in, teams, wire, buttons, detectors and
+quests, beasts, fighting, seeing only what can be seen, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, four rows to arrange it in, teams, wire, buttons, detectors and
 everything they move, power, windmills that grind, both modes, hosting, joining, talking, saving.
 
 Not started: hunger, peaceful animals, flowing water, falling sand, sound.
@@ -510,6 +537,8 @@ Known limits:
 
 - A host saves the whole world at once. A very large one would pause for a moment every 30 seconds.
 - Whoever runs a host can see and change anything in its world. Join people you trust to be fair.
+- What is out of sight is hidden by the game and not by the host, which still says where everyone nearby is. A changed copy of the game
+  could show it.
 - There is no list of hosts to browse. Addresses are passed on by hand.
 
 ## Still to decide
@@ -530,6 +559,8 @@ These are placeholders until they are chosen properly:
   what it costs are guesses.
 - **How power works.** Coal, wind, sun and water for lamps and elevators, fuel for carts, and a grinder turned by the wind were chosen. That a generator only has to
   touch a wire, how much each makes and takes, that the fuel is coal, that drawbridges and gates need none, and what the grinder makes of what are guesses.
+- **What can be seen.** That only what your character can see is drawn was chosen. What stops the eye, how far the light goes into a wall, and that
+  nothing is remembered once it is out of sight are guesses.
 - **What is to hand.** Four rows of ten, with Shift, Ctrl, Alt and nothing, was chosen. Where new things go by themselves is a guess.
 - **How much land each quest is worth,** and how many it takes. Now 3 to 12 squares each side a quest, up to 256.
 - **The beasts.** Their kinds, names, strength and homes.

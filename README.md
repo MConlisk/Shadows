@@ -7,7 +7,11 @@ Each has sixteen notches, so there are 281,474,976,710,656 dimensions. Hold a di
 changes notch by notch: you are walking through shadow. Let go and you stay where you are, to dig, build and make
 the place your own.
 
-Whatever you build shows in the dimensions around it, a little more worn with every click:
+You see only what your character can see. Walls, hills and shut doors hide what is behind them, people and beasts too:
+
+![The same yard, seen by somebody indoors and by somebody outside](docs/sight.png)
+
+Whatever you build shows in the dimensions around it, a little more worn with every click. Here it is cut open, to show the inside:
 
 ![A stronghold, then a cave with timbers, a smaller cave, a hill, and flat land](docs/echoes.png)
 
@@ -41,7 +45,9 @@ strangers. The wire that joins them shows only to a builder with a wire cutter i
 
 ![A drawbridge on its way up, a windmill going round, an elevator, and the wire that joins it all](docs/works.png)
 
-Coal, wind, sun and water power the lamps and elevators, carts run on coal, and a windmill grinds stone into sand.
+Coal, wind, sun and water power the lamps and elevators, carts run on coal, and a windmill grinds stone into sand:
+
+![An elevator setting off, with a coal burner alight beside it](docs/power.png)
 
 Four rows of ten things are always at your fingertips, arranged however you like: one for building, say, one for fighting and one
 for machines:
