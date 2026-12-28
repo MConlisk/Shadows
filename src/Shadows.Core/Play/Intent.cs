@@ -3,9 +3,6 @@ using Shadows.Core.Worlds;
 
 namespace Shadows.Core.Play;
 
-/// <summary>One square, by column and row.</summary>
-public readonly record struct Spot(int X, int Row);
-
 /// <summary>A dial being held, and which way it is pushed.</summary>
 public readonly record struct Turning(Dial Dial, int Way);
 

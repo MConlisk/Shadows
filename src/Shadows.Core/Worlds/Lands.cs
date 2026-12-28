@@ -5,7 +5,7 @@ namespace Shadows.Core.Worlds;
 
 /// <summary>
 /// Every dimension as it stands now: land made on demand, then the echoes of what is built nearby in shadow, then what
-/// people have really done here. Each layer covers the one before.
+/// people have really done here, and then whatever machines are at rest on it. Each layer covers the one before.
 /// </summary>
 public sealed class Lands
 {
@@ -22,6 +22,7 @@ public sealed class Lands
     private readonly Dictionary<(DimensionId Id, int X), Entry> _columns = [];
     private readonly Dictionary<DimensionId, Survey> _surveys = [];
     private readonly Dictionary<DimensionId, IReadOnlyList<Building>> _buildings = [];
+    private readonly Dictionary<DimensionId, Layout> _layouts = [];
     private long _clock;
 
     private sealed class Entry(Column natural)
@@ -43,7 +44,18 @@ public sealed class Lands
     /// <summary>Raised with every square anyone changes.</summary>
     public event Action<DimensionId, int, int, Tile>? Changed;
 
+    /// <summary>Raised with every change to what is on a wall.</summary>
+    public event Action<DimensionId, int, int, Fitting>? Fitted;
+
+    /// <summary>Raised when a machine is built, or has a block more or less. Not when it moves.</summary>
+    internal event Action<Machine>? Built;
+
+    /// <summary>Raised when the last of a machine is taken down.</summary>
+    internal event Action<Machine>? Dismantled;
+
     public Town Town => _land.Town;
+
+    public MachineBook Machines { get; } = new();
 
     public Column At(DimensionId id, int x)
     {
@@ -68,6 +80,101 @@ public sealed class Lands
         Changed?.Invoke(id, Land.Around(x), row, tile);
     }
 
+    /// <summary>How the parts in one dimension hang together.</summary>
+    public Layout LayoutOf(DimensionId id)
+    {
+        if (!_layouts.TryGetValue(id, out var layout)) _layouts[id] = layout = new Layout(_edits, id);
+        return layout;
+    }
+
+    /// <summary>Changes what is on the wall of a square. None of that is any part of the land, so nothing has to be made again.</summary>
+    public void Fit(DimensionId id, int x, int row, Fitting fitting)
+    {
+        x = Land.Around(x);
+        var before = _edits.FittingAt(id, x, row);
+        _edits.Fit(id, x, row, fitting);
+        // A button that is pressed changes nothing about what it is wired to.
+        if (before.Switch(false) != fitting.Switch(false)) _layouts.Remove(id);
+        if (_columns.TryGetValue((id, x), out var entry)) entry.Now?.Fit(row, fitting);
+        Fitted?.Invoke(id, x, row, fitting);
+    }
+
+    /// <summary>Sets a whole machine down at once, at rest, on the track or the rotator it is to run on.</summary>
+    public Machine Build(MachineKind kind, DimensionId id, Spot at, IReadOnlyCollection<((int Dx, int Dy) Off, Tile Tile)> pieces, bool isUpright = false)
+    {
+        var layout = LayoutOf(id);
+        var machine = Machine.From(Machines.NextNumber, kind, id, isUpright, new Motion(Track.Folded(at)), pieces);
+        if (machine is null || layout.PartAt(at.X, at.Row) != Machine.PartFor(kind)) throw new ArgumentException("Nothing like that would hang together there.", nameof(pieces));
+        foreach (var square in machine.Pieces.Keys.Select(p => machine.SquareOf(p, layout)))
+            if (square.Row is < 1 or >= Column.Height || !At(id, square.X)[square.Row].IsOpen()) throw new ArgumentException($"There is something at {square} already.", nameof(at));
+        Put(machine);
+        Built?.Invoke(machine);
+        return machine;
+    }
+
+    /// <summary>Puts a block on a machine, or builds a machine with this for its first block.</summary>
+    internal Machine Join(DimensionId id, Joint joint, Tile tile)
+    {
+        var machine = joint.To;
+        if (machine is null) Machines.Add(machine = new Machine(Machines.NextNumber, joint.Kind, id, joint.IsUpright, new Motion(Track.Folded(joint.At)), [(joint.Off, tile)]));
+        else machine.Add(joint.Off, tile);
+        Refresh(machine);
+        Built?.Invoke(machine);
+        return machine;
+    }
+
+    /// <summary>Takes a block off a machine. Returns that and everything else that came away with it.</summary>
+    internal IReadOnlyList<((int Dx, int Dy) Off, Tile Tile)> Detach(Machine machine, (int Dx, int Dy) off)
+    {
+        // What it covers has to be seen again, so this is asked before there is less of it.
+        Refresh(machine);
+        var gone = machine.Take(off);
+        if (machine.Pieces.Count > 0) Built?.Invoke(machine);
+        else
+        {
+            Machines.Remove(machine.Number);
+            Dismantled?.Invoke(machine);
+        }
+        return gone;
+    }
+
+    /// <summary>Has a machine be somewhere else, or going some other way.</summary>
+    internal void Move(Machine machine, Motion to)
+    {
+        var wasShown = machine.IsShown;
+        if (wasShown && !(to.IsSettled && to.At == machine.Motion.At && to.IsTurned == machine.Motion.IsTurned && to.Way == machine.Motion.Way)) Refresh(machine);
+        machine.Motion = to;
+        machine.Changes++;
+        if (machine.IsShown) Refresh(machine);
+    }
+
+    /// <summary>Takes a host's or a save's word for a machine, in place of any that goes by the same number.</summary>
+    internal void Put(Machine machine)
+    {
+        Remove(machine.Number);
+        Machines.Add(machine);
+        Refresh(machine);
+    }
+
+    internal void Remove(int number)
+    {
+        if (Machines[number] is not { } machine) return;
+        Refresh(machine);
+        Machines.Remove(number);
+    }
+
+    /// <summary>The block of a machine at rest in a square, if that is what fills it.</summary>
+    internal (Machine Machine, (int Dx, int Dy) Off)? CarriedAt(DimensionId id, Spot at)
+    {
+        at = Track.Folded(at);
+        var layout = LayoutOf(id);
+        foreach (var machine in Machines.In(id))
+            if (machine.IsShown)
+                foreach (var off in machine.Pieces.Keys)
+                    if (Track.Folded(machine.SquareOf(off, layout)) == at) return (machine, off);
+        return null;
+    }
+
     /// <summary>Takes in everything changed in one dimension at once, as bytes from a server. False if they aren't sound.</summary>
     public bool TryLoad(DimensionId id, ReadOnlySpan<byte> changes)
     {
@@ -79,12 +186,14 @@ public sealed class Lands
     /// <summary>Lets go of a dimension too far away to matter.</summary>
     public void Unload(DimensionId id)
     {
+        foreach (var machine in Machines.In(id).ToArray()) Machines.Remove(machine.Number);
         _edits.Drop(id);
         Rework(id);
     }
 
     private void Rework(DimensionId id)
     {
+        _layouts.Remove(id);
         _buildings.Remove(id);
         Refresh(0, Land.Width, d => d.ClicksTo(id) <= EchoReach);
     }
@@ -108,7 +217,23 @@ public sealed class Lands
         // Someone may have dug here before the town was thought of.
         if (!Town.Covers(id, x)) _edits.Restore(column);
         foreach (var building in BuildingsIn(id)) building.Shelter(column);
+        foreach (var machine in Machines.In(id)) if (machine.IsShown) Lay(machine, column);
         return column;
+    }
+
+    private void Lay(Machine machine, Column column)
+    {
+        var layout = LayoutOf(machine.Dimension);
+        foreach (var (off, tile) in machine.Pieces)
+            if (machine.SquareOf(off, layout) is var at && Land.Around(at.X) == column.X) column.SetCarried(at.Row, tile);
+    }
+
+    private void Refresh(Machine machine)
+    {
+        if (!machine.IsShown) return;
+        var layout = LayoutOf(machine.Dimension);
+        foreach (var x in machine.Pieces.Keys.Select(off => Land.Around(machine.SquareOf(off, layout).X)).Distinct())
+            if (_columns.TryGetValue((machine.Dimension, x), out var entry)) entry.Now = null;
     }
 
     private IReadOnlyList<Building> BuildingsIn(DimensionId id)
@@ -137,5 +262,6 @@ public sealed class Lands
         var living = _columns.Keys.Select(k => k.Id).ToHashSet();
         foreach (var id in _surveys.Keys.Where(id => !living.Contains(id)).ToList()) _surveys.Remove(id);
         foreach (var id in _buildings.Keys.Where(id => !living.Contains(id)).ToList()) _buildings.Remove(id);
+        foreach (var id in _layouts.Keys.Where(id => !living.Contains(id)).ToList()) _layouts.Remove(id);
     }
 }

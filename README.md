@@ -36,6 +36,11 @@ Chests keep what you don't want to carry. Two set down side by side become one, 
 
 ![A double chest, open over the house it stands in](docs/storage.png)
 
+Builders make buildings that move: elevators, carts, drawbridges and gates, set off by buttons and by detectors that watch for friends or
+strangers. The wire that joins them shows only to a builder with a wire cutter in hand:
+
+![A drawbridge on its way up, an elevator, and the wire that joins it all](docs/works.png)
+
 Before you set out, decide how you look. Everyone else sees you that way, and you can change it whenever you like:
 
 ![Choosing hair, a beard, clothes and their colors for somebody called Hazel](docs/creator.png)
@@ -76,6 +81,9 @@ on your own computer or on a server online.
 | X | take out your weapon, or put it away. With it in hand, left click swings it |
 | C, then right click | set down your claim stone: the land around it is yours. Dig it up to move it. Set beside a teammate's, it adds to theirs |
 | Right click on a chest, or V beside one | open it. Click a thing to move a pile of it across, right click to move one, Shift and click to move them all |
+| Right click on a button, or V near one | press it. A builder can right click a detector to change what it looks for |
+| Left click and right click, with a wire cutter in hand | lay wire, take it up |
+| S, held while building | keep a block from joining whatever moves beside it |
 | V | in town, talk to whoever is beside you, for work or advice. Talking to them again hands in what you have done |
 | G | in a normal world, be let out of someone else's land |
 | P | your team, and who else is here. Ask someone to team up, or say yes to them. L there leaves the team |
@@ -98,6 +106,12 @@ To look at any dimension without touching your save:
 
 ```
 dotnet run -c Release --project src/Shadows.Game -- --visit 5F93-A9B5-9AF4 1000
+```
+
+To try buildings that move, as a builder with parts to spare (nothing is saved):
+
+```
+dotnet run -c Release --project src/Shadows.Game -- --yard
 ```
 
 To see somebody else's stronghold, or its echo up to five clicks away (nothing is saved here either):

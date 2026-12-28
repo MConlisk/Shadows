@@ -1,0 +1,77 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Shadows.Core.Worlds;
+
+namespace Shadows.Game.Look;
+
+/// <summary>How one block is to be drawn, apart from what it is and where.</summary>
+internal readonly record struct Pose()
+{
+    /// <summary>How far round it is, clockwise.</summary>
+    public float Turn { get; init; }
+    /// <summary>Less than 1 one way for something seen partly edge on.</summary>
+    public Vector2 Scale { get; init; } = Vector2.One;
+    public float Shade { get; init; } = 1;
+    /// <summary>For a door, that somebody is in it. For a lamp, that it isn't lit.</summary>
+    public bool IsOther { get; init; }
+}
+
+/// <summary>Draws anything that can be built with, whether it is part of the land or on its way somewhere.</summary>
+internal sealed class Blocks(SpriteBatch batch, Sheet sheet)
+{
+    private const int U = Sheet.Unit;
+
+    /// <param name="roll">Which of the ways of drawing it, for kinds that have several.</param>
+    /// <param name="across">Tells one board from the next.</param>
+    public void Draw(Tile tile, uint roll, int across, in Palette p, Vector2 middle, in Pose pose, bool isDeep = false)
+    {
+        var how = pose;
+        switch (tile)
+        {
+            case Tile.Dirt: Layer(Sheet.Earth(roll), p.Earth); break;
+            case Tile.Turf:
+                Layer(Sheet.Earth(roll), p.Earth);
+                Layer(Sheet.Sod(roll), p.Grass);
+                break;
+            case Tile.Sand: Layer(Sheet.Sand(roll), Color.Lerp(new Color(228, 206, 148), p.Rock, 0.18f)); break;
+            case Tile.Stone: Layer(Sheet.Rock(roll), p.Rock); break;
+            case Tile.Wood: Layer(Sheet.Planks(across), Color.White); break;
+            case Tile.Lamp: Layer(Sheet.Lamp(!how.IsOther), Color.White); break;
+            case Tile.Ladder: Layer(Sheet.Ladder, Color.White); break;
+            case Tile.Brick or Tile.BoundBrick: Layer(Sheet.Brick(tile == Tile.BoundBrick), Color.White); break;
+            case Tile.Glass: Layer(Sheet.Glass, Color.White); break;
+            case Tile.Door: Layer(Sheet.Door(how.IsOther), Color.White); break;
+            case Tile.Platform: Layer(Sheet.Platform, Color.White); break;
+            case Tile.Cart: Layer(Sheet.Cart, Color.White); break;
+            case Tile.Chest or Tile.ChestWest or Tile.ChestEast: Layer(Sheet.Chest(tile), Color.White); break;
+            default:
+                if (tile.Bench() is var (station, level))
+                {
+                    Layer(Sheet.Bench(station, false), Color.White);
+                    Layer(Sheet.Bench(station, true), Icons.TrimOf(station, level));
+                    break;
+                }
+                Layer(Sheet.Rock(roll), isDeep || tile == Tile.Deepstone ? p.DeepRock : p.Rock);
+                if (!tile.IsOre()) break;
+                Layer(Sheet.Ore(roll), Sheet.OreColour(tile));
+                Layer(Sheet.Glint(roll), Color.Lerp(Sheet.OreColour(tile), Color.White, 0.55f));
+                break;
+        }
+
+        // Whatever is bigger than its square stands on the bottom of it, and as far to either side.
+        void Layer(Rectangle from, Color ink) => batch.Draw(sheet.Texture, middle, from, Dim(ink, how.Shade), how.Turn, new Vector2(from.Width / 2f, from.Height - U / 2f), how.Scale, SpriteEffects.None, 0);
+    }
+
+    /// <summary>A thin line along one side of a block, that turns with it.</summary>
+    /// <param name="side">The way out through that side.</param>
+    public void DrawEdge(Vector2 middle, in Pose pose, (int X, int Y) side, Color ink)
+    {
+        var (left, top) = (side.X > 0 ? U / 2 - 1 : -U / 2, side.Y > 0 ? U / 2 - 1 : -U / 2);
+        var (wide, tall) = (side.X == 0 ? U : 1, side.Y == 0 ? U : 1);
+        // A square of white two pixels across, stretched, and hung so that it goes round the middle of the block.
+        var stretch = new Vector2(wide / 2f, tall / 2f);
+        batch.Draw(sheet.Texture, middle, Sheet.White, ink, pose.Turn, new Vector2(-left / stretch.X, -top / stretch.Y), stretch * pose.Scale, SpriteEffects.None, 0);
+    }
+
+    public static Color Dim(Color c, float by) => new((int)(c.R * by), (int)(c.G * by), (int)(c.B * by), c.A);
+}

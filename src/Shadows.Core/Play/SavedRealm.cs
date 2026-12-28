@@ -7,11 +7,11 @@ namespace Shadows.Core.Play;
 /// <summary>A realm and everyone who has ever been in it, as bytes. Land is left out: it is remade from its combination.</summary>
 public static class SavedRealm
 {
-    /// <summary>"SHW", and after it a digit for the version.</summary>
+    /// <summary>"SHW", and after it a digit for the version. After the ninth come whatever characters follow.</summary>
     private const uint Mark = 0x574853;
-    private const int Version = 8;
+    private const int Version = 9;
     /// <summary>The version that first had each of these. Before stones a claim was a whole dimension, with no spot to put one on.</summary>
-    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6, Appearances = 7, Teams = 8;
+    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6, Appearances = 7, Teams = 8, Machines = 9;
     /// <summary>What a job done before there was anything to learn from it counts for now.</summary>
     private const int OldJob = 50;
     private const int Most = 1 << 24;
@@ -40,6 +40,9 @@ public static class SavedRealm
             w.Write(page.Length);
             w.Write(page);
         }
+        // One on its way along a track is kept as if it had stopped at the last square it passed.
+        w.Write(realm.Lands.Machines.All.Count);
+        foreach (var machine in realm.Lands.Machines.All) WriteMachine(w, machine, machine.RunsOnTrack ? machine.Motion.Stopped : machine.Motion);
         var everybody = realm.Everybody().ToArray();
         w.Write(everybody.Length);
         foreach (var r in everybody)
@@ -63,6 +66,8 @@ public static class SavedRealm
             w.Write(bundle.Feet);
             WritePack(w, bundle.Holds);
         }
+        foreach (var ((number, off), chest) in realm.Chests.Riding)
+            if (realm.Lands.Machines[number] is { } machine) chest.Follow(machine.SquareOf(off, realm.Lands.LayoutOf(machine.Dimension)));
         var chests = realm.Chests.Filled.ToArray();
         w.Write(chests.Length);
         foreach (var chest in chests) WriteChest(w, chest);
@@ -82,7 +87,7 @@ public static class SavedRealm
             using var r = new BinaryReader(from, System.Text.Encoding.UTF8, leaveOpen: true);
             var mark = r.ReadUInt32();
             var version = (int)(mark >> 24) - '0';
-            Demand((mark & 0xFFFFFF) == Mark && version is > 0 and < 10, "This isn't a Shadows save.");
+            Demand((mark & 0xFFFFFF) == Mark && version is > 0 and <= 'Z' - '0', "This isn't a Shadows save.");
             Demand(version <= Version, "This save was made by a newer version of the game.");
             Demand(r.ReadInt32() == Land.Version, "This save was made on land from a different version of the game.");
             var seed = r.ReadUInt64();
@@ -106,6 +111,15 @@ public static class SavedRealm
             }
 
             var realm = new Realm(seed, edits, claims, roomy, mode: mode);
+            var filled = new HashSet<(DimensionId, Spot)>();
+            for (var n = version >= Machines ? Count(r) : 0; n > 0; n--)
+            {
+                var kept = ReadMachine(r, realm.Lands.Machines.NextNumber);
+                var layout = realm.Lands.LayoutOf(kept.Dimension);
+                Demand(layout.PartAt(kept.Motion.At.X, kept.Motion.At.Row) == Machine.PartFor(kept.Kind), "Something that moves has nothing to hang from.");
+                Demand((kept.IsSettled || !kept.RunsOnTrack) && kept.Pieces.Keys.All(p => kept.SquareOf(p, layout) is { Row: > 0 and < Column.Height } at && (!kept.IsShown || filled.Add((kept.Dimension, Track.Folded(at))))), "Two things that move are in one place.");
+                realm.Lands.Put(kept);
+            }
             for (var n = shared ? Count(r) : 1; n > 0; n--)
             {
                 var key = shared ? r.ReadString() : Realm.Unkeyed;
@@ -129,6 +143,11 @@ public static class SavedRealm
             for (var n = version >= Chests ? Count(r) : 0; n > 0; n--)
             {
                 var chest = ReadChest(r);
+                if (!chest.IsDouble && realm.Lands.CarriedAt(chest.Dimension, new Spot(chest.X, chest.Row)) is var (machine, off))
+                {
+                    Demand(machine.Pieces[off] == Tile.Chest && realm.Chests.Restore(chest, machine.Number, off), "There is no chest where one was filled.");
+                    continue;
+                }
                 var stands = chest.IsDouble
                     ? edits.At(chest.Dimension, chest.X, chest.Row) == Tile.ChestWest && edits.At(chest.Dimension, chest.X + 1, chest.Row) == Tile.ChestEast
                     : edits.At(chest.Dimension, chest.X, chest.Row) == Tile.Chest;
@@ -204,6 +223,53 @@ public static class SavedRealm
 
     internal static Chest ReadChest(BinaryReader r) =>
         Chest.From(Id(r), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), ReadPack(r)) ?? throw new InvalidDataException("No chest could hold that.");
+
+    internal static void WriteMachine(BinaryWriter w, Machine machine, Motion motion)
+    {
+        w.Write((byte)machine.Kind);
+        w.Write(machine.Dimension.Code);
+        w.Write(machine.IsUpright);
+        WriteMotion(w, motion);
+        w.Write((byte)machine.Pieces.Count);
+        foreach (var ((dx, dy), tile) in machine.Pieces)
+        {
+            w.Write((sbyte)dx);
+            w.Write((sbyte)dy);
+            w.Write((byte)tile);
+        }
+    }
+
+    internal static Machine ReadMachine(BinaryReader r, int number)
+    {
+        var (kind, id, isUpright, motion) = ((MachineKind)r.ReadByte(), Id(r), r.ReadBoolean(), ReadMotion(r));
+        var pieces = new ((int, int), Tile)[r.ReadByte()];
+        for (var n = 0; n < pieces.Length; n++) pieces[n] = ((r.ReadSByte(), r.ReadSByte()), (Tile)r.ReadByte());
+        return Machine.From(number, kind, id, isUpright, motion, pieces) ?? throw new InvalidDataException("Nothing that moves is built like that.");
+    }
+
+    internal static void WriteMotion(BinaryWriter w, Motion motion)
+    {
+        w.Write((ushort)motion.At.X);
+        w.Write((ushort)motion.At.Row);
+        w.Write((byte)((motion.Way > 0 ? 1 : 0) | (motion.IsTurned ? 2 : 0) | (motion.IsSettled ? 4 : 0) | (motion.Goal is null ? 0 : 8)));
+        // At rest there is no more to say.
+        if (motion.IsSettled) return;
+        w.Write(motion.Progress);
+        w.Write(motion.Speed);
+        if (motion.Goal is not { } goal) return;
+        w.Write((ushort)goal.X);
+        w.Write((ushort)goal.Row);
+    }
+
+    internal static Motion ReadMotion(BinaryReader r)
+    {
+        var (at, flags) = (new Spot(r.ReadUInt16(), r.ReadUInt16()), r.ReadByte());
+        var motion = new Motion(at) { Way = (flags & 1) != 0 ? 1 : -1, IsTurned = (flags & 2) != 0 };
+        motion = (flags & 4) != 0 ? motion.Stopped
+            : motion with { IsSettled = false, Progress = r.ReadDouble(), Speed = r.ReadDouble(), Goal = (flags & 8) != 0 ? new Spot(r.ReadUInt16(), r.ReadUInt16()) : null };
+        Demand(flags < 16 && motion.IsSound, "Nothing could move like that.");
+        return motion;
+    }
 
     private static bool IsSomewhere(double x, double feet) => Math.Abs(x) < 1e9 && feet is > -10_000 and <= Column.Height;
 

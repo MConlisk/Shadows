@@ -103,12 +103,13 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
     {
         Tile TileAt(int x, int row) => lands.At(beast.Dimension, x)[row];
         var body = beast.Body;
+        var moving = Machinery.BoxesNear(lands, beast.Dimension, body.X);
         beast.Mood -= dt;
         beast.Stunned -= dt;
         if (beast.Stunned > 0)
         {
-            if (beast.Nature.Flies) body.Fly(TileAt, 0, 0, dt);
-            else body.Step(TileAt, 0, false, false, dt);
+            if (beast.Nature.Flies) body.Fly(TileAt, moving, 0, 0, dt);
+            else body.Step(TileAt, moving, 0, false, false, dt);
             return;
         }
 
@@ -116,8 +117,8 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
             .MinBy(p => Math.Abs(Land.Between(body.X, p.Body.X)));
         var (dx, dy) = prey is null ? (0.0, 0.0) : (Land.Between(body.X, prey.Body.X), prey.Body.Waist - body.Waist);
 
-        if (beast.Nature.Flies) Flutter(beast, TileAt, prey is not null, dx, dy, dt);
-        else Prowl(beast, TileAt, prey is not null, dx, dy, dt);
+        if (beast.Nature.Flies) Flutter(beast, TileAt, moving, prey is not null, dx, dy, dt);
+        else Prowl(beast, TileAt, moving, prey is not null, dx, dy, dt);
 
         // Having struck, it hangs back a moment.
         if (prey is not null && body.Touches(prey.Body) && prey.Hurt(beast.Nature.Harm * Bestiary.Fierceness(beast.Dimension), dx < 0 ? -1 : 1, "", beast.Kind)) beast.Stunned = 0.6;
@@ -126,7 +127,7 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
     /// <summary>Someone who can be reached: in the same dimension, on their feet, and not in the town.</summary>
     public bool IsFair(Journey person, DimensionId from) => person.Here == from && person.Fallen <= 0 && !lands.Town.Covers(person.Here, person.Body.Column);
 
-    private void Prowl(Beast beast, Func<int, int, Tile> tileAt, bool hunting, double dx, double dy, double dt)
+    private void Prowl(Beast beast, Func<int, int, Tile> tileAt, IReadOnlyList<Box> moving, bool hunting, double dx, double dy, double dt)
     {
         var body = beast.Body;
         if (hunting)
@@ -145,18 +146,18 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
         var blocked = beast.Pushing && beast.Way != 0 && body.SpeedX == 0;
         var leap = beast.Kind == BeastKind.Gloamhound && Math.Abs(dx) is > 3 and < 8 && random.NextDouble() < 3 * dt;
         var climb = dy < -3 && Math.Abs(dx) < 7 && random.NextDouble() < 2 * dt;
-        body.Step(tileAt, beast.Way * (hunting ? 1 : 0.5f), hunting, blocked || (hunting && (leap || climb)) || body.SpeedY < 0 || body.Swimming, dt);
+        body.Step(tileAt, moving, beast.Way * (hunting ? 1 : 0.5f), hunting, blocked || (hunting && (leap || climb)) || body.SpeedY < 0 || body.Swimming, dt);
         beast.Pushing = beast.Way != 0;
     }
 
-    private void Flutter(Beast beast, Func<int, int, Tile> tileAt, bool hunting, double dx, double dy, double dt)
+    private void Flutter(Beast beast, Func<int, int, Tile> tileAt, IReadOnlyList<Box> moving, bool hunting, double dx, double dy, double dt)
     {
         if (beast.Mood <= 0) (beast.Way, beast.Mood) = (random.Next(2) * 2 - 1, 0.5 + random.NextDouble());
         var speed = hunting ? beast.Nature.Build.Run : beast.Nature.Build.Walk;
         if (lands.Town.Covers(beast.Dimension, beast.Body.Column + beast.Way * 3)) (hunting, beast.Way) = (false, -beast.Way);
         var far = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
         // Never quite straight at you.
-        if (hunting) beast.Body.Fly(tileAt, dx / far * speed, dy / far * speed + beast.Way * 4, dt);
-        else beast.Body.Fly(tileAt, beast.Way * speed, Math.Clamp(lands.At(beast.Dimension, beast.Body.Column).Surface - 7 - beast.Body.Feet, -3, 3), dt);
+        if (hunting) beast.Body.Fly(tileAt, moving, dx / far * speed, dy / far * speed + beast.Way * 4, dt);
+        else beast.Body.Fly(tileAt, moving, beast.Way * speed, Math.Clamp(lands.At(beast.Dimension, beast.Body.Column).Surface - 7 - beast.Body.Feet, -3, 3), dt);
     }
 }

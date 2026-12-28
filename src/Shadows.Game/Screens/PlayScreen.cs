@@ -72,7 +72,8 @@ internal sealed class PlayScreen : IScreen
             if (journey.Opened is { } chest) Store(guest, journey, chest);
             else if (Panel is { } panel) Choose(guest, journey, panel);
             else if (_shell.Input.Tapped(Keys.Enter)) _draft = "";
-            else if (_shell.Input.RightClicked) TryOpen(guest, journey, Stage.View.SpotAt(_shell.Input.Mouse));
+            // With a wire cutter in hand, that is for taking up wire.
+            else if (_shell.Input.RightClicked && _controls.Held.Item != Item.Cutter) TryUse(guest, journey, Stage.View.SpotAt(_shell.Input.Mouse));
             foreach (var (key, opens) in new (Keys, IPanel)[] { (Keys.T, Stage.Workshop), (Keys.I, Stage.PackPanel), (Keys.K, Stage.CharacterPanel), (Keys.P, Stage.TeamPanel) })
             {
                 if (!_shell.Input.Tapped(key) || journey.Fallen > 0) continue;
@@ -120,9 +121,10 @@ internal sealed class PlayScreen : IScreen
         var aim = _controls.Aim is { } a && Near(journey, a) && !_controls.Held.Fights ? _controls.Aim : null;
         // Before a claim stone is set down, what it would do can be seen.
         var claim = aim is { } set && _want.Holding == Tile.ClaimStone ? journey.ForeseeClaim(set) : null;
-        Stage.Scene.Draw(Stage.Frame, view, new Sights(journey, guest.Claims, lands.Town, [.. journey.InSight(guest.Others)], aim,
+        Stage.Scene.Draw(Stage.Frame, view, new Sights(journey, guest.Claims, lands, [.. journey.InSight(guest.Others)], aim,
             journey.Swing < 1 ? (_swingWay, (float)journey.Swing) : null, Ready(guest.Quests, journey),
-            _talking is null && journey.Fallen <= 0 ? lands.Town.Beside(journey.Here, journey.Body.X, journey.Body.Feet)?.Trade : null, _time - _hurtAt < 0.14, _time, claim?.Land));
+            _talking is null && journey.Fallen <= 0 ? lands.Town.Beside(journey.Here, journey.Body.X, journey.Body.Feet)?.Trade : null, _time - _hurtAt < 0.14, _time, claim?.Land,
+            aim is { } on && !_want.Down && journey.WouldRide(on, _want.Holding)));
 
         var home = Home(guest);
         Stage.Hud.Draw(journey, view, new HudState
@@ -178,16 +180,37 @@ internal sealed class PlayScreen : IScreen
         else guest.PutIn(item, count);
     }
 
-    /// <summary>Opens a chest that was clicked on, or says why it won't.</summary>
-    private void TryOpen(Guest guest, Journey journey, Spot spot)
+    /// <summary>Opens a chest, presses a button or sets a detector that was clicked on, or says why it won't.</summary>
+    private void TryUse(Guest guest, Journey journey, Spot spot)
     {
-        if (!Near(journey, spot) || !journey.TileAt(spot.X, spot.Row).IsChest()) return;
+        if (!Near(journey, spot) || journey.Fallen > 0) return;
+        var (land, part) = (guest.Claims.At(journey.Curtain.At(spot.X), spot.X), journey.FittingAt(spot).Part);
         if (journey.CanOpen(spot))
         {
             PutAway(guest, journey);
             guest.Open(spot);
         }
-        else if (journey.Fallen <= 0 && guest.Claims.At(journey.Curtain.At(spot.X), spot.X) is { } land) Say(Words.Shut(land, guest.Mode));
+        else if (journey.CanWork(spot)) guest.Work(spot);
+        else if (journey.TileAt(spot.X, spot.Row).IsChest() && land is not null) Say(Words.Shut(land, guest.Mode));
+        else if (part != Part.Button && !part.IsDetector()) return;
+        else if (land is not null && !journey.IsTheirs(land)) Say(Words.Unanswered(land));
+        else if (part.IsDetector() && !journey.Character.IsBuilder) Say("Only a builder can change what a detector looks for.");
+    }
+
+    /// <summary>Why what is in hand didn't go where it was just put, if it is for a building that works and that isn't plain to see.</summary>
+    private static string? WhyNot(Journey journey, Spot spot, Item item)
+    {
+        var (column, fitting) = (journey.ColumnAt(spot.X), journey.FittingAt(spot));
+        if (item == Item.Cutter) return fitting.HasWire ? null : Words.WhyNot(item, journey.Has(Part.Wire) > 0);
+        if (journey.Has(item) == 0 || !column[spot.Row].IsOpen() || (item.AsTile is not null && journey.Body.Covers(spot))) return null;
+        // It is there now, or something else that can be seen is.
+        if (fitting.Part != Part.None) return item.AsTile is null ? null : Words.InFront(fitting.Part);
+        return Words.WhyNot(item, item.AsPart switch
+        {
+            Part.GroundTrack => column[spot.Row + 1].IsSolid(),
+            Part.FloorRotator => column[spot.Row + 1].IsSolid() || column[spot.Row - 1].IsSolid(),
+            _ => column.HasWall(spot.Row),
+        });
     }
 
     /// <summary>Asks for whatever was chosen in the panel that is open.</summary>
@@ -272,7 +295,7 @@ internal sealed class PlayScreen : IScreen
             guest.Talk(beside.Trade);
         }
         else if (journey.Opened is not null) PutAway(guest, journey);
-        else if (journey.ChestNear() is { } spot) TryOpen(guest, journey, spot);
+        else if (journey.UsefulNear() is { } spot) TryUse(guest, journey, spot);
     }
 
     private Conversation Conversation(Trade trade, Guest guest, Town town)
@@ -323,6 +346,8 @@ internal sealed class PlayScreen : IScreen
         }
         if (_shell.Input.RightClicked && _want.Holding == Tile.ClaimStone && _want.Place is { } set && journey.Has(Tile.ClaimStone) > 0 && Near(journey, set)
             && guest.Claims.MayBuild(guest.Named, journey.Curtain.At(set.X), set.X) && !journey.TileAt(set.X, set.Row).IsChest() && !journey.CanPlace(set, Tile.ClaimStone)) Say("Set your claim stone in an open space, on the ground or against a wall.");
+        if ((_controls.Held.Item == Item.Cutter ? _shell.Input.LeftClicked : _shell.Input.RightClicked) && _want.Place is { } put && Near(journey, put) && journey.Fallen <= 0
+            && guest.Claims.MayBuild(guest.Named, journey.Curtain.At(put.X), put.X) && !journey.CanPlace(put, _want.Holding, _want.Down) && WhyNot(journey, put, _want.Holding) is { } why) Say(why);
         if (_want.Dig is { } hard && journey.Lacks(hard) is var (tool, least)) Say($"That is too hard. It takes {Words.Some(new Item(tool, least), 1)} or better{(journey.Pack.Best(tool) >= least ? $", and {least.Asks()} skill to use one" : "")}.");
         if (_want.Dig is { } dig && journey.Digging is not null && guest.Claims.At(journey.Curtain.At(dig.X), dig.X) is { } theirs && !journey.IsTheirs(theirs))
             Say($"This is {Words.Whose(theirs)} land. You can break in, but it is slow, and you can't build here.");

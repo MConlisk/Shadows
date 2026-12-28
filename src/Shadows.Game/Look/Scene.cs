@@ -12,8 +12,9 @@ namespace Shadows.Game.Look;
 /// <param name="Ready">Villagers you have something finished for.</param>
 /// <param name="Beside">The villager near enough to talk to.</param>
 /// <param name="WouldBe">All the land there would be if the claim stone in hand were set down where you are pointing.</param>
-internal readonly record struct Sights(Journey Journey, ClaimBook Claims, Town Town, IReadOnlyList<(Sighting Who, float Clarity)> Others,
-    Spot? Aim, (float Way, float Share)? Swing, IReadOnlyCollection<Trade> Ready, Trade? Beside, bool Hurt, double Time, Stronghold? WouldBe = null);
+/// <param name="Joins">What is in hand would be part of something that moves, if it were put where you are pointing.</param>
+internal readonly record struct Sights(Journey Journey, ClaimBook Claims, Lands Lands, IReadOnlyList<(Sighting Who, float Clarity)> Others,
+    Spot? Aim, (float Way, float Share)? Swing, IReadOnlyCollection<Trade> Ready, Trade? Beside, bool Hurt, double Time, Stronghold? WouldBe = null, bool Joins = false);
 
 /// <summary>Draws the land. Every column wears its own dimension's colours, so shadow is visible as you cross it.</summary>
 internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet sheet, Pen pen, People people) : IDisposable
@@ -22,6 +23,8 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
     private const int Blend = 7;
     private const int U = Sheet.Unit;
     private static readonly Color Hurt = new(255, 130, 120);
+    /// <summary>Boards at the back of a room, whether the room is under a roof or somebody put them up by themselves.</summary>
+    private static readonly Color Indoors = new(96, 88, 92), PutUp = new(116, 104, 104);
 
     private static readonly BlendState Multiply = new()
     {
@@ -30,14 +33,16 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
     };
 
     private readonly Lighting _lighting = new(device);
+    private readonly Blocks _blocks = new(batch, sheet);
+    private readonly Works _works = new(batch, sheet, new Blocks(batch, sheet));
     private readonly Dictionary<DimensionId, Palette> _palettes = [];
     private readonly Dictionary<int, (float Health, double At)> _hurt = [];
-    private readonly List<(int X, int Row, Station Station, int Level)> _benches = [];
+    private readonly List<(int X, int Row, Tile Tile)> _benches = [];
     private RenderTarget2D? _land;
 
     public void Draw(RenderTarget2D to, View view, in Sights sights)
     {
-        var (journey, time) = (sights.Journey, sights.Time);
+        var (journey, time, moment) = (sights.Journey, sights.Time, sights);
         var others = sights.Others;
         var (left, top) = (View.FloorTile(view.Corner.X) - 1, View.FloorTile(view.Corner.Y) - 1);
         var (wide, tall) = (view.Size.X / U + 3, view.Size.Y / U + 3);
@@ -50,27 +55,27 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         var soft = Enumerable.Range(left, wide).Select(x => SoftPalette(journey, x)).ToArray();
         var body = journey.Body;
 
+        var carried = _works.Find(journey, sights.Lands, left, wide);
         _lighting.Shine(journey, left, top, wide, tall, x => PaletteOf(journey.Curtain.At(x)),
             [
                 (body.Column, (int)Math.Floor(body.Feet - 1.4), Lighting.LanternAt(1.9f)),
                 .. from o in others where o.Who.Kind == BeastKind.Lampmoth select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1), Lighting.LanternAt(0.9f * o.Clarity)),
                 .. from o in others where o.Who.Kind is null && !o.Who.IsBundle select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1.4), Lighting.LanternAt(1.5f * o.Clarity)),
-            ]);
+                .. from c in carried where !c.IsResting && Lighting.GlowOf(c.Tile) is not null select ((int)Math.Floor(c.Middle.X), (int)Math.Floor(c.Middle.Row), Lighting.GlowOf(c.Tile)!.Value),
+            ],
+            from c in carried where !c.IsResting && c.Machine.RunsOnTrack && c.Tile.IsDark() select new Spot((int)Math.Floor(c.Middle.X), (int)Math.Floor(c.Middle.Row)));
         var villagers = Sight.Between(journey.Here, Town.Dimension) is > 0 and var near
-            ? sights.Town.Villagers.Select(v => (Who: v, X: body.X + Land.Between(body.X, v.X + 0.5), Clarity: near)).Where(v => Math.Abs(v.X - body.X) < Curtain.Reach).ToArray() : [];
+            ? sights.Lands.Town.Villagers.Select(v => (Who: v, X: body.X + Land.Between(body.X, v.X + 0.5), Clarity: near)).Where(v => Math.Abs(v.X - body.X) < Curtain.Reach).ToArray() : [];
 
         device.SetRenderTarget(_land);
         device.Clear(Color.Transparent);
         batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
         _benches.Clear();
         for (var x = left; x < left + wide; x++) DrawColumn(sights, view, x, top, tall);
-        foreach (var (x, row, station, level) in _benches)
-        {
-            // Wider than its square, so the squares either side have to be there first.
-            var where = new Vector2(x * U + U / 2 - 8 - view.Corner.X, (row + 1) * U - 12 - view.Corner.Y);
-            batch.Draw(sheet.Texture, where, Sheet.Bench(station, false), Color.White);
-            batch.Draw(sheet.Texture, where, Sheet.Bench(station, true), Icons.TrimOf(station, level));
-        }
+        // Wider than its square, so the squares either side have to be there first.
+        foreach (var (x, row, bench) in _benches) _blocks.Draw(bench, 0, 0, default, MiddleOf(view, x, row), new Pose());
+        _works.DrawParts(journey, view, left, top, wide, tall);
+        _works.DrawMachines(journey, view, PaletteOf, IsStoodIn);
         foreach (var (who, x, clarity) in villagers)
             DrawPerson(view, x, who.Row, body.X < x ? -1 : 1, 0, LooksOf(who.Trade), clarity);
         foreach (var (who, clarity) in others) DrawOther(who, clarity, view, time);
@@ -95,6 +100,7 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
             var ground = journey.ColumnAt(left + n).Surface * U - view.Corner.Y;
             if (p.HazeDepth > 0) batch.Draw(sheet.Texture, new Rectangle((left + n) * U - view.Corner.X, ground - 260, U, 260), Sheet.Fade, p.Haze * (p.HazeDepth * 0.7f));
         }
+        _works.DrawGlow(journey, view, left, top, wide, tall);
         for (var x = left; x < left + wide; x++) DrawBorder(sights, view, x);
         var (heaps, canPickUp) = (new List<Sighting>(), false);
         foreach (var (who, clarity) in others)
@@ -123,8 +129,11 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
             if (sights.Beside == who.Trade) DrawKey("V", px, py - 26);
             else if (sights.Ready.Contains(who.Trade)) pen.Centred("!", px, py - 28 + (int)(Math.Sin(time * 4) * 2), Pen.Good * clarity);
         }
-        if (sights.Aim is { } spot) DrawAim(view, spot, journey);
+        if (journey.IsWiring) _works.DrawWires(journey, sights.Lands, view, left, top, wide, tall, time);
+        if (sights.Aim is { } spot) DrawAim(view, spot, sights);
         batch.End();
+
+        bool IsStoodIn(Spot door) => IsAjar(moment, door);
     }
 
     /// <summary>A key that does something with whatever it hangs over.</summary>
@@ -211,15 +220,16 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         var paleStone = Color.Lerp(p.Rock, Color.White, 0.25f);
         for (var row = Math.Max(0, top); row < top + tall; row++)
         {
-            var tile = column[row];
+            // What belongs to a machine is drawn with the rest of it, over whatever is behind.
+            var tile = Beyond(column, row);
             var roll = Noise.Hash(9, at, row);
             var depth = row - column.Surface;
-            if (!tile.IsSolid() && column.IsIndoors(row)) Put(view, Sheet.Planks(x + row / 3), x, row, new Color(96, 88, 92));
-            else if (!tile.IsSolid() && depth >= 0 && tile != Tile.Water) Put(view, Sheet.Rock(roll), x, row, Dim(depth < 14 ? p.Earth : p.DeepRock, 0.52f));
+            if (!tile.IsSolid() && (column.IsIndoors(row) || column.FittingAt(row).HasWall)) DrawWall(view, before, column, after, x, row);
+            else if (!tile.IsSolid() && depth >= 0 && tile != Tile.Water) Put(view, Sheet.Rock(roll), x, row, Blocks.Dim(depth < 14 ? p.Earth : p.DeepRock, 0.52f));
             switch (tile)
             {
                 case Tile.Air:
-                    if (column[row + 1] == Tile.Turf)
+                    if (column[row + 1] == Tile.Turf && column.FittingAt(row).IsNothing && !column.IsCarried(row))
                     {
                         var sway = (int)MathF.Round(MathF.Sin((float)time * 1.7f + x * 0.45f) * 0.6f);
                         batch.Draw(sheet.Texture, new Vector2(x * U - view.Corner.X + sway, row * U - view.Corner.Y), Sheet.Tuft(roll), p.Grass);
@@ -234,57 +244,49 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
                 case Tile.Trunk:
                     Put(view, Sheet.Trunk(roll), x, row, Color.White);
                     break;
-                case Tile.Turf:
-                    Put(view, Sheet.Earth(roll), x, row, p.Earth);
-                    Put(view, Sheet.Sod(roll), x, row, p.Grass);
-                    break;
-                case Tile.Dirt: Put(view, Sheet.Earth(roll), x, row, p.Earth); break;
-                case Tile.Sand: Put(view, Sheet.Sand(roll), x, row, Color.Lerp(new Color(228, 206, 148), p.Rock, 0.18f)); break;
-                case Tile.Stone: Put(view, Sheet.Rock(roll), x, row, p.Rock); break;
-                case Tile.Wood: Put(view, Sheet.Planks(x), x, row, Color.White); break;
                 case Tile.ClaimStone:
                     Put(view, Sheet.ClaimStone, x, row, Color.White);
                     DrawTies(sights, view, x, row);
                     break;
-                case Tile.Lamp: Put(view, Sheet.Lamp, x, row, Color.White); break;
-                case Tile.Ladder: Put(view, Sheet.Ladder, x, row, Color.White); break;
-                case Tile.Brick or Tile.BoundBrick: Put(view, Sheet.Brick(tile == Tile.BoundBrick), x, row, Color.White); break;
-                case Tile.Glass: Put(view, Sheet.Glass, x, row, Color.White); break;
-                case Tile.Door:
-                    if (!IsAjar(sights, new Spot(x, row)))
-                    {
-                        Put(view, Sheet.Door(false), x, row, Color.White);
-                        break;
-                    }
-                    Put(view, Sheet.Planks(x + row / 3), x, row, new Color(96, 88, 92));
-                    Put(view, Sheet.Door(true), x, row, Color.White);
+                case Tile.Lamp: _blocks.Draw(tile, roll, x, p, MiddleOf(view, x, row), new Pose { IsOther = !journey.IsLit(new Spot(x, row)) }); break;
+                case Tile.Door when IsAjar(sights, new Spot(x, row)):
+                    Put(view, Sheet.Planks(x + row / 3), x, row, Indoors);
+                    _blocks.Draw(tile, roll, x, p, MiddleOf(view, x, row), new Pose { IsOther = true });
                     continue;
                 case Tile.Bedrock: Put(view, Sheet.Bedrock(roll), x, row, Color.White); break;
-                case Tile.Chest or Tile.ChestWest or Tile.ChestEast:
-                    batch.Draw(sheet.Texture, new Vector2(x * U - view.Corner.X, (row + 1) * U - Sheet.Chest(tile).Height - view.Corner.Y), Sheet.Chest(tile), Color.White);
-                    break;
                 default:
-                    if (tile.Bench() is var (station, level))
-                    {
-                        _benches.Add((x, row, station, level));
-                        break;
-                    }
-                    Put(view, Sheet.Rock(roll), x, row, depth > 270 || tile == Tile.Deepstone ? p.DeepRock : p.Rock);
-                    if (!tile.IsOre()) break;
-                    Put(view, Sheet.Ore(roll), x, row, Sheet.OreColour(tile));
-                    Put(view, Sheet.Glint(roll), x, row, Color.Lerp(Sheet.OreColour(tile), Color.White, 0.55f));
+                    if (tile.IsBench()) _benches.Add((x, row, tile));
+                    else _blocks.Draw(tile, roll, x, p, MiddleOf(view, x, row), new Pose(), isDeep: depth > 270);
                     break;
             }
             if (!tile.IsSolid()) continue;
             // An edge wherever land meets open space: lit above, dark below and beside.
             var (px, py) = (x * U - view.Corner.X, row * U - view.Corner.Y);
             var dark = Color.Black * 0.34f;
-            if (!before[row].IsSolid()) batch.Draw(sheet.Texture, new Rectangle(px, py, 1, U), Sheet.White, dark);
-            if (!after[row].IsSolid()) batch.Draw(sheet.Texture, new Rectangle(px + U - 1, py, 1, U), Sheet.White, dark);
-            if (!column[row + 1].IsSolid()) batch.Draw(sheet.Texture, new Rectangle(px, py + U - 1, U, 1), Sheet.White, dark);
-            if (tile != Tile.Turf && !column[row - 1].IsSolid()) batch.Draw(sheet.Texture, new Rectangle(px, py, U, 1), Sheet.White, paleStone * 0.4f);
+            if (!Beyond(before, row).IsSolid()) batch.Draw(sheet.Texture, new Rectangle(px, py, 1, U), Sheet.White, dark);
+            if (!Beyond(after, row).IsSolid()) batch.Draw(sheet.Texture, new Rectangle(px + U - 1, py, 1, U), Sheet.White, dark);
+            if (!Beyond(column, row + 1).IsSolid()) batch.Draw(sheet.Texture, new Rectangle(px, py + U - 1, U, 1), Sheet.White, dark);
+            if (tile != Tile.Turf && !Beyond(column, row - 1).IsSolid()) batch.Draw(sheet.Texture, new Rectangle(px, py, U, 1), Sheet.White, paleStone * 0.4f);
         }
         DrawCrown(view, column, x, at, p);
+    }
+
+    /// <summary>What is in a square apart from any machine that is resting there.</summary>
+    private static Tile Beyond(Column column, int row) => column.IsCarried(row) ? Tile.Air : column[row];
+
+    /// <summary>The boards behind an open square, with an edge wherever a wall that somebody put up comes to an end.</summary>
+    private void DrawWall(View view, Column before, Column column, Column after, int x, int row)
+    {
+        var isPutUp = !column.IsIndoors(row);
+        Put(view, Sheet.Planks(x + row / 3), x, row, isPutUp ? PutUp : Indoors);
+        if (!isPutUp) return;
+        var (px, py, dark) = (x * U - view.Corner.X, row * U - view.Corner.Y, Color.Black * 0.4f);
+        if (IsEnd(before, row)) batch.Draw(sheet.Texture, new Rectangle(px, py, 1, U), Sheet.White, dark);
+        if (IsEnd(after, row)) batch.Draw(sheet.Texture, new Rectangle(px + U - 1, py, 1, U), Sheet.White, dark);
+        if (IsEnd(column, row - 1)) batch.Draw(sheet.Texture, new Rectangle(px, py, U, 1), Sheet.White, dark);
+        if (IsEnd(column, row + 1)) batch.Draw(sheet.Texture, new Rectangle(px, py + U - 1, U, 1), Sheet.White, dark);
+
+        static bool IsEnd(Column column, int row) => !Beyond(column, row).IsSolid() && !column.IsIndoors(row) && !column.FittingAt(row).HasWall;
     }
 
     /// <summary>A door stands open while someone it opens for is in it.</summary>
@@ -310,7 +312,7 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         var roll = Noise.Hash(10, at, 0);
         var flip = (roll & 2) == 0 ? SpriteEffects.None : SpriteEffects.FlipHorizontally;
         // A little light and shade between neighbours, so a wood reads as trees and not a hedge.
-        ink = Dim(ink, 0.84f + 0.16f * ((roll >> 3 & 7) / 7f));
+        ink = Blocks.Dim(ink, 0.84f + 0.16f * ((roll >> 3 & 7) / 7f));
         var where = new Vector2(x * U + U / 2 - Sheet.CrownWide / 2 - view.Corner.X, top * U + 10 - Sheet.CrownTall - view.Corner.Y + (column.TreeKind == 3 ? 14 : 6));
         batch.Draw(sheet.Texture, where, Sheet.Crown(column.TreeKind, roll), ink, 0, Vector2.Zero, 1, flip, 0);
     }
@@ -449,10 +451,10 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         people.Draw(looks, outfit, frame, where, facing, ink);
     }
 
-    private void DrawAim(View view, Spot spot, Journey journey)
+    private void DrawAim(View view, Spot spot, in Sights sights)
     {
         var (x, y) = (spot.X * U - view.Corner.X, spot.Row * U - view.Corner.Y);
-        var ink = (journey.CanDig(spot) ? Color.White : new Color(200, 200, 210) * 0.45f) * 0.8f;
+        var ink = sights.Joins ? Pen.Lit : (sights.Journey.CanDig(spot) ? Color.White : new Color(200, 200, 210) * 0.45f) * 0.8f;
         batch.Draw(sheet.Texture, new Rectangle(x, y, U, 1), Sheet.White, ink);
         batch.Draw(sheet.Texture, new Rectangle(x, y + U - 1, U, 1), Sheet.White, ink);
         batch.Draw(sheet.Texture, new Rectangle(x, y + 1, 1, U - 2), Sheet.White, ink);
@@ -475,5 +477,5 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
     private void Put(View view, Rectangle from, int x, int row, Color ink) =>
         batch.Draw(sheet.Texture, new Vector2(x * U - view.Corner.X, row * U - view.Corner.Y), from, ink);
 
-    private static Color Dim(Color c, float by) => new((int)(c.R * by), (int)(c.G * by), (int)(c.B * by), c.A);
+    private static Vector2 MiddleOf(View view, int x, int row) => new(x * U + U / 2 - view.Corner.X, row * U + U / 2 - view.Corner.Y);
 }

@@ -21,6 +21,7 @@ internal sealed class Sheet : IDisposable
         PaintCrowns();
         PaintBeasts();
         PaintThings();
+        PaintParts();
         for (var y = 0; y < 64; y++) Set(200, 160 + y, Color.White * (y / 63f));
         for (var y = 0; y < 8; y++) for (var x = 0; x < 8; x++) Set(208 + x, 160 + y, Color.White);
         for (var y = 0; y < 24; y++)
@@ -42,17 +43,47 @@ internal sealed class Sheet : IDisposable
     public static Rectangle Bedrock(uint roll) => Cell(12 + (int)(roll & 1), 0);
     public static Rectangle Planks(int row) => Cell(14 + (row & 1), 0);
     public static Rectangle ClaimStone => Cell(12, 1);
-    public static Rectangle Lamp => Cell(13, 1);
+    public static Rectangle Lamp(bool lit) => lit ? Cell(13, 1) : Cell(14, 1);
     public static Rectangle Ladder => Cell(16, 1);
     public static Rectangle Door(bool open) => Cell(open ? 18 : 17, 1);
     public static Rectangle Brick(bool bound) => Cell(bound ? 20 : 19, 1);
     public static Rectangle Glass => Cell(21, 1);
 
+    public static Rectangle Platform => Cell(0, 7);
+    public static Rectangle Cart => Cell(1, 7);
+    /// <summary>Wall track, from the middle of a square up to its edge. Turned, it goes any way.</summary>
+    public static Rectangle TrackArm => Cell(2, 7);
+    public static Rectangle TrackHub => Cell(3, 7);
+    /// <summary>The middle of a wall rotator, which whatever is on it doesn't cover.</summary>
+    public static Rectangle Pin => new(Cell(6, 7).X + 2, Cell(6, 7).Y + 2, 4, 4);
+
+    /// <summary>A part as it is on a wall, and on the belt. Track is drawn on a wall in pieces, to run on from what is beside it.</summary>
+    public static Rectangle Of(Part part, bool isOn) => part switch
+    {
+        Part.Wire => new(32, 144, 16, 16),
+        Part.WallTrack => Cell(4, 7),
+        Part.GroundTrack => Cell(5, 7),
+        Part.WallRotator => Cell(6, 7),
+        Part.FloorRotator => Cell(7, 7),
+        Part.Button => Cell(isOn ? 9 : 8, 7),
+        Part.BackWall => Cell(11, 7),
+        _ => Cell(10, 7),
+    };
+
+    /// <summary>What shines in a button that is in, and in the eye of a detector: gold for anyone, green for friends, red for strangers, violet for beasts.</summary>
+    public static Color LensOf(Part part) => part switch
+    {
+        Part.Button or Part.FriendDetector => new Color(130, 240, 150),
+        Part.StrangerDetector => new Color(255, 96, 84),
+        Part.BeastDetector => new Color(206, 130, 255),
+        _ => new Color(255, 214, 110),
+    };
+
     /// <summary>Gear is painted in two layers: a haft, and a head in greys to be tinted with whatever it is made of.</summary>
-    public static Rectangle Tool(Gear gear, bool head) => new((int)gear * 16 + (head ? 0 : 128), 216, 16, 16);
+    public static Rectangle Tool(Gear gear, bool head) => gear == Gear.Cutter ? new(head ? 16 : 0, 144, 16, 16) : new((int)gear * 16 + (head ? 0 : 128), 216, 16, 16);
     /// <summary>A sword or a spear lying flat, its handle to the left, for swinging.</summary>
     public static Rectangle Blade(bool spear, bool head) => spear ? new(head ? 60 : 32, 44, 26, 5) : new(head ? 16 : 0, 44, 16, 5);
-    public static Rectangle Good(Good good) => new((int)good * 16, 232, 16, 16);
+    public static Rectangle Good(Good good) => good == Core.Play.Good.Fiber ? new(48, 144, 16, 16) : new((int)good * 16, 232, 16, 16);
     /// <summary>Stands on one square and is a little wider than it. The trim shows how far it has been upgraded.</summary>
     public static Rectangle Bench(Station station, bool trim) => new(48 + ((int)station - 1) * 16 + (trim ? 80 : 0), 232, 16, 12);
     public static Rectangle Bundle => new(208, 232, 14, 10);
@@ -168,6 +199,7 @@ internal sealed class Sheet : IDisposable
 
         string[] lamp = ["...dd...", "...dd...", "..dddd..", ".dyyyyd.", ".dywwyd.", ".dyyyyd.", "..dddd..", "........"];
         Fill(13, 1, (x, y) => lamp[y][x] switch { 'd' => new Color(86, 70, 58), 'y' => new Color(255, 204, 104), 'w' => new Color(255, 246, 214), _ => null });
+        Fill(14, 1, (x, y) => lamp[y][x] switch { 'd' => new Color(86, 70, 58), 'y' => new Color(94, 98, 116), 'w' => new Color(136, 142, 160), _ => null });
 
         var (haft, dark) = (new Color(150, 106, 64), new Color(94, 64, 42));
         Fill(16, 1, (x, y) => x is 1 or 6 ? haft : y is 1 or 5 && x is > 1 and < 6 ? haft : y is 2 or 6 && x is > 1 and < 6 ? dark : null);
@@ -251,6 +283,7 @@ internal sealed class Sheet : IDisposable
             ["", "", ".....wwwwww", "....wwwwgggw", "...wwwwggggkk", "...wwwggggggk", "...wwwggggggk", "...wwwkkkkkgk", "...wwk.....kk", "...wgk.....kk", "...wgk.....kk", "...wgk.....kk", "...kk.......k"],
             ["", "", "..www......ggg", ".wwwww....ggggk", ".wwwwwwwggggggk", ".wwwwwwggggggkk", ".ww.wwwggggk.gk", ".ww.wwwggggk.gk", "....wwwggggk", "....wwwggggk", "....wwwggggk", "....wwwgggkk", "....wwggggkk", "....kkkkkkkk"],
             ["", "", "", "..www.....www", "..wwg.....wwg", "..wwg.....wwg", "..wwg.....wwg", "..wwg.....wwg", "..wwgg....wwgg", "..wwgggk..wwgggk", "..wggggk..wggggk", "..kkkkkk..kkkkkk"],
+            ["", "......w...g", ".....ww...gg", ".....wwg.ggk", ".....wwg.ggk", "......wwggk", ".......wgk", "......bkkb", ".....bbdddb", "....bbd..bbd", "...bbd....bbd", "...bbd....bbd", "...bbd....bbd", "....bbd..bbd", ".....bd..bd"],
         ];
         for (var n = 0; n < gear.Length; n++) Layered(Tool((Gear)n, true), Tool((Gear)n, false), gear[n]);
         Layered(Blade(false, true), Blade(false, false), ["....b", "bbbbbwwwwwwwwww", "dbdbbwwwwwwwwwww", "bbbbbggggggggggg", "....b"]);
@@ -261,6 +294,7 @@ internal sealed class Sheet : IDisposable
             ["", "..o........oo", "..ooo....oooo", "...ooooooooo", "...oOOOOOOoo", "..ooOOOOOOOoo", ".oooOOOOOOOooo", "..ooOOOOOOOoo", "..ooOOOOOOOo", "..oooOOOOOoo", ".oooooooooooo", ".ooo.....oooo", "..o........oo"],
             ["", "", "......pppp", "....ppPPPPpp", "...pPPqPPqPPp", "..pPPPqPPqPPPp", "..pPPqPPPPqPPp", "..pPPqPPPPqPPp", "..pPqPPPPPPqPp", "...pqPPPPPPqp", "....pppppppp", ".....q....q"],
             ["", ".....y", "..........y", "...y...yy", "......yzzy...y", ".....yzzzzy", "....yzzwwzzy", "...yzzwwwwzzy", "..yyzzzwwzzzyy", ".yyyyzzzzzzyyyy"],
+            ["....F....F", "..F.fF..F..f.F", "...fF.f.Ff.fFf", "...fF.ffF.ffF", "....fFfFf.fF", "....ffFffFf", ".....fFfFf", ".....oOOOo", ".....ooooo", ".....fFfFf", "....fFffFff", "....fF.fF.ff", "...fF..fF..ff", "...f...f....f"],
         ];
         for (var n = 0; n < goods.Length; n++) Plain(Good((Good)n), goods[n]);
 
@@ -302,7 +336,7 @@ internal sealed class Sheet : IDisposable
             {
                 'b' => new Color(142, 100, 62), 'B' => new Color(180, 132, 84), 'd' => new Color(92, 64, 44), 'k' => new Color(70, 70, 82), 'K' => new Color(126, 126, 140),
                 'o' => new Color(120, 82, 56), 'O' => new Color(172, 124, 84), 'p' => new Color(74, 68, 96), 'P' => new Color(132, 124, 160), 'q' => new Color(96, 88, 122),
-                'r' => new Color(172, 92, 74), 'R' => new Color(204, 124, 100), 'y' => new Color(255, 176, 72), 'z' => new Color(255, 226, 140),
+                'f' => new Color(92, 128, 66), 'F' => new Color(158, 192, 106), 'r' => new Color(172, 92, 74), 'R' => new Color(204, 124, 100), 'y' => new Color(255, 176, 72), 'z' => new Color(255, 226, 140),
                 _ => Color.White,
             });
         });
@@ -311,6 +345,45 @@ internal sealed class Sheet : IDisposable
         {
             for (var y = 0; y < rows.Length; y++) for (var x = 0; x < rows[y].Length; x++) if (rows[y][x] != '.') at(x, y, rows[y][x]);
         }
+    }
+
+    /// <summary>The parts of buildings that work, in iron and brass, and what runs on them.</summary>
+    private void PaintParts()
+    {
+        string[][] parts =
+        [
+            ["ssssssss", "SSSSSSSS", "BBBbBBBb", "bbbbbbbb", "dddddddd", "kSSkkSSk", "SkkSSkkS", "kkkkkkkk"],
+            ["sSSSSSSk", "kBBbBBbk", "kbbbbbbk", "kBBbBBbk", "kddddddk", "kkkkkkkk", ".sSk.sSk", ".Skk.Skk"],
+            ["..skkS..", "..skkS..", "..skkS..", "..skkS.."],
+            ["", "", "..sssS..", "..syyS..", "..syyS..", "..SSSS.."],
+            ["..skkS..", "..skkS..", "..sssS..", "..syyS..", "..syyS..", "..SSSS..", "..skkS..", "..skkS.."],
+            ["", "", "ssssssss", "SSSSSSSS", ".bd..bd.", ".bd..bd.", ".dd..dd."],
+            ["..kkkk..", ".ksssSk.", "kskkkkSk", "kskyykSk", "kskyykSk", "kSkkkkSk", ".kSSSSk.", "..kkkk.."],
+            ["", "...yy...", "...yy...", "...sS...", "..ksSk..", ".kssSSk.", "ksssSSSk", "kkkkkkkk"],
+            ["", ".ssssss.", ".sRRRRS.", ".sRrrrS.", ".sRrrrS.", ".srrrrS.", ".SSSSSS."],
+            ["", ".SSSSSS.", ".SkkkkS.", ".SkggkS.", ".SkggkS.", ".SkkkkS.", ".SSSSSS."],
+            ["", "..ssss..", ".sSkkSS.", ".sk..kS.", ".sk..kS.", ".SSkkSS.", "..SSSS..", "...kk..."],
+        ];
+        for (var n = 0; n < parts.Length; n++)
+        {
+            var rows = parts[n];
+            Fill(n, 7, (x, y) => y >= rows.Length || x >= rows[y].Length ? null : rows[y][x] switch
+            {
+                's' => new Color(196, 202, 214), 'S' => new Color(134, 140, 158), 'k' => new Color(58, 60, 76), 'y' => new Color(240, 200, 104),
+                'B' => new Color(196, 146, 92), 'b' => new Color(164, 116, 70), 'd' => new Color(104, 70, 42), 'R' => new Color(236, 104, 88), 'r' => new Color(190, 66, 60), 'g' => new Color(130, 240, 150), _ => null,
+            });
+        }
+        // The wall itself is drawn as the inside of a house is. This is what it looks like in the hand.
+        Fill(11, 7, (x, y) => y is 0 or 7 || x is 0 or 7 ? new Color(74, 62, 62) : x is 3 or 4 && y is 3 or 4 || x is 2 or 5 ? new Color(92, 78, 76) : new Color(128, 110, 104));
+
+        // A coil of wire, wound round and round, with its end hanging loose.
+        for (var y = 0; y < 16; y++)
+            for (var x = 0; x < 16; x++)
+            {
+                var out2 = MathF.Sqrt((x - 7.5f) * (x - 7.5f) + (y - 7f) * (y - 7f) * 1.25f);
+                var isEnd = x is 12 or 13 && y is > 9 and < 15 && x == 12 + y / 13;
+                if (out2 is > 2.9f and < 6.9f || isEnd) Set(Of(Part.Wire, false).X + x, Of(Part.Wire, false).Y + y, isEnd ? new Color(222, 124, 62) : out2 is < 3.5f or > 6.3f ? new Color(120, 58, 34) : ((x - y + 32) % 3) switch { 0 => new Color(255, 178, 118), 1 => new Color(222, 124, 62), _ => new Color(160, 80, 42) });
+            }
     }
 
     private void PaintBeasts()

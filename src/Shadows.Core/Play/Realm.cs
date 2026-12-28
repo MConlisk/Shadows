@@ -63,6 +63,10 @@ public enum NoticeKind : byte
     TeamElsewhere,
     /// <summary>Your team's stronghold is as wide as one can be.</summary>
     Widest,
+    /// <summary>You pressed a button, and there is nothing for it to set off. A: 1 if there is a wire, but nothing on it.</summary>
+    Unwired,
+    /// <summary>You told a detector what to look for. A: which kind of <see cref="Part"/> it is now.</summary>
+    Noticing,
 }
 
 /// <summary>How someone stands with you.</summary>
@@ -130,6 +134,7 @@ public sealed class Realm
     private readonly List<Journey> _journeys = [];
     private readonly List<Bundle> _bundles = [];
     private readonly Herd _herd;
+    private readonly Machinery _machinery;
     private int _lastId, _lastBundle, _comings;
 
     public Realm(ulong seed = Universe, EditBook? edits = null, ClaimBook? claims = null, int roomy = Lands.Roomy, Random? random = null, Mode mode = Mode.Normal)
@@ -138,6 +143,7 @@ public sealed class Realm
         Claims.Mode = mode;
         Lands = new Lands(new Land(seed), Edits, Claims, roomy);
         _herd = new Herd(Lands, Claims, random ?? new Random());
+        _machinery = new Machinery(Lands, Claims);
     }
 
     public ulong Seed { get; }
@@ -164,6 +170,9 @@ public sealed class Realm
 
     /// <summary>What someone new has learnt already.</summary>
     public int Schooling { get; init; }
+
+    /// <summary>What someone new is already, if the realm is for one kind of person.</summary>
+    public CharacterClass Calling { get; init; }
 
     /// <summary>Trims a name to something that can be shown, or null if nothing is left to call them by.</summary>
     public static string? CleanName(string? name)
@@ -208,6 +217,7 @@ public sealed class Realm
             journey = new Journey(clean, Lands, Claims, id, x, Chests);
             foreach (var (item, count) in Gifts) journey.Gain(item, count);
             journey.Character.Learn(Schooling);
+            if (Calling != CharacterClass.None) journey.Character.TryChoose(Calling);
             journey.Character.Dress(Looks.Of(clean));
         }
         traveller = new Traveller(++_lastId, key, journey, quests);
@@ -276,6 +286,8 @@ public sealed class Realm
         _herd.Step(_journeys, dt);
         foreach (var t in standing)
             if (t.Journey.Fallen > 0) Fall(t);
+        _machinery.Signal(_journeys, _herd.All);
+        if (_machinery.IsRunning) _machinery.Step([.. _journeys.Select(j => j.AsPassenger), .. _herd.All.Select(b => new Passenger(b.Body, b.Dimension, (x, row) => Lands.At(b.Dimension, x)[row]))], dt);
     }
 
     /// <summary>What someone is, once and for all.</summary>
@@ -335,6 +347,20 @@ public sealed class Realm
 
     /// <summary>Opens the chest at a spot for someone, or with no spot, shuts the one they have open.</summary>
     public void Open(Traveller t, Spot? at) => t.Journey.Open(at);
+
+    /// <summary>Presses a button for someone, or has a detector look for something else.</summary>
+    public void Work(Traveller t, Spot at)
+    {
+        if (!t.Journey.CanWork(at)) return;
+        var (id, fitting) = (t.Journey.Curtain.At(at.X), t.Journey.FittingAt(at));
+        if (fitting.Part == Part.Button)
+        {
+            if (!_machinery.Press(id, at)) Told?.Invoke(t, new(NoticeKind.Unwired, A: fitting.HasWire ? 1 : 0));
+            return;
+        }
+        Lands.Fit(id, at.X, at.Row, fitting.With(fitting.Part.Next()));
+        Told?.Invoke(t, new(NoticeKind.Noticing, A: (int)fitting.Part.Next()));
+    }
 
     public void PutIn(Traveller t, Item item, int count) => t.Journey.PutIn(item, count);
 
@@ -432,18 +458,22 @@ public sealed class Realm
                 yield return new Sighting(other.Id, null, other.Name, other.Journey.Here, other.Journey.Body.X, other.Journey.Body.Feet, other.Journey.Body.Facing)
                 {
                     Health = (float)(other.Journey.Health / other.Journey.Character.FullHealth), Swing = (float)other.Journey.Swing, Grounded = other.Journey.Body.Grounded,
-                    Outfit = Outfit.Of(other.Journey), Looks = other.Journey.Character.Looks,
+                    Outfit = Outfit.Of(other.Journey), Looks = other.Journey.Character.Looks, Rides = Machinery.UnderfootOf(Lands, other.Journey.Here, other.Journey.Body),
                 };
         foreach (var beast in _herd.All)
             if (Near(beast.Dimension, beast.Body))
                 yield return new Sighting(beast.Id, beast.Kind, "", beast.Dimension, beast.Body.X, beast.Body.Feet, beast.Body.Facing)
                 {
-                    Health = (float)Math.Clamp(beast.Health / beast.FullHealth, 0, 1), Grounded = beast.Body.Grounded,
+                    Health = (float)Math.Clamp(beast.Health / beast.FullHealth, 0, 1), Grounded = beast.Body.Grounded, Rides = Machinery.UnderfootOf(Lands, beast.Dimension, beast.Body),
                 };
         foreach (var bundle in _bundles)
             if (bundle.Dimension.ClicksTo(here) <= Sight.Reach && Math.Abs(Land.Between(x, bundle.X)) <= Earshot)
                 yield return new Sighting(bundle.Id, null, bundle.Whose, bundle.Dimension, bundle.X, bundle.Feet, 1) { IsBundle = true };
     }
+
+    /// <summary>Everything that can move and is near enough for a player to see.</summary>
+    internal IEnumerable<Machine> MachinesAround(Traveller t) =>
+        Lands.Machines.All.Where(m => m.Dimension.ClicksTo(t.Journey.Here) <= Sight.Reach && Math.Abs(Land.Between(t.Journey.Body.X, m.Motion.At.X)) <= Earshot);
 
     /// <summary>Puts a beast in the world. For setting a scene; beasts find their own way in otherwise.</summary>
     public Beast Loose(BeastKind kind, DimensionId id, double x, double feet) => _herd.Add(kind, id, x, feet);

@@ -30,15 +30,18 @@ public class WireTests
     public void A_moment_arrives_as_it_was_sent() =>
         Gen.Select(Id, Id, Gen.Int[0, Curtain.Span], Gen.Double[-1e6, 1e6], Gen.Int[0, 4]).Sample((a, b, split, x, kind) =>
         {
-            Sighting[] others = [new(3, null, "birch", a, 12.5, 300.25, -1), new(4, (BeastKind)kind, "", b, -7, 299, 1) { Grounded = false },
+            Sighting[] others = [new(3, null, "birch", a, 12.5, 300.25, -1) { Rides = 12 }, new(4, (BeastKind)kind, "", b, -7, 299, 1) { Grounded = false },
                 new(5, null, "cedar", a, 3, 280, 1) { Outfit = new Outfit(Things[^1], Grade.EnhancedCrystal, null, Grade.Hide) }, new(3, null, "ash", b, 90, 310, 1) { IsBundle = true }];
+            (int, Motion)[] moving = [(12, new Motion(new Spot(4095, 300)) { Way = -1, Progress = split / 200.0, Speed = 7.25, Goal = new Spot(4090, 299), IsSettled = false }),
+                (2, new Motion(new Spot(7, 1)) { IsSettled = false, IsTurned = true, Progress = 0.5 }), (3, new Motion(new Spot(7, 1)) { Way = -1, IsTurned = true, Progress = 1 }), (4, new Motion(new Spot(0, 1023)))];
             var sent = new Tell.Moment(9, new BodyState(x, 301.5, -3, 0.25, true, -1),
-                new CurtainState((int)x, 5, -1, b, true, [.. Enumerable.Range(0, Curtain.Span).Select(n => n < split ? a : b)]), 55.5f, 0, others);
+                new CurtainState((int)x, 5, -1, b, true, [.. Enumerable.Range(0, Curtain.Span).Select(n => n < split ? a : b)]), 55.5f, 0, moving, others);
             var back = Assert.IsType<Tell.Moment>(Wire.ReadTell(Wire.Write(sent)));
             Assert.Equal(sent.Body, back.Body);
             Assert.Equal(sent.Curtain.Stamps, back.Curtain.Stamps);
             Assert.Equal(sent.Curtain with { Stamps = back.Curtain.Stamps }, back.Curtain);
             Assert.Equal(others, back.Others);
+            Assert.Equal(moving, back.Moving);
         });
 
     [Fact]
@@ -75,8 +78,29 @@ public class WireTests
     }
 
     [Fact]
+    public void Something_that_moves_arrives_as_it_was_sent_unless_nothing_could_be_built_like_that()
+    {
+        var pieces = new Dictionary<(int, int), Tile> { [(0, 0)] = Tile.Platform, [(-1, 0)] = Tile.Platform, [(-1, -1)] = Tile.Glass };
+        var bytes = Wire.Write(new Tell.MachineIs(Machine.From(7, MachineKind.Platform, Table.Middle, false, new Motion(new Spot(3, 200)) { Progress = 0.25, Goal = new Spot(3, 190), IsSettled = false }, [.. pieces.Select(p => (p.Key, p.Value))])!));
+        var back = Assert.IsType<Tell.MachineIs>(Wire.ReadTell(bytes)).Machine;
+        Assert.Equal((7, MachineKind.Platform, Table.Middle, 0.25), (back.Number, back.Kind, back.Dimension, back.Motion.Progress));
+        Assert.Equal(pieces.OrderBy(p => p.Key), back.Pieces.OrderBy(p => p.Key));
+        // The same, but with the last block a square too far off to be joined on, or one that can't be carried.
+        foreach (var (off, to) in new[] { (2, (byte)5), (1, (byte)Tile.ClaimStone), (1, (byte)Tile.Bedrock) })
+        {
+            var bad = bytes.ToArray();
+            bad[^off] = to;
+            Assert.Throws<InvalidDataException>(() => Wire.ReadTell(bad));
+        }
+        Assert.Equal(new Ask.Work(new Spot(-4, 9)), Wire.ReadAsk(Wire.Write(new Ask.Work(new Spot(-4, 9)))));
+        var fit = new Tell.Fit(Table.Middle, 9, 300, default(Fitting).With(Part.Button).Wire(true).Switch(true));
+        Assert.Equal(fit, Wire.ReadTell(Wire.Write(fit)));
+        Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(fit with { Fitting = new Fitting(0x40 | (int)Part.WallTrack) })));
+    }
+
+    [Fact]
     public void No_bytes_from_a_stranger_can_do_worse_than_be_refused() =>
-        Gen.Select(Gen.Byte[0, 20], Gen.Byte.Array[0, 200]).Sample((kind, rest) =>
+        Gen.Select(Gen.Byte[0, 22], Gen.Byte.Array[0, 200]).Sample((kind, rest) =>
         {
             byte[] message = [kind, .. rest];
             try { Wire.ReadAsk(message); }
@@ -87,7 +111,7 @@ public class WireTests
 
     [Fact]
     public void A_host_survives_whatever_a_guest_sends() =>
-        Gen.Select(Gen.Byte[0, 20], Gen.Byte.Array[0, 60]).Array[1, 12].Sample(messages =>
+        Gen.Select(Gen.Byte[0, 22], Gen.Byte.Array[0, 60]).Array[1, 12].Sample(messages =>
         {
             using var table = new Table();
             var honest = table.Seat("honest");

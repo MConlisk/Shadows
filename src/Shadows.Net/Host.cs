@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Shadows.Core.Dimensions;
 using Shadows.Core.Generation;
 using Shadows.Core.Play;
+using Shadows.Core.Worlds;
 
 namespace Shadows.Net;
 
@@ -57,6 +58,8 @@ public sealed class Host : IDisposable
         public int CharacterSent { get; set; } = -1;
         public (Chest? Chest, int Changes) ChestSent { get; set; }
         public int CompanySent { get; set; } = -1;
+        /// <summary>How far each machine near them had got when they were last told.</summary>
+        public Dictionary<int, int> Followed { get; } = [];
         /// <summary>Whose claims they are told of wherever those are: their own, and their team's as they last heard who was in it.</summary>
         public HashSet<string> Ours { get; } = [];
 
@@ -68,12 +71,14 @@ public sealed class Host : IDisposable
         ArgumentNullException.ThrowIfNull(realm);
         (Realm, _rules) = (realm, rules ?? new HostRules());
         realm.Told += (who, notice) => _sessions.Find(s => s.Traveller == who)?.Send(new Tell.Told(notice));
-        realm.Lands.Changed += (id, x, row, tile) =>
+        realm.Lands.Changed += (id, x, row, tile) => Spread(id, s => s.Send(new Tell.Edit(id, x, row, tile)));
+        realm.Lands.Fitted += (id, x, row, fitting) => Spread(id, s => s.Send(new Tell.Fit(id, x, row, fitting)));
+        realm.Lands.Built += machine => Spread(machine.Dimension, s => Follow(s, machine));
+        realm.Lands.Dismantled += machine => Spread(machine.Dimension, s =>
         {
-            foreach (var s in _sessions)
-                if (s.Known.Contains(id)) s.Send(new Tell.Edit(id, x, row, tile));
-                else if (IsNear(s, id)) Share(s, id);
-        };
+            s.Followed.Remove(machine.Number);
+            s.Send(new Tell.MachineGone(machine.Number));
+        });
         realm.Claims.Changed += (claim, _) =>
         {
             var land = realm.Claims.StrongholdOf(claim.Holder);
@@ -225,6 +230,7 @@ public sealed class Host : IDisposable
             case Ask.Dress dress: Realm.Dress(t, dress.Looks); break;
             case Ask.TeamUp team: Realm.TeamUp(t, team.With); break;
             case Ask.PartWith part: Realm.PartWith(t, part.Who); break;
+            case Ask.Work work: Realm.Work(t, work.At); break;
             case Ask.Say say when _tick - s.LastSpoke > 20:
                 var words = new string([.. say.Words.Where(c => !char.IsControl(c)).Take(Wire.LongestSaying)]).Trim();
                 if (words.Length == 0) break;
@@ -243,6 +249,8 @@ public sealed class Host : IDisposable
             s.Owed--;
             Realm.Act(t, next.Want);
             s.Done = next.Tick;
+            // They come two at a time. Taken one to a tick while they keep up, a guest and whatever carries them stay in step.
+            if (s.Wants.Count <= 1) break;
         }
     }
 
@@ -272,7 +280,20 @@ public sealed class Host : IDisposable
             s.Send(new Tell.QuestsAre(t.Quests.Finished, t.Quests.Taken));
         }
         if (!s.IsOwner && _tick % Beat != 0) return;
-        s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, [.. Realm.Around(t)]));
+        s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, Moved(s, t), [.. Realm.Around(t)]));
+    }
+
+    /// <summary>Whatever near someone has moved since they were last told where it was.</summary>
+    private List<(int Number, Motion Motion)> Moved(Session s, Traveller t)
+    {
+        var moved = new List<(int, Motion)>();
+        foreach (var machine in Realm.MachinesAround(t))
+            if (s.Followed.TryGetValue(machine.Number, out var told) && told != machine.Changes)
+            {
+                s.Followed[machine.Number] = machine.Changes;
+                moved.Add((machine.Number, machine.Motion));
+            }
+        return moved;
     }
 
     /// <summary>
@@ -300,6 +321,7 @@ public sealed class Host : IDisposable
         foreach (var id in s.Known.Where(id => view.All(v => v.ClicksTo(id) > Far)).ToArray())
         {
             s.Known.Remove(id);
+            foreach (var machine in Realm.Lands.Machines.In(id)) s.Followed.Remove(machine.Number);
             s.Send(new Tell.Forget(id));
         }
         foreach (var id in Realm.Edits.Touched.Concat(Realm.Claims.All.Select(c => c.Dimension)).ToArray())
@@ -313,6 +335,21 @@ public sealed class Host : IDisposable
         if (!s.Known.Add(id)) return;
         s.Send(new Tell.Page(id, Realm.Edits.Pack(id)));
         foreach (var land in Realm.Claims.Strongholds) if (land.Dimension == id) s.Send(new Tell.LandIs(land));
+        foreach (var machine in Realm.Lands.Machines.In(id)) Follow(s, machine);
+    }
+
+    private static void Follow(Session s, Machine machine)
+    {
+        s.Followed[machine.Number] = machine.Changes;
+        s.Send(new Tell.MachineIs(machine));
+    }
+
+    /// <summary>Tells everyone who knows a dimension about a change to it, and all about it to anyone who has only now come to need to.</summary>
+    private void Spread(DimensionId id, Action<Session> tell)
+    {
+        foreach (var s in _sessions)
+            if (s.Known.Contains(id)) tell(s);
+            else if (IsNear(s, id)) Share(s, id);
     }
 
     private void Tell(string who, string words)

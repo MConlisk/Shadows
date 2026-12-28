@@ -24,7 +24,9 @@ internal sealed class Lighting(GraphicsDevice device) : IDisposable
 
     public Texture2D Picture => _picture ?? throw new InvalidOperationException("Nothing has been lit yet.");
 
-    public void Shine(Journey journey, int left, int top, int wide, int tall, Func<int, Palette> paletteAt, IEnumerable<(int X, int Row, Light Glow)> lamps)
+    /// <param name="lamps">Lights that are no part of the land: people's, beasts', and any on the move.</param>
+    /// <param name="shades">Squares that are dark because of something moving through them.</param>
+    public void Shine(Journey journey, int left, int top, int wide, int tall, Func<int, Palette> paletteAt, IEnumerable<(int X, int Row, Light Glow)> lamps, IEnumerable<Spot> shades)
     {
         var (w, h) = (wide + 2 * Margin, tall + 2 * Margin);
         if (_light.Length != w * h) (_light, _keep) = (new Light[w * h], new float[w * h]);
@@ -46,12 +48,13 @@ internal sealed class Lighting(GraphicsDevice device) : IDisposable
                 var at = cy * w + cx;
                 _keep[at] = tile.IsDark() ? ThroughRock : tile == Tile.Water ? ThroughWater : ThroughAir;
                 if ((row < column.Surface && !column.IsIndoors(row)) || (row < sky && row < column.Surface + 24)) _light[at] = row < column.Surface ? sun : sun * MathF.Pow(0.96f, row - column.Surface);
-                if (tile == Tile.ClaimStone) _light[at] = Light.Max(_light[at], new Light(1.3f, 1.05f, 0.62f));
-                if (tile == Tile.Crystal) _light[at] = Light.Max(_light[at], new Light(0.55f, 0.3f, 0.8f));
-                // A fire is always lit in it.
-                if (tile.Bench() is (Station.AdvancedBench, _)) _light[at] = Light.Max(_light[at], LanternAt(0.7f));
-                if (tile == Tile.Lamp) _light[at] = Light.Max(_light[at], LanternAt(1.35f));
+                if (GlowOf(tile) is { } glow && (tile != Tile.Lamp || journey.IsLit(new Spot(x, row)))) _light[at] = Light.Max(_light[at], glow);
             }
+        }
+        foreach (var (x, row) in shades)
+        {
+            var (cx, cy) = (x - left + Margin, row - top + Margin);
+            if (cx >= 0 && cx < w && cy >= 0 && cy < h) _keep[cy * w + cx] = ThroughRock;
         }
         foreach (var (x, row, glow) in lamps)
         {
@@ -84,6 +87,17 @@ internal sealed class Lighting(GraphicsDevice device) : IDisposable
             }
         _picture.SetData(_texels);
     }
+
+    /// <summary>What a block gives off by itself.</summary>
+    public static Light? GlowOf(Tile tile) => tile switch
+    {
+        Tile.ClaimStone => new Light(1.3f, 1.05f, 0.62f),
+        Tile.Crystal => new Light(0.55f, 0.3f, 0.8f),
+        Tile.Lamp => LanternAt(1.35f),
+        // A fire is always lit in it.
+        _ when tile.Bench() is (Station.AdvancedBench, _) => LanternAt(0.7f),
+        _ => null,
+    };
 
     public static Light LanternAt(float strength) => Lantern * strength;
 

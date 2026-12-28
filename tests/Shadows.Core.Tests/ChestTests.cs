@@ -129,8 +129,8 @@ public class ChestTests
         Assert.Null(birch.Journey.Opened);
         realm.Open(birch, At(2));
         Assert.Null(birch.Journey.Opened);
-        Assert.Null(birch.Journey.ChestNear());
-        Assert.Equal((At(2), 0), (ash.Journey.ChestNear(), birch.Journey.Pack[Tile.Gold]));
+        Assert.Null(birch.Journey.UsefulNear());
+        Assert.Equal((At(2), 0), (ash.Journey.UsefulNear(), birch.Journey.Pack[Tile.Gold]));
 
         var ticks = Dig(realm, birch, 2);
         if (mode == Mode.Normal)

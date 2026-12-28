@@ -13,6 +13,7 @@ using Shadows.Net;
 //   --host [port]                      your own world, with others let in
 //   --join <address[:port]>            someone else's
 //   --visit <combination> [column]     any dimension, with plenty to build with; nothing is kept
+//   --yard                             a house full of buildings that move, and parts to make more; nothing is kept
 //   --example [clicks]                 somebody else's stronghold, or its echo up to five clicks away; nothing is kept
 //
 // Along with those:
@@ -36,6 +37,7 @@ if (args.Contains("--example"))
     var clicks = int.TryParse(After("--example"), out var away) ? Math.Clamp(away, 0, 15) : 0;
     sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Example(Town.Dimension, clicks, mode)), profile);
 }
+else if (args.Contains("--yard")) sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Works(Town.Dimension, mode)), profile);
 else if (After("--visit") is { } visit)
 {
     if (!DimensionId.TryParse(visit, out var place)) return Refuse($"'{visit}' is not a combination. One looks like 3802-7987-7777: twelve digits, each 0 to 9 or A to F.");

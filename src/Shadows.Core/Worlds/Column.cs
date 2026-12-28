@@ -17,6 +17,8 @@ public sealed class Column(DimensionId dimension, int x)
     private BitArray? _echo;
     private BitArray? _indoors;
     private BitArray? _placed;
+    private BitArray? _carried;
+    private Fitting[]? _fittings;
 
     public DimensionId Dimension { get; } = dimension;
     public int X { get; } = x;
@@ -41,6 +43,15 @@ public sealed class Column(DimensionId dimension, int x)
     /// <summary>Under someone's roof, so there is a wall behind it and not the sky.</summary>
     public bool IsIndoors(int row) => _indoors is not null && row is >= 0 and < Height && _indoors[row];
 
+    /// <summary>What is on the wall here, or on the ground, behind whatever fills the square.</summary>
+    public Fitting FittingAt(int row) => _fittings is not null && row is >= 0 and < Height ? _fittings[row] : default;
+
+    /// <summary>There is something behind this square to put things on: the back of a cave, the inside of a house, or a wall somebody put up.</summary>
+    public bool HasWall(int row) => row > Surface || IsIndoors(row) || FittingAt(row).HasWall;
+
+    /// <summary>What fills this square belongs to something that can move, and is only resting here.</summary>
+    public bool IsCarried(int row) => _carried is not null && row is >= 0 and < Height && _carried[row];
+
     /// <summary>Puts down something real.</summary>
     internal void Set(int row, Tile tile)
     {
@@ -60,6 +71,20 @@ public sealed class Column(DimensionId dimension, int x)
         if (row is < 1 or >= Height - 6) return;
         _tiles[row] = tile;
         (_echo ??= new BitArray(Height))[row] = true;
+    }
+
+    /// <summary>Puts a piece of a machine at rest over whatever is here.</summary>
+    internal void SetCarried(int row, Tile tile)
+    {
+        if (row is < 0 or >= Height) return;
+        SetPlaced(row, tile);
+        (_carried ??= new BitArray(Height))[row] = true;
+    }
+
+    internal void Fit(int row, Fitting fitting)
+    {
+        if (_fittings is null && fitting.IsNothing) return;
+        (_fittings ??= new Fitting[Height])[row] = fitting;
     }
 
     internal void SetIndoors(int row, bool indoors = true)

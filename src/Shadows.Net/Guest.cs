@@ -35,19 +35,30 @@ public sealed class Guest : IDisposable
     private bool _opening;
     private int _beat = 1;
 
-    /// <summary>Someone sliding from where they were last seen to where they are now said to be.</summary>
-    private sealed class Shown(Sighting to)
+    /// <summary>
+    /// Someone sliding from where they were last seen to where they are now said to be. For whoever is riding on something
+    /// both are counted from that, since it is drawn where it is by now and not where they were last seen on it.
+    /// </summary>
+    private sealed class Shown(Sighting to, (double X, double Row) on)
     {
-        public Sighting To { get; private set; } = to;
-        public (double X, double Feet) From { get; private set; } = (to.X, to.Feet);
+        public Sighting Who { get; private set; } = to;
+        private (double X, double Feet) From { get; set; } = (to.X - on.X, to.Feet - on.Row);
+        private (double X, double Feet) To { get; set; } = (to.X - on.X, to.Feet - on.Row);
         public double Share { get; set; } = 1;
-        public (double X, double Feet) At => (From.X + (To.X - From.X) * Share, From.Feet + (To.Feet - From.Feet) * Share);
 
-        public void Move(Sighting to)
+        /// <param name="on">Where whatever they ride is now, or nowhere in particular if they ride nothing.</param>
+        public (double X, double Feet) At((double X, double Row) on) => (on.X + From.X + (To.X - From.X) * Share, on.Row + From.Feet + (To.Feet - From.Feet) * Share);
+
+        /// <param name="off">Where whatever they rode until now was drawn last.</param>
+        /// <param name="on">Where whatever they ride now was drawn last.</param>
+        /// <param name="told">And where the host had that when it saw them on it.</param>
+        public void Move(Sighting to, (double X, double Row) off, (double X, double Row) on, (double X, double Row) told)
         {
+            var (x, feet) = At(off);
+            var next = (X: to.X - told.X, Feet: to.Feet - told.Row);
             // Too far to have walked: they went another way, and shouldn't be drawn flying there.
-            From = Math.Abs(to.X - To.X) + Math.Abs(to.Feet - To.Feet) > 12 ? (to.X, to.Feet) : At;
-            (To, Share) = (to, 0);
+            From = Math.Abs(to.X - Who.X) + Math.Abs(to.Feet - Who.Feet) > 12 ? next : (x - on.X, feet - on.Row);
+            (Who, To, Share) = (to, next, 0);
         }
     }
 
@@ -62,6 +73,7 @@ public sealed class Guest : IDisposable
     public Mode Mode => Claims.Mode;
     public QuestLog Quests { get; } = new();
     public Lands? Lands { get; private set; }
+    private Machinery? _machinery;
     /// <summary>The changes to the world you have been told of.</summary>
     internal EditBook? Edits { get; private set; }
     /// <summary>Null until the host has said where you are.</summary>
@@ -73,7 +85,7 @@ public sealed class Guest : IDisposable
     public bool TryGetSaying(out (string Who, string Words) said) => _said.TryDequeue(out said);
 
     /// <summary>Everyone and everything else, each where they should be drawn.</summary>
-    public IEnumerable<Sighting> Others => _others.Values.Select(o => o.To with { X = o.At.X, Feet = o.At.Feet });
+    public IEnumerable<Sighting> Others => _others.Values.Select(o => o.At(PlaceOf(o.Who.Rides)) is var (x, feet) ? o.Who with { X = x, Feet = feet } : o.Who);
 
     /// <summary>Hears whatever has arrived.</summary>
     public void Hear()
@@ -97,6 +109,7 @@ public sealed class Guest : IDisposable
         if (State != GuestState.Inside || Journey is not { } journey) return;
         want = Wire.AsSent(want);
         journey.Foresee(want, Journey.Tick);
+        _machinery!.Step([journey.AsPassenger], Journey.Tick, isGuess: true);
         _steps.Enqueue((++_tick, want, journey.Body.State, journey.Curtain.Fingerprint));
         _unsent.Add(want);
         if (_unsent.Count >= (_beat == 1 ? 1 : 2))
@@ -124,6 +137,7 @@ public sealed class Guest : IDisposable
     public void Dress(Looks looks) => Say(new Ask.Dress(looks));
     public void TeamUp(string with) => Say(new Ask.TeamUp(with));
     public void PartWith(string who) => Say(new Ask.PartWith(who));
+    public void Work(Spot at) => Say(new Ask.Work(at));
 
     /// <summary>Asks to see in a chest. It is open once <see cref="Journey.Opened"/> says so.</summary>
     public void Open(Spot at)
@@ -166,6 +180,7 @@ public sealed class Guest : IDisposable
                 Edits = new EditBook();
                 Claims.Mode = m.Mode;
                 Lands = new Lands(new Land(m.Seed), Edits, Claims);
+                _machinery = new Machinery(Lands, Claims);
                 (Named, _beat) = (m.Name, m.Beat);
                 break;
             case Tell.Page m: Demand(Lands?.TryLoad(m.Id, m.Changes) == true); break;
@@ -174,6 +189,9 @@ public sealed class Guest : IDisposable
                 foreach (var claim in Claims.All.Where(c => c.Dimension == m.Id && !Claims.Teams.AreTogether(c.Holder, Named)).ToArray()) Claims.Remove(claim.Holder);
                 break;
             case Tell.Edit m: Lands?.Change(m.Id, m.X, m.Row, m.Tile); break;
+            case Tell.Fit m: Lands?.Fit(m.Id, m.X, m.Row, m.Fitting); break;
+            case Tell.MachineIs m: Lands?.Put(m.Machine); break;
+            case Tell.MachineGone m: Lands?.Remove(m.Number); break;
             case Tell.LandIs m:
                 foreach (var claim in m.Land.Claims) Claims.Remove(claim.Holder);
                 Demand(Claims.Restore(m.Land));
@@ -230,9 +248,14 @@ public sealed class Guest : IDisposable
         _asTold!.State = m.Curtain;
         if (_steps.Count > 0 && _steps.Peek().Tick == m.Upto && _steps.Dequeue() is var then) _agreed = (then.Tick, then.Body, then.Curtain);
         var told = (m.Upto, m.Body, _asTold.Fingerprint);
-        if (_agreed != told)
+        // Whoever is seen riding is so far from where it was then, and it is somewhere else by the time they are drawn.
+        var drawn = _others.Values.Select(o => o.Who.Rides).Concat(m.Others.Select(o => o.Rides)).Distinct().ToDictionary(n => n, PlaceOf);
+        foreach (var (number, motion) in m.Moving) if (Lands.Machines[number] is { } machine) Lands.Move(machine, motion);
+        var held = m.Others.Select(o => o.Rides).Distinct().ToDictionary(n => n, PlaceOf);
+        // What is on the move is taken back to where the host had it as well, or it would carry them somewhere else this time.
+        if (_agreed != told || m.Moving.Count > 0)
         {
-            if (_tick > 0) Corrections++;
+            if (_tick > 0 && _agreed != told) Corrections++;
             _agreed = told;
             journey.Correct(m.Body, m.Curtain);
             var since = _steps.ToArray();
@@ -240,6 +263,7 @@ public sealed class Guest : IDisposable
             foreach (var step in since)
             {
                 journey.Retrace(step.Want, Journey.Tick);
+                _machinery!.Step([journey.AsPassenger], Journey.Tick, isGuess: true);
                 _steps.Enqueue((step.Tick, step.Want, journey.Body.State, journey.Curtain.Fingerprint));
             }
         }
@@ -251,10 +275,18 @@ public sealed class Guest : IDisposable
             seen.Add(key);
             // Said as a place on the ring; wanted on the same lap of it as you.
             var near = other with { X = journey.Body.X + Land.Between(journey.Body.X, other.X) };
-            if (_others.TryGetValue(key, out var shown)) shown.Move(near);
-            else _others[key] = new Shown(near);
+            if (_others.TryGetValue(key, out var shown)) shown.Move(near, drawn[shown.Who.Rides], drawn[other.Rides], held[other.Rides]);
+            else _others[key] = new Shown(near, held[other.Rides]);
         }
         foreach (var key in _others.Keys.Where(k => !seen.Contains(k)).ToArray()) _others.Remove(key);
+    }
+
+    /// <summary>Where something that moves is at this moment, on the same lap of the world as you, or nowhere in particular if it is nothing you know of.</summary>
+    private (double X, double Row) PlaceOf(int number)
+    {
+        if (number == 0 || Lands?.Machines[number] is not { RunsOnTrack: true } machine || Journey is not { } journey) return default;
+        var (x, row) = machine.PlaceOf((0, 0), Lands.LayoutOf(machine.Dimension));
+        return (journey.Body.X + Land.Between(journey.Body.X, x), row);
     }
 
     /// <summary>A host can say anything, but not at any length.</summary>

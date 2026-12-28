@@ -12,6 +12,13 @@ public readonly record struct Build(double HalfWidth, double Height, double Walk
 /// <summary>Everything that decides where a body goes next.</summary>
 public readonly record struct BodyState(double X, double Feet, double SpeedX, double SpeedY, bool Grounded, int Facing);
 
+/// <summary>One block of something that is moving, and so isn't in any square.</summary>
+internal readonly record struct Box(double Left, double Top)
+{
+    public double Right => Left + 1;
+    public double Bottom => Top + 1;
+}
+
 /// <summary>Someone made of flesh in a world made of squares. Distances are in squares, and rows grow downward.</summary>
 public sealed class Body(double x, double feet, Build build)
 {
@@ -24,6 +31,8 @@ public sealed class Body(double x, double feet, Build build)
 
     // How much room it takes up right now, side to side. Worked out afresh from where it is, so there is nothing to send or save.
     private double _half = build.HalfWidth;
+    // Whatever is moving near it this step.
+    private IReadOnlyList<Box> _moving = [];
 
     public Body(double x, double feet) : this(x, feet, Build.Person) { }
 
@@ -48,9 +57,12 @@ public sealed class Body(double x, double feet, Build build)
         internal set => (X, Feet, SpeedX, SpeedY, Grounded, Facing) = value;
     }
 
-    public void Step(Func<int, int, Tile> tileAt, float walk, bool run, bool jump, double dt, bool down = false)
+    public void Step(Func<int, int, Tile> tileAt, float walk, bool run, bool jump, double dt, bool down = false) => Step(tileAt, [], walk, run, jump, dt, down);
+
+    internal void Step(Func<int, int, Tile> tileAt, IReadOnlyList<Box> moving, float walk, bool run, bool jump, double dt, bool down = false)
     {
         ArgumentNullException.ThrowIfNull(tileAt);
+        _moving = moving;
         // Someone built a dimension away, and their echo rose where you were standing.
         LiftClear(tileAt);
         // Pressing down reaches for a ladder under the feet, to go down through a floor.
@@ -77,9 +89,9 @@ public sealed class Body(double x, double feet, Build build)
     }
 
     /// <summary>One step for something that flies, toward a speed of its choosing.</summary>
-    public void Fly(Func<int, int, Tile> tileAt, double wantX, double wantY, double dt)
+    internal void Fly(Func<int, int, Tile> tileAt, IReadOnlyList<Box> moving, double wantX, double wantY, double dt)
     {
-        ArgumentNullException.ThrowIfNull(tileAt);
+        _moving = moving;
         LiftClear(tileAt);
         if (Math.Abs(wantX) > 0.5) Facing = Math.Sign(wantX);
         (SpeedX, SpeedY) = (Approach(SpeedX, wantX, 30 * dt), Approach(SpeedY, wantY, 30 * dt));
@@ -105,6 +117,29 @@ public sealed class Body(double x, double feet, Build build)
         while (Feet > 0 && Hits(tileAt, X, Feet)) Feet = Math.Ceiling(Feet - Hair) - 1;
     }
 
+    /// <summary>Whether this is what it is standing on.</summary>
+    internal bool IsOn(in Box box) => Grounded && Math.Abs(Feet - box.Top) < 0.01 && IsAbreast(box, X);
+
+    internal bool Overlaps(in Box box) => Overlaps(box, X, Feet);
+
+    /// <summary>Whether a block is anywhere above or below it, were it standing here.</summary>
+    internal bool IsAbreast(in Box box, double x) => box.Left < x + _half - Hair && box.Right > x - _half + Hair;
+
+    /// <summary>Whether there is room for it somewhere.</summary>
+    internal bool Fits(Func<int, int, Tile> tileAt, IReadOnlyList<Box> moving, double x, double feet)
+    {
+        _moving = moving;
+        return !Hits(tileAt, x, feet);
+    }
+
+    /// <summary>Moved by whatever it is standing on, or by whatever ran into it.</summary>
+    internal void Carry(double x, double feet)
+    {
+        // Pushed up from below, it is standing on what pushed it.
+        if (feet < Feet && SpeedY >= 0) (SpeedY, Grounded) = (0, true);
+        (X, Feet) = (x, feet);
+    }
+
     public bool Covers(Spot s) => s.X + 1 > X - Build.HalfWidth && s.X < X + Build.HalfWidth && s.Row + 1 > Feet - Build.Height && s.Row < Feet;
 
     private void Sideways(Func<int, int, Tile> tileAt, double by, bool canStep)
@@ -115,8 +150,10 @@ public sealed class Body(double x, double feet, Build build)
         else if (canStep && !Hits(tileAt, X, Feet - 1) && !Hits(tileAt, x, Feet - 1)) (X, Feet) = (x, Math.Ceiling(Feet - Hair) - 1);
         else
         {
-            X = by > 0 ? Math.Floor(x + _half) - _half : Math.Ceiling(x - _half) + _half;
-            SpeedX = 0;
+            // Up against the nearest thing that way: the edge of a square, or of something moving.
+            var stop = !HitsLand(tileAt, x, Feet) ? x : by > 0 ? Math.Floor(x + _half) - _half : Math.Ceiling(x - _half) + _half;
+            foreach (var box in _moving) if (Overlaps(box, x, Feet)) stop = by > 0 ? Math.Min(stop, Math.Max(X, box.Left - _half)) : Math.Max(stop, Math.Min(X, box.Right + _half));
+            (X, SpeedX) = (stop, 0);
         }
     }
 
@@ -130,8 +167,9 @@ public sealed class Body(double x, double feet, Build build)
             return;
         }
         Grounded = by > 0;
-        Feet = by > 0 ? Math.Floor(feet) : Math.Ceiling(feet - Build.Height) + Build.Height;
-        SpeedY = 0;
+        var stop = !HitsLand(tileAt, X, feet) ? feet : by > 0 ? Math.Floor(feet) : Math.Ceiling(feet - Build.Height) + Build.Height;
+        foreach (var box in _moving) if (Overlaps(box, X, feet)) stop = by > 0 ? Math.Min(stop, box.Top) : Math.Max(stop, box.Bottom + Build.Height);
+        (Feet, SpeedY) = (stop, 0);
     }
 
     /// <summary>Keeps feet on the ground walking down a slope, instead of a little fall at every square.</summary>
@@ -143,6 +181,16 @@ public sealed class Body(double x, double feet, Build build)
     }
 
     private bool Hits(Func<int, int, Tile> tileAt, double x, double feet)
+    {
+        if (HitsLand(tileAt, x, feet)) return true;
+        // Nearly always there is nothing to look through.
+        for (var n = 0; n < _moving.Count; n++) if (Overlaps(_moving[n], x, feet)) return true;
+        return false;
+    }
+
+    private bool Overlaps(in Box box, double x, double feet) => IsAbreast(box, x) && box.Top < feet - Hair && box.Bottom > feet - Build.Height + Hair;
+
+    private bool HitsLand(Func<int, int, Tile> tileAt, double x, double feet)
     {
         var (left, right) = ((int)Math.Floor(x - _half + Hair), (int)Math.Ceiling(x + _half - Hair));
         var (top, bottom) = ((int)Math.Floor(feet - Build.Height + Hair), (int)Math.Ceiling(feet - Hair));

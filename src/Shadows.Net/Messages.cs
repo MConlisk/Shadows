@@ -40,6 +40,8 @@ public abstract record Ask
     public sealed record TeamUp(string With) : Ask;
     /// <summary>Take them out of my team. It may be me.</summary>
     public sealed record PartWith(string Who) : Ask;
+    /// <summary>Press this button, or have this detector look for something else.</summary>
+    public sealed record Work(Spot At) : Ask;
 }
 
 /// <summary>Something the host says to a guest.</summary>
@@ -55,6 +57,12 @@ public abstract record Tell
     /// <summary>You have left this dimension so far behind that you won't be told about it any more.</summary>
     public sealed record Forget(DimensionId Id) : Tell;
     public sealed record Edit(DimensionId Id, int X, int Row, Tile Tile) : Tell;
+    /// <summary>What is on the wall of one square now.</summary>
+    public sealed record Fit(DimensionId Id, int X, int Row, Fitting Fitting) : Tell;
+    /// <summary>Something that can move, all of it, as it is now.</summary>
+    public sealed record MachineIs(Machine Machine) : Tell;
+    /// <summary>The last of it has been taken down.</summary>
+    public sealed record MachineGone(int Number) : Tell;
     /// <summary>A stronghold, as it is now. Whatever else you knew of its holders' claims is over.</summary>
     public sealed record LandIs(Stronghold Land) : Tell;
     /// <summary>Someone's stone no longer stands, and what it added is wild. Any stones beside it hold what they held.</summary>
@@ -62,7 +70,8 @@ public abstract record Tell
     /// <summary>Everyone in your team, and everyone else who is here.</summary>
     public sealed record CompanyIs(IReadOnlyList<Person> People) : Tell;
     /// <summary>How things stood after the host had done everything you wanted up to a tick.</summary>
-    public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, IReadOnlyList<Sighting> Others) : Tell;
+    /// <param name="Moving">Where everything nearby is that has moved since the last of these, by its number.</param>
+    public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, IReadOnlyList<(int Number, Motion Motion)> Moving, IReadOnlyList<Sighting> Others) : Tell;
     public sealed record CharacterIs(CharacterState Character) : Tell;
     public sealed record PackIs(IReadOnlyCollection<(Item Item, int Count)> Pack) : Tell;
     /// <summary>What is in the chest you have open, or null if you no longer have one open.</summary>
@@ -77,7 +86,7 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 6;
+    public const int Protocol = 7;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
@@ -112,6 +121,7 @@ public static class Wire
             case Ask.Dress m: w.Write((byte)18); w.Write(m.Looks.Code); break;
             case Ask.TeamUp m: w.Write((byte)19); w.Write(m.With); break;
             case Ask.PartWith m: w.Write((byte)20); w.Write(m.Who); break;
+            case Ask.Work m: w.Write((byte)21); w.Write(m.At.X); w.Write(m.At.Row); break;
             default: throw new ArgumentOutOfRangeException(nameof(ask));
         }
     });
@@ -136,6 +146,9 @@ public static class Wire
             case Tell.ChestIs m: w.Write((byte)14); w.Write(m.Chest is not null); if (m.Chest is { } chest) SavedRealm.WriteChest(w, chest); break;
             case Tell.CharacterIs m: w.Write((byte)15); SavedRealm.WriteCharacter(w, m.Character); break;
             case Tell.CompanyIs m: w.Write((byte)16); w.Write((ushort)m.People.Count); foreach (var p in m.People) { w.Write(p.Name); w.Write((byte)p.Bond); w.Write(p.IsHere); w.Write(p.HasTeam); } break;
+            case Tell.Fit m: w.Write((byte)17); w.Write(m.Id.Code); w.Write((ushort)m.X); w.Write((ushort)m.Row); w.Write(m.Fitting.Code); break;
+            case Tell.MachineIs m: w.Write((byte)18); w.Write(m.Machine.Number); SavedRealm.WriteMachine(w, m.Machine, m.Machine.Motion); break;
+            case Tell.MachineGone m: w.Write((byte)19); w.Write(m.Number); break;
             default: throw new ArgumentOutOfRangeException(nameof(tell));
         }
     });
@@ -162,6 +175,7 @@ public static class Wire
         18 => new Ask.Dress(SavedRealm.ReadLooks(r)),
         19 => new Ask.TeamUp(r.ReadString()),
         20 => new Ask.PartWith(r.ReadString()),
+        21 => new Ask.Work(Place(r)),
         _ => throw new InvalidDataException("Nobody asks that."),
     });
 
@@ -183,6 +197,9 @@ public static class Wire
         14 => new Tell.ChestIs(r.ReadBoolean() ? SavedRealm.ReadChest(r) : null),
         15 => new Tell.CharacterIs(SavedRealm.ReadCharacter(r)),
         16 => new Tell.CompanyIs(Many(r, r.ReadUInt16(), MostOthers, r => new Person(r.ReadString(), One<Bond>(r), r.ReadBoolean(), r.ReadBoolean()))),
+        17 => new Tell.Fit(SavedRealm.Id(r), Below(r.ReadUInt16(), Land.Width), Below(r.ReadUInt16(), Column.Height), Fitted(r)),
+        18 => new Tell.MachineIs(SavedRealm.ReadMachine(r, r.ReadInt32())),
+        19 => new Tell.MachineGone(r.ReadInt32()),
         _ => throw new InvalidDataException("No host says that."),
     });
 
@@ -244,6 +261,12 @@ public static class Wire
         }
         w.Write(m.Health);
         w.Write(m.Fallen);
+        w.Write((ushort)m.Moving.Count);
+        foreach (var (number, motion) in m.Moving)
+        {
+            w.Write(number);
+            SavedRealm.WriteMotion(w, motion);
+        }
         w.Write((ushort)m.Others.Count);
         foreach (var o in m.Others)
         {
@@ -254,6 +277,7 @@ public static class Wire
             w.Write((float)Land.Between(0.0, o.X));
             w.Write((float)o.Feet);
             if (o.IsBundle) continue;
+            w.Write(o.Rides);
             w.Write((sbyte)o.Facing);
             w.Write((byte)(Math.Clamp(o.Health, 0, 1) * 255));
             w.Write((byte)(Math.Clamp(o.Swing, 0, 1) * 255));
@@ -278,19 +302,21 @@ public static class Wire
             stamps.AddRange(Enumerable.Repeat(id, length));
         }
         var (health, fallen) = ((float)Real(r.ReadSingle()), (float)Real(r.ReadSingle()));
+        var moving = Many(r, r.ReadUInt16(), MostOthers, r => (r.ReadInt32(), SavedRealm.ReadMotion(r)));
         var others = Many(r, r.ReadUInt16(), MostOthers, r =>
         {
             var (id, kind) = (r.ReadInt32(), r.ReadByte());
             if (kind is > 0 and not Bundle && !Enum.IsDefined((BeastKind)(kind - 1))) throw new InvalidDataException("There is no such beast.");
             var (name, where, x, feet) = (kind is 0 or Bundle ? r.ReadString() : "", SavedRealm.Id(r), Real(r.ReadSingle()), Real(r.ReadSingle()));
             if (kind == Bundle) return new Sighting(id, null, name, where, x, feet, 1) { IsBundle = true };
+            var rides = r.ReadInt32();
             return new Sighting(id, kind == 0 ? null : (BeastKind)(kind - 1), name, where, x, feet, r.ReadSByte() < 0 ? -1 : 1)
             {
-                Health = r.ReadByte() / 255f, Swing = r.ReadByte() / 255f, Grounded = r.ReadBoolean(),
+                Rides = rides, Health = r.ReadByte() / 255f, Swing = r.ReadByte() / 255f, Grounded = r.ReadBoolean(),
                 Outfit = kind == 0 ? new Outfit(Thing(r), Worn(r), Worn(r), Worn(r)) : default, Looks = kind == 0 ? SavedRealm.ReadLooks(r) : default,
             };
         });
-        return new Tell.Moment(upto, body, new CurtainState(centre, run, way, heading, held, stamps), health, fallen, others);
+        return new Tell.Moment(upto, body, new CurtainState(centre, run, way, heading, held, stamps), health, fallen, moving, others);
     }
 
     private static byte[] Write(Action<BinaryWriter> write)
@@ -344,6 +370,8 @@ public static class Wire
     private static Spot Place(BinaryReader r) => new(Within(r.ReadInt32()), Within(r.ReadInt32()));
 
     private static Item Thing(BinaryReader r) => Item.TryRead(r.ReadUInt16(), out var item) ? item : throw new InvalidDataException("There is no such thing.");
+
+    private static Fitting Fitted(BinaryReader r) => new Fitting(r.ReadByte()) is var fitting && (fitting.IsNothing || fitting.IsSound) ? fitting : throw new InvalidDataException("Nothing like that goes on a wall.");
 
     private static Grade? Worn(BinaryReader r) =>
         r.ReadByte() is var grade && grade == 0 ? null : Enum.IsDefined((Grade)(grade - 1)) ? (Grade)(grade - 1) : throw new InvalidDataException("Nothing is made that way.");

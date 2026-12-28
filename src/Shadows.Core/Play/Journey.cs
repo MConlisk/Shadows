@@ -79,12 +79,23 @@ public sealed class Journey
     /// <summary>The square dug out this step was only an echo, so there was nothing in it to keep.</summary>
     public bool DugEcho { get; private set; }
 
+    /// <summary>What there is in a square to be dug: whatever is in front.</summary>
+    private enum Layer { Tile, Part, Wall, Wire }
+
     /// <summary>The square being dug and how far along it is, 0 to 1.</summary>
     public (Spot Spot, double Share)? Digging { get; private set; }
 
     public Column ColumnAt(int x) => _lands.At(Curtain.At(x), x);
 
     public Tile TileAt(int x, int row) => ColumnAt(x)[row];
+
+    public Fitting FittingAt(Spot spot) => ColumnAt(spot.X).FittingAt(spot.Row);
+
+    /// <summary>A lamp with a wire behind it shines when the wire says so. Any other always does.</summary>
+    public bool IsLit(Spot lamp) => ColumnAt(lamp.X) is var column && (!column.FittingAt(lamp.Row).HasWire || column.IsCarried(lamp.Row) || _lands.LayoutOf(column.Dimension).IsOn(lamp));
+
+    /// <summary>They have a wire cutter in hand, so what they see and touch is wire.</summary>
+    public bool IsWiring => Held == Item.Cutter;
 
     public void Step(Intent want, double dt)
     {
@@ -100,7 +111,7 @@ public sealed class Journey
         }
         if ((_sinceHurt += dt) > BeforeHealing) Health = Math.Min(Character.FullHealth, Health + HealingRate * dt);
         Dig(want.Dig, dt);
-        if (want.Place is { } spot) TryPlace(spot, want.Holding);
+        if (want.Place is { } spot) TryPlace(spot, want.Holding, isApart: want.Down);
         if (Opened is { } chest && !IsStillOpen(chest)) Opened = null;
     }
 
@@ -124,9 +135,12 @@ public sealed class Journey
     internal void Retrace(Intent want, double dt)
     {
         if (Fallen > 0) want = new Intent();
-        Body.Step(PassableAt, want.Walk, want.Run, want.Jump, dt, want.Down);
+        Body.Step(PassableAt, Machinery.BoxesNear(_lands, Here, Body.X), want.Walk, want.Run, want.Jump, dt, want.Down);
         Curtain.Follow(Body.Column, want.Turning);
     }
+
+    /// <summary>Them as whatever they are standing on sees them.</summary>
+    internal Passenger AsPassenger => new(Body, Here, PassableAt);
 
     /// <summary>Takes the server's word for where they are.</summary>
     internal void Correct(BodyState body, CurtainState curtain) => (Body.State, Curtain.State) = (body, curtain);
@@ -142,7 +156,7 @@ public sealed class Journey
         Swung = null;
         Held = Has(want.Holding) > 0 && Character.CanUse(want.Holding) ? want.Holding : default;
         if ((_sinceSwing += dt) >= _swingTime && want.Strike is { } at) (Swung, _sinceSwing, _swingTime) = (at, 0, Weapon.Of(Held).Time * Character.SwingTime);
-        Body.Step(PassableAt, want.Walk, want.Run, want.Jump, dt, want.Down);
+        Body.Step(PassableAt, Machinery.BoxesNear(_lands, Here, Body.X), want.Walk, want.Run, want.Jump, dt, want.Down);
         Curtain.Follow(Body.Column, want.Turning);
     }
 
@@ -241,11 +255,117 @@ public sealed class Journey
     public Claim? TeammatesStone(Spot spot) =>
         TileAt(spot.X, spot.Row) == Tile.ClaimStone && _claims.At(Curtain.At(spot.X), spot.X)?.StoneAt(spot.X, spot.Row) is { } claim && claim.Holder != Name && _claims.Teams.AreTogether(claim.Holder, Name) ? claim : null;
 
-    public bool CanPlace(Spot spot, Tile tile) =>
-        tile.IsPlaceable() && Has(tile) > 0
-        && spot.Row is > 0 and < Column.Height && Near(spot) && (!tile.IsSolid() || !Body.Covers(spot))
-        && TileAt(spot.X, spot.Row).IsOpen() && Leans(spot, tile)
-        && _claims.MayBuild(Name, Curtain.At(spot.X), spot.X);
+    /// <summary>Whether something in hand can be put somewhere. With a wire cutter in hand, that is wire.</summary>
+    /// <param name="isApart">They don't mean it to be part of any machine it touches.</param>
+    public bool CanPlace(Spot spot, Item item, bool isApart = false) =>
+        spot.Row is > 0 and < Column.Height && Near(spot) && MayBuildAt(spot) && item switch
+        {
+            { AsTile: { } tile } => CanSet(spot, tile, isApart),
+            { AsPart: { } part } => CanFit(spot, part),
+            _ => item == Item.Cutter && CanWire(spot),
+        };
+
+    /// <summary>Whether a block put here would be part of something that moves.</summary>
+    public bool WouldRide(Spot spot, Item item) => item.AsTile is { } tile && JointAt(spot, tile) is not null && CanPlace(spot, item);
+
+    private bool MayBuildAt(Spot spot) => _claims.MayBuild(Name, Curtain.At(spot.X), spot.X);
+
+    private bool CanSet(Spot spot, Tile tile, bool isApart)
+    {
+        if (!tile.IsPlaceable() || Has(tile) == 0 || (tile.IsSolid() && Body.Covers(spot)) || !TileAt(spot.X, spot.Row).IsOpen()) return false;
+        if (Machinery.IsInUse(_lands, Curtain.At(spot.X), spot)) return false;
+        if (!isApart && JointAt(spot, tile) is not null) return true;
+        // Nothing goes in front of a button or in the way of whatever runs on a track. Behind anything else there is only a wall.
+        return tile is not (Tile.Platform or Tile.Cart) && FittingAt(spot).Part == Part.None && Leans(spot, tile);
+    }
+
+    /// <summary>Tracks, buttons and rotators want something to hold on to, and nothing in front of them.</summary>
+    private bool CanFit(Spot spot, Part part)
+    {
+        var (column, id) = (ColumnAt(spot.X), Curtain.At(spot.X));
+        var (tile, fitting) = (column[spot.Row], column.FittingAt(spot.Row));
+        if (Pack[part] == 0 || part == Part.Wire) return false;
+        if (part == Part.BackWall) return !column.HasWall(spot.Row) && !tile.IsSolid() && Beside(spot).Any(s => TileAt(s.X, s.Row).IsSolid() || ColumnAt(s.X).HasWall(s.Row));
+        if (!Character.IsBuilder || fitting.Part != Part.None || !tile.IsOpen() || Machinery.IsInUse(_lands, id, spot)) return false;
+        if (part.IsTrack())
+        {
+            var layout = _lands.LayoutOf(id);
+            if (!Track.CanGoOn(layout.PartAt, spot, part) || Track.Beside(part, spot).Any(s => layout.PartAt(s.X, s.Row) == part && Machinery.IsBusy(_lands, id, s))) return false;
+        }
+        return part switch
+        {
+            Part.GroundTrack => IsFirm(spot with { Row = spot.Row + 1 }),
+            Part.FloorRotator => IsFirm(spot with { Row = spot.Row + 1 }) || IsFirm(spot with { Row = spot.Row - 1 }),
+            _ => column.HasWall(spot.Row),
+        };
+
+        // Not something that may be gone in a moment.
+        bool IsFirm(Spot s) => ColumnAt(s.X) is var c && c[s.Row].IsSolid() && !c.IsCarried(s.Row);
+    }
+
+    /// <summary>Wire runs over a wall, or behind anything that isn't air.</summary>
+    private bool CanWire(Spot spot) =>
+        IsWiring && Pack[Part.Wire] > 0 && ColumnAt(spot.X) is var column && !column.FittingAt(spot.Row).HasWire && (column.HasWall(spot.Row) || !column[spot.Row].IsOpen());
+
+    /// <summary>
+    /// What a block would join if it were put here. A platform or a cart goes on a track, or widens one that is there. Any
+    /// other block goes on top of what a platform or a cart carries, on a rotator, or against whatever a rotator turns.
+    /// </summary>
+    private Joint? JointAt(Spot spot, Tile tile)
+    {
+        if (!Character.IsBuilder || !Machine.CanCarry(tile)) return null;
+        var id = Curtain.At(spot.X);
+        var layout = _lands.LayoutOf(id);
+        if (tile is Tile.Platform or Tile.Cart)
+        {
+            var kind = tile == Tile.Cart ? MachineKind.Cart : MachineKind.Platform;
+            var isOnTrack = layout.PartAt(spot.X, spot.Row) == Machine.PartFor(kind);
+            foreach (var way in new[] { -1, 1 })
+                // A cart's next column may be a step up or down, wherever the track goes.
+                foreach (var step in kind == MachineKind.Cart ? new[] { 0, -1, 1 } : [0])
+                    if (CarriedAt(id, new Spot(spot.X + way, spot.Row + step)) is var (wide, beside) && wide.Kind == kind && wide.Pieces[beside] == tile && (kind == MachineKind.Platform || (isOnTrack && beside.Dy == 0)))
+                        return Onto(wide, (beside.Dx - way, beside.Dy));
+            return isOnTrack ? new Joint(null, kind, spot, false, (0, 0)) : null;
+        }
+        if (CarriedAt(id, spot with { Row = spot.Row + 1 }) is var (under, below) && under.RunsOnTrack) return Onto(under, (below.Dx, below.Dy - 1));
+        // Furniture has to stand on something, and what a rotator turns doesn't keep still under it.
+        if (tile.IsFurniture()) return null;
+        if (layout.PartAt(spot.X, spot.Row) == Part.WallRotator) return MachineAt(id, spot) is { } full ? Onto(full, (0, 0)) : new Joint(null, MachineKind.Bridge, spot, false, (0, 0));
+        foreach (var next in Beside(spot))
+            if (CarriedAt(id, next) is var (turning, beside) && !turning.RunsOnTrack)
+            {
+                // It is put where it is seen, but kept as it would be if the bridge were down.
+                var (dx, dy) = Machine.Turned((spot.X - next.X, spot.Row - next.Row), turning.Motion.IsTurned ? -turning.Motion.Way : 0);
+                return Onto(turning, (beside.Dx + dx, beside.Dy + dy));
+            }
+        foreach (var next in Beside(spot))
+        {
+            if (layout.PartAt(next.X, next.Row) != Part.FloorRotator) continue;
+            var off = (spot.X - next.X, spot.Row - next.Row);
+            if (MachineAt(id, next) is not { } gate) return new Joint(null, MachineKind.Gate, next, off.Item1 == 0, off);
+            if (gate.IsShown && gate.IsUpright == (off.Item1 == 0)) return Onto(gate, off);
+        }
+        return null;
+
+        Joint? Onto(Machine machine, (int Dx, int Dy) off)
+        {
+            if (machine.Pieces.Count >= Machine.Most || machine.Pieces.ContainsKey(off) || Math.Abs(off.Dx) > Machine.Most || Math.Abs(off.Dy) > Machine.Most) return null;
+            // A bridge that is up has to have room to come down again.
+            var home = machine.SquareOf(off, layout, machine.Motion.At, 0);
+            if (machine.Motion.IsTurned && (home.Row is < 1 or >= Column.Height || !_lands.At(id, home.X)[home.Row].IsOpen() || !_claims.MayBuild(Name, id, home.X) || Machinery.IsInUse(_lands, id, home))) return null;
+            return machine.Kind == MachineKind.Gate && off is (0, 0) ? null : new Joint(machine, machine.Kind, machine.Motion.At, machine.IsUpright, off);
+        }
+    }
+
+    private static IEnumerable<Spot> Beside(Spot s) => [s with { Row = s.Row + 1 }, s with { Row = s.Row - 1 }, s with { X = s.X - 1 }, s with { X = s.X + 1 }];
+
+    private (Machine Machine, (int Dx, int Dy) Off)? CarriedAt(DimensionId id, Spot spot) => _lands.At(id, spot.X).IsCarried(spot.Row) ? _lands.CarriedAt(id, spot) : null;
+
+    /// <summary>What hangs from a rotator, whichever way it is turned.</summary>
+    private Machine? MachineAt(DimensionId id, Spot rotator) => _lands.Machines.In(id).FirstOrDefault(m => !m.RunsOnTrack && m.Motion.At == Track.Folded(rotator));
+
+    /// <summary>Whether a button can be pressed here, or a detector told what to look for. Like a door, they do as whoever may build there says, and nobody else.</summary>
+    public bool CanWork(Spot spot) => Fallen <= 0 && spot.Row is >= 0 and < Column.Height && Near(spot) && MayBuildAt(spot) && TileAt(spot.X, spot.Row).IsOpen() && FittingAt(spot).Part is var part && (part == Part.Button || (part.IsDetector() && Character.IsBuilder));
 
     public bool CanDig(Spot spot) => MightDig(spot) && !IsTooHard(spot);
 
@@ -255,8 +375,23 @@ public sealed class Journey
 
     /// <summary>Seconds to dig a square out with the best tool they carry. Someone else's land is hard going.</summary>
     public double DigTime(Spot spot) =>
-        TileAt(spot.X, spot.Row) is var tile && tile.DigTime() is { } seconds
-            ? seconds * Tools.Toil(tile, Pack, Character) * (Allows(_claims.MayBuild, spot) ? 1 : ClaimBook.SiegeSlowness) : double.PositiveInfinity;
+        (Front(spot) switch
+        {
+            Layer.Tile when TileAt(spot.X, spot.Row) is var tile && tile.DigTime() is { } seconds => seconds * Tools.Toil(tile, Pack, Character),
+            Layer.Part => FittingAt(spot).Part.DigTime(),
+            Layer.Wall => Part.BackWall.DigTime(),
+            Layer.Wire => Part.Wire.DigTime(),
+            _ => double.PositiveInfinity,
+        }) * (Allows(_claims.MayBuild, spot) ? 1 : ClaimBook.SiegeSlowness);
+
+    /// <summary>What digging in a square would take: what fills it, or else what is on the wall, or else the wall. A wire cutter takes nothing but wire.</summary>
+    private Layer? Front(Spot spot)
+    {
+        var (tile, fitting) = (TileAt(spot.X, spot.Row), FittingAt(spot));
+        if (IsWiring) return fitting.HasWire ? Layer.Wire : null;
+        if (!tile.IsOpen()) return tile.DigTime() is null ? null : Layer.Tile;
+        return fitting.Part != Part.None ? Layer.Part : fitting.HasWall ? Layer.Wall : null;
+    }
 
     /// <summary>The best bench of a kind within reach, if there is one. Anyone may work at anyone's.</summary>
     public (Spot Spot, int Level)? BenchNear(Station station)
@@ -297,21 +432,26 @@ public sealed class Journey
     /// <summary>Whose land a chest is on, if either half of it is on anybody's.</summary>
     public Stronghold? LandOf(Chest chest) => _claims.At(chest.Dimension, chest.X) ?? (chest.IsDouble ? _claims.At(chest.Dimension, chest.X + 1) : null);
 
-    /// <summary>The nearest chest they could open.</summary>
-    public Spot? ChestNear()
+    /// <summary>The nearest chest they could open, or button they could press.</summary>
+    public Spot? UsefulNear()
     {
         var (x, row, reach) = (Body.Column, (int)Math.Floor(Body.Waist), (int)Math.Ceiling(ArmsLength));
         var spots = from off in Enumerable.Range(-reach, 2 * reach + 1)
                     from up in Enumerable.Range(-reach, 2 * reach + 1)
                     orderby off * off + up * up
                     select new Spot(x + off, row + up);
-        foreach (var spot in spots) if (CanOpen(spot)) return spot;
+        foreach (var spot in spots) if (CanOpen(spot) || (CanWork(spot) && FittingAt(spot).Part == Part.Button)) return spot;
         return null;
     }
 
     /// <summary>Opens the chest at a spot, or with none, shuts the one that is open.</summary>
-    internal void Open(Spot? at) =>
-        Opened = at is { } spot && CanOpen(spot) ? _chests.At(Curtain.At(spot.X), spot.X, spot.Row, TileAt(spot.X, spot.Row)) : null;
+    internal void Open(Spot? at) => Opened = at is { } spot && CanOpen(spot) ? ChestAt(spot) : null;
+
+    private Chest ChestAt(Spot spot)
+    {
+        var id = Curtain.At(spot.X);
+        return CarriedAt(id, spot) is var (machine, off) ? _chests.On(machine, off, spot) : _chests.At(id, spot.X, spot.Row, TileAt(spot.X, spot.Row));
+    }
 
     /// <summary>Puts so many of something into the open chest, or as many as they have and it has room for.</summary>
     internal void PutIn(Item item, int count)
@@ -336,14 +476,28 @@ public sealed class Journey
         where clarity > 0
         select (who, clarity);
 
-    private void TryPlace(Spot spot, Item item)
+    private void TryPlace(Spot spot, Item item, bool isApart)
     {
-        if (item.AsTile is not { } tile) return;
-        if (tile == Tile.ClaimStone) PlaceClaim(spot);
-        else if (!CanPlace(spot, tile) || !Pack.TryTake(tile)) return;
+        if (item == Tile.ClaimStone)
+        {
+            PlaceClaim(spot);
+            return;
+        }
+        if (!CanPlace(spot, item, isApart)) return;
+        var id = Curtain.At(spot.X);
+        if (item == Item.Cutter)
+        {
+            if (Pack.TryTake(Part.Wire)) Fit(spot, FittingAt(spot).Wire(true));
+        }
+        else if (!Pack.TryTake(item)) return;
+        else if (item.AsPart is { } part) Fit(spot, part == Part.BackWall ? FittingAt(spot).Wall(true) : FittingAt(spot).With(part));
+        else if (item.AsTile is not { } tile) return;
+        else if (!isApart && JointAt(spot, tile) is { } joint) _lands.Join(id, joint, tile);
         else if (tile == Tile.Chest) SetDownChest(spot);
         else Change(spot, tile);
     }
+
+    private void Fit(Spot spot, Fitting fitting) => _lands.Fit(Curtain.At(spot.X), spot.X, spot.Row, fitting);
 
     /// <summary>
     /// Beside a chest that stands alone, the two become one. Not across a border, or half of it would be on land where
@@ -353,7 +507,7 @@ public sealed class Journey
     {
         var id = Curtain.At(spot.X);
         // Asked of its own dimension, because the next column may be showing another.
-        bool StandsAlone(int x) => _lands.At(id, x)[spot.Row] == Tile.Chest && _claims.At(id, x) == _claims.At(id, spot.X);
+        bool StandsAlone(int x) => _lands.At(id, x) is var column && column[spot.Row] == Tile.Chest && !column.IsCarried(spot.Row) && _claims.At(id, x) == _claims.At(id, spot.X);
         var west = StandsAlone(spot.X - 1) ? spot.X - 1 : StandsAlone(spot.X + 1) ? spot.X : (int?)null;
         if (west is not { } half)
         {
@@ -394,8 +548,30 @@ public sealed class Journey
         if (_dug < whole) return;
 
         (_dug, Digging) = (0, null);
-        if (tile == Tile.Trunk) Fell(spot);
+        if (Front(spot) is { } layer and not Layer.Tile) TakeDown(spot, layer);
+        else if (CarriedAt(Curtain.At(spot.X), spot) is var (machine, off)) TakeOff(spot, machine, off);
+        else if (tile == Tile.Trunk) Fell(spot);
         else Take(spot);
+    }
+
+    /// <summary>Takes something off a wall, or the wall itself. A rotator comes away with all that hung from it.</summary>
+    private void TakeDown(Spot spot, Layer layer)
+    {
+        var (id, fitting) = (Curtain.At(spot.X), FittingAt(spot));
+        if (layer == Layer.Part && fitting.Part.IsRotator() && MachineAt(id, spot) is { } machine)
+            while (machine.Pieces.Count > 0) TakeOff(spot, machine, machine.Pieces.Keys.Order().First());
+        Gain(layer switch { Layer.Wire => Part.Wire, Layer.Wall => Part.BackWall, _ => fitting.Part.Yield() });
+        Fit(spot, layer switch { Layer.Wire => fitting.Wire(false), Layer.Wall => fitting.Wall(false), _ => fitting.With(Part.None) });
+    }
+
+    /// <summary>Takes a block off a machine, and with it every other that only hung on by it, as a tree comes down above the cut.</summary>
+    private void TakeOff(Spot spot, Machine machine, (int Dx, int Dy) off)
+    {
+        foreach (var (piece, tile) in _lands.Detach(machine, off))
+        {
+            Gain(tile.Yield());
+            if (tile.IsChest()) Gain(_chests.BreakOff(machine.Number, piece), spot, false);
+        }
     }
 
     /// <summary>Cut a trunk and all of it above the cut comes down.</summary>
@@ -410,7 +586,12 @@ public sealed class Journey
         // A stone goes back to its owner and not to whoever broke it.
         if (tile == Tile.ClaimStone) ReturnStone(spot);
         else if (column.IsEcho(spot.Row)) DugEcho = true;
-        else Gain(tile.Yield());
+        else
+        {
+            Gain(tile.Yield());
+            // Dirt that somebody has moved has nothing growing on it.
+            if (tile == Tile.Turf && column.IsNatural(spot.Row)) Gain(Good.Fiber);
+        }
         if (tile.IsChest()) Empty(spot, tile);
         // Digging into a lake lets the lake in. Water doesn't flow any further than this yet.
         Change(spot, TileAt(spot.X, spot.Row - 1) == Tile.Water ? Tile.Water : Tile.Air);
@@ -422,12 +603,17 @@ public sealed class Journey
     private void Empty(Spot spot, Tile tile)
     {
         var id = Curtain.At(spot.X);
-        foreach (var (item, count) in _chests.Break(id, spot.X, spot.Row, tile).OrderByDescending(h => h.Item))
+        Gain(_chests.Break(id, spot.X, spot.Row, tile), spot, tile.OtherHalf() is not null);
+        if (tile.OtherHalf() is { } off && _lands.At(id, spot.X + off)[spot.Row].OtherHalf() == -off) _lands.Change(id, spot.X + off, spot.Row, Tile.Chest);
+    }
+
+    private void Gain(IReadOnlyList<(Item Item, int Count)> held, Spot from, bool halfIsLeft)
+    {
+        foreach (var (item, count) in held.OrderByDescending(h => h.Item))
         {
             Gain(item, count);
-            Emptied = (tile.OtherHalf() is not null, _claims.At(id, spot.X));
+            Emptied = (halfIsLeft, _claims.At(Curtain.At(from.X), from.X));
         }
-        if (tile.OtherHalf() is { } off && _lands.At(id, spot.X + off)[spot.Row].OtherHalf() == -off) _lands.Change(id, spot.X + off, spot.Row, Tile.Chest);
     }
 
     private void ReturnStone(Spot spot)
@@ -442,10 +628,11 @@ public sealed class Journey
     /// <summary>A door is no obstacle to whoever may build there: on claimed land its holders and their team, and on wild land anyone.</summary>
     private Tile PassableAt(int x, int row) => TileAt(x, row) is var tile && tile == Tile.Door && _claims.MayBuild(Name, Curtain.At(x), x) ? Tile.Air : tile;
 
-    private bool IsTooHard(Spot spot) => ColumnAt(spot.X) is var column && !Tools.CanBreak(column[spot.Row], column.IsNatural(spot.Row), Pack, Character);
+    private bool IsTooHard(Spot spot) => Front(spot) == Layer.Tile && ColumnAt(spot.X) is var column && !Tools.CanBreak(column[spot.Row], column.IsNatural(spot.Row), Pack, Character);
 
     private bool MightDig(Spot spot) =>
-        spot.Row is >= 0 and < Column.Height && Near(spot) && TileAt(spot.X, spot.Row).DigTime() is not null && Allows(_claims.MayDig, spot) && TeammatesStone(spot) is null;
+        spot.Row is >= 0 and < Column.Height && Near(spot) && Front(spot) is { } layer && Allows(_claims.MayDig, spot) && (layer != Layer.Tile || TeammatesStone(spot) is null)
+        && (layer != Layer.Part || !Machinery.IsBusy(_lands, Curtain.At(spot.X), spot));
 
     /// <summary>Whether a rule about land allows them something at a square. A double chest is on the land of both its halves.</summary>
     private bool Allows(Func<string, DimensionId, int, bool> rule, Spot spot) =>
@@ -472,7 +659,7 @@ public sealed class Journey
     /// <summary>Things are built against something: a neighbour, or the back wall of a cave. Furniture wants a floor, and a ladder can go on from a ladder.</summary>
     private bool Leans(Spot s, Tile tile) =>
         tile.IsFurniture() ? TileAt(s.X, s.Row + 1).IsSolid()
-        : (tile == Tile.Ladder && (TileAt(s.X, s.Row + 1) == Tile.Ladder || TileAt(s.X, s.Row - 1) == Tile.Ladder)) || ColumnAt(s.X) is var column && (s.Row > column.Surface || column.IsIndoors(s.Row))
+        : (tile == Tile.Ladder && (TileAt(s.X, s.Row + 1) == Tile.Ladder || TileAt(s.X, s.Row - 1) == Tile.Ladder)) || ColumnAt(s.X).HasWall(s.Row)
         || TileAt(s.X, s.Row + 1).IsSolid() || TileAt(s.X, s.Row - 1).IsSolid()
         || TileAt(s.X - 1, s.Row).IsSolid() || TileAt(s.X + 1, s.Row).IsSolid();
 

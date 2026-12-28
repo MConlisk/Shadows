@@ -23,7 +23,7 @@ public sealed class Chest
     public DimensionId Dimension { get; }
     /// <summary>The column it stands in, or its western half does.</summary>
     public int X { get; private set; }
-    public int Row { get; }
+    public int Row { get; private set; }
     public bool IsDouble { get; private set; }
 
     /// <summary>It has been dug up, so whoever still has it open doesn't.</summary>
@@ -65,6 +65,9 @@ public sealed class Chest
 
     internal bool TryTake(Item item, int count) => _holds.TryTake(item, count);
 
+    /// <summary>It is riding on something, and that has come to rest somewhere else.</summary>
+    internal void Follow(Spot to) => (X, Row) = (Land.Around(to.X), to.Row);
+
     internal void Widen(int west) => (X, IsDouble, _reshaped) = (west, true, _reshaped + 1);
 
     /// <summary>Only the half in one column is left. Returns what no longer fits.</summary>
@@ -100,9 +103,26 @@ public sealed class Chest
 public sealed class ChestBook
 {
     private readonly Dictionary<(DimensionId Id, int X, int Row), Chest> _chests = [];
+    // One that rides on a machine goes by which block of it that is, and not by where it happens to be.
+    private readonly Dictionary<(int Machine, (int Dx, int Dy) Off), Chest> _riding = [];
 
     /// <summary>Every chest with something in it. An empty one is no more than its squares.</summary>
-    internal IEnumerable<Chest> Filled => _chests.Values.Where(c => c.Holds.Count > 0);
+    internal IEnumerable<Chest> Filled => _chests.Values.Concat(_riding.Values).Where(c => c.Holds.Count > 0);
+
+    internal IEnumerable<((int Machine, (int Dx, int Dy) Off) Where, Chest Chest)> Riding => _riding.Select(r => (r.Key, r.Value));
+
+    /// <summary>The chest that is one block of a machine, which is now at rest with that block in some square.</summary>
+    internal Chest On(Machine machine, (int Dx, int Dy) off, Spot at)
+    {
+        if (!_riding.TryGetValue((machine.Number, off), out var chest)) _riding[(machine.Number, off)] = chest = new Chest(machine.Dimension, 0, 0, false);
+        chest.Follow(at);
+        return chest;
+    }
+
+    /// <summary>A chest has come off a machine. Returns what was in it.</summary>
+    internal IReadOnlyList<(Item Item, int Count)> BreakOff(int machine, (int Dx, int Dy) off) => _riding.Remove((machine, off), out var chest) ? chest.Empty() : [];
+
+    internal bool Restore(Chest chest, int machine, (int Dx, int Dy) off) => _riding.TryAdd((machine, off), chest);
 
     /// <summary>The chest standing at a square.</summary>
     /// <param name="tile">What is there, which says whether it is a chest or half of one.</param>

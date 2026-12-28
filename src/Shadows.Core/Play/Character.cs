@@ -104,7 +104,10 @@ public sealed class Character
         _ => 0,
     };
 
-    public bool CanUse(Item item) => Grades.ToUse(item) is not var (kind, least) || this[kind] >= least;
+    /// <summary>Only a builder can put up whatever makes a building work.</summary>
+    public bool IsBuilder => Class == CharacterClass.Builder;
+
+    public bool CanUse(Item item) => (item != Item.Cutter || IsBuilder) && (Grades.ToUse(item) is not var (kind, least) || this[kind] >= least);
 
     public bool IsMasterOf(Recipe recipe) => recipe.Master == CharacterClass.None || recipe.Master == Class;
 

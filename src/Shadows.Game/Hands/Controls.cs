@@ -54,6 +54,8 @@ internal sealed class Controls(Input input)
 
         // Arrow keys choose things while that is what they are for.
         var arrows = busy != Busy.Choosing;
+        // Wire goes on with the left button and off with the right. Everything else is the other way about.
+        var isWiring = Held.Item == Item.Cutter;
         var turn = (input.Down(Keys.R) ? 1 : 0) - (input.Down(Keys.F) ? 1 : 0);
         return new Intent
         {
@@ -62,10 +64,10 @@ internal sealed class Controls(Input input)
             Jump = input.Down(Keys.Space, Keys.W) || (arrows && input.Down(Keys.Up)),
             Down = input.Down(Keys.S) || (arrows && input.Down(Keys.Down)),
             Turning = turn == 0 ? null : new Turning(Dial, turn),
-            Dig = input.Left && !Held.Fights ? Aim : null,
+            Dig = (isWiring ? input.Right : input.Left) && !Held.Fights ? Aim : null,
             Strike = input.Left && Held.Fights ? Aim : null,
             // You lay a row of squares by holding the button, but set the claim stone down once.
-            Place = input.Right && !Held.Fights && (input.RightClicked || Held.Item != Tile.ClaimStone) ? Aim : null,
+            Place = (isWiring ? input.Left : input.Right) && !Held.Fights && (input.RightClicked || Held.Item != Tile.ClaimStone) ? Aim : null,
             Holding = Held.Item,
         };
     }
@@ -77,17 +79,26 @@ internal sealed class Controls(Input input)
         var pack = journey.Pack;
         // Coal and crystal can be built with, but they are worth more at a bench.
         foreach (var item in pack.Counts.Keys)
-            if (item.AsTile is { } tile && tile.IsPlaceable() && tile is not (Tile.Coal or Tile.Crystal) && !_blocks.Contains(item)) _blocks.Add(item);
-        // A bench or a chest is set down once, and then it is off your hands.
-        _blocks.RemoveAll(b => pack[b] == 0 && b != Held.Item && b.AsTile?.IsFurniture() == true);
+            if (IsForBelt(item, journey.Character) && !_blocks.Contains(item)) _blocks.Add(item);
+        // A bench or a chest is set down once, and then it is off your hands. So is a part, but for what there is always more to lay of.
+        _blocks.RemoveAll(b => pack[b] == 0 && b != Held.Item && (b.AsTile?.IsFurniture() == true || b.AsPart is { } part && !part.IsTrack() && part != Part.BackWall));
         while (_blocks.Count > Roomy && _blocks.FindIndex(b => pack[b] == 0 && b != Held.Item) is >= 0 and var gone) _blocks.RemoveAt(gone);
 
         var weapons = new[] { Gear.Sword, Gear.Spear }.Where(g => journey.Best(g) is not null).Select(g => new Slot(new Item(g, journey.Best(g)!.Value), true)).DefaultIfEmpty(Slot.Fists).ToArray();
-        Belt = [Slot.Tools, .. weapons, .. _blocks.Select(b => new Slot(b, false)), new Slot(Tile.ClaimStone, false)];
+        // Wire has no place of its own: it is laid with the cutter.
+        Slot[] cutter = pack[Item.Cutter] > 0 && journey.Character.IsBuilder ? [new(Item.Cutter, false)] : [];
+        Belt = [Slot.Tools, .. weapons, .. cutter, .. _blocks.Select(b => new Slot(b, false)), new Slot(Tile.ClaimStone, false)];
         // The weapon in hand may just have been bettered, or lost.
         if (!Belt.Contains(Held)) Held = !Held.Fights ? Slot.Tools : weapons.FirstOrDefault(w => w.Item.AsGear?.Gear == Held.Item.AsGear?.Gear, weapons[0]);
         if (!Belt.Contains(_before)) _before = Slot.Tools;
     }
+
+    private static bool IsForBelt(Item item, Character who) => item switch
+    {
+        { AsTile: { } tile } => tile.IsPlaceable() && tile is not (Tile.Coal or Tile.Crystal) && (who.IsBuilder || tile is not (Tile.Platform or Tile.Cart)),
+        { AsPart: { } part } => part != Part.Wire && (who.IsBuilder || !part.IsForBuilders()),
+        _ => false,
+    };
 
     /// <summary>Out come the weapons, one after another, and then away again for whatever was in hand before.</summary>
     private Slot NextWeapon()

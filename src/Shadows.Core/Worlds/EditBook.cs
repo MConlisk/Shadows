@@ -13,23 +13,38 @@ public sealed class EditBook
     /// <summary>Columns to a stretch, for finding which dimensions have been touched near a place.</summary>
     private const int Stretch = 64;
 
-    private readonly Dictionary<DimensionId, Dictionary<int, Dictionary<int, Tile>>> _pages = [];
+    /// <summary>What has been changed in one dimension, by column and then by row.</summary>
+    private sealed class Page
+    {
+        public Dictionary<int, Dictionary<int, Tile>> Tiles { get; } = [];
+        public Dictionary<int, Dictionary<int, Fitting>> Fittings { get; } = [];
+    }
+
+    private readonly Dictionary<DimensionId, Page> _pages = [];
     private readonly Dictionary<int, HashSet<DimensionId>> _byStretch = [];
 
     public IReadOnlyCollection<DimensionId> Touched => _pages.Keys;
 
-    public int CountIn(DimensionId id) => _pages.TryGetValue(id, out var page) ? page.Values.Sum(c => c.Count) : 0;
+    public int CountIn(DimensionId id) => _pages.TryGetValue(id, out var page) ? page.Tiles.Values.Sum(c => c.Count) : 0;
 
     public void Record(DimensionId id, int x, int row, Tile tile)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(row);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, Column.Height);
+        CheckRow(row);
         x = Land.Around(x);
-        if (!_pages.TryGetValue(id, out var page)) _pages[id] = page = [];
-        if (!page.TryGetValue(x, out var column)) page[x] = column = [];
+        var page = Open(id, x);
+        if (!page.Tiles.TryGetValue(x, out var column)) page.Tiles[x] = column = [];
         column[row] = tile;
-        if (!_byStretch.TryGetValue(x / Stretch, out var here)) _byStretch[x / Stretch] = here = [];
-        here.Add(id);
+    }
+
+    /// <summary>Puts something on the wall of a square, or takes the last of it away.</summary>
+    public void Fit(DimensionId id, int x, int row, Fitting fitting)
+    {
+        CheckRow(row);
+        x = Land.Around(x);
+        var page = Open(id, x);
+        if (!page.Fittings.TryGetValue(x, out var column)) page.Fittings[x] = column = [];
+        if (!fitting.IsNothing) column[row] = fitting;
+        else if (column.Remove(row) && column.Count == 0) page.Fittings.Remove(x);
     }
 
     /// <summary>Forgets one dimension. A visitor does this with dimensions they have left far behind.</summary>
@@ -41,10 +56,16 @@ public sealed class EditBook
 
     /// <summary>What somebody last left at a square, or null if nobody has touched it.</summary>
     internal Tile? At(DimensionId id, int x, int row) =>
-        _pages.TryGetValue(id, out var page) && page.TryGetValue(Land.Around(x), out var column) && column.TryGetValue(row, out var tile) ? tile : null;
+        _pages.TryGetValue(id, out var page) && page.Tiles.TryGetValue(Land.Around(x), out var column) && column.TryGetValue(row, out var tile) ? tile : null;
+
+    internal Fitting FittingAt(DimensionId id, int x, int row) =>
+        _pages.TryGetValue(id, out var page) && page.Fittings.TryGetValue(Land.Around(x), out var column) ? column.GetValueOrDefault(row) : default;
 
     internal IEnumerable<(int X, int Row, Tile Tile)> In(DimensionId id) =>
-        _pages.TryGetValue(id, out var page) ? page.SelectMany(c => c.Value.Select(e => (c.Key, e.Key, e.Value))) : [];
+        _pages.TryGetValue(id, out var page) ? page.Tiles.SelectMany(c => c.Value.Select(e => (c.Key, e.Key, e.Value))) : [];
+
+    internal IEnumerable<(int X, int Row, Fitting Fitting)> FittingsIn(DimensionId id) =>
+        _pages.TryGetValue(id, out var page) ? page.Fittings.SelectMany(c => c.Value.Select(e => (c.Key, e.Key, e.Value))) : [];
 
     /// <summary>Every dimension changed anywhere within some distance of a column, and perhaps a few a little beyond.</summary>
     internal IEnumerable<DimensionId> TouchedNear(int x, int within)
@@ -60,31 +81,47 @@ public sealed class EditBook
     /// <summary>Puts back everything that was changed in one freshly made column.</summary>
     internal void Restore(Column column)
     {
-        if (!_pages.TryGetValue(column.Dimension, out var page) || !page.TryGetValue(column.X, out var changes)) return;
-        foreach (var (row, tile) in changes) column.SetPlaced(row, tile);
+        if (!_pages.TryGetValue(column.Dimension, out var page)) return;
+        if (page.Tiles.TryGetValue(column.X, out var changes)) foreach (var (row, tile) in changes) column.SetPlaced(row, tile);
+        if (page.Fittings.TryGetValue(column.X, out var fittings)) foreach (var (row, fitting) in fittings) column.Fit(row, fitting);
+    }
+
+    private Page Open(DimensionId id, int x)
+    {
+        if (!_pages.TryGetValue(id, out var page)) _pages[id] = page = new Page();
+        if (!_byStretch.TryGetValue(x / Stretch, out var here)) _byStretch[x / Stretch] = here = [];
+        here.Add(id);
+        return page;
+    }
+
+    private static void CheckRow(int row)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, Column.Height);
     }
 
     private const int HeaderSize = 12;
     private const int EntrySize = 5;
     private const uint Mark = 0x57444853; // "SHDW"
 
-    /// <summary>One dimension's changes as bytes, for a file or a network message.</summary>
+    /// <summary>
+    /// One dimension's changes as bytes, for a file or a network message. What is on the walls comes after everything
+    /// else, with how many of those there are first, and is left out if there is none. So pages from before there was
+    /// anything to put on a wall read as they always did.
+    /// </summary>
     public byte[] Pack(DimensionId id)
     {
-        var changes = In(id).OrderBy(e => (e.X, e.Row)).ToArray();
-        var bytes = new byte[HeaderSize + changes.Length * EntrySize];
+        var changes = In(id).OrderBy(e => (e.X, e.Row)).Select(e => (e.X, e.Row, (byte)e.Tile)).ToArray();
+        var fittings = FittingsIn(id).OrderBy(e => (e.X, e.Row)).Select(e => (e.X, e.Row, e.Fitting.Code)).ToArray();
+        var bytes = new byte[HeaderSize + changes.Length * EntrySize + (fittings.Length == 0 ? 0 : 4 + fittings.Length * EntrySize)];
         var span = bytes.AsSpan();
         BinaryPrimitives.WriteUInt32LittleEndian(span, Mark);
         BinaryPrimitives.WriteInt32LittleEndian(span[4..], Land.Version);
         BinaryPrimitives.WriteInt32LittleEndian(span[8..], changes.Length);
-        var at = HeaderSize;
-        foreach (var (x, row, tile) in changes)
-        {
-            BinaryPrimitives.WriteUInt16LittleEndian(span[at..], (ushort)x);
-            BinaryPrimitives.WriteUInt16LittleEndian(span[(at + 2)..], (ushort)row);
-            span[at + 4] = (byte)tile;
-            at += EntrySize;
-        }
+        span = WriteEntries(span[HeaderSize..], changes);
+        if (fittings.Length == 0) return bytes;
+        BinaryPrimitives.WriteInt32LittleEndian(span, fittings.Length);
+        WriteEntries(span[4..], fittings);
         return bytes;
     }
 
@@ -94,19 +131,39 @@ public sealed class EditBook
         if (_pages.ContainsKey(id)) return false;
         if (bytes.Length < HeaderSize || BinaryPrimitives.ReadUInt32LittleEndian(bytes) != Mark) return false;
         if (BinaryPrimitives.ReadInt32LittleEndian(bytes[4..]) != Land.Version) return false;
-        var count = BinaryPrimitives.ReadInt32LittleEndian(bytes[8..]);
-        if (count < 0 || bytes.Length - HeaderSize != (long)count * EntrySize) return false;
+        bytes = bytes[8..];
+        if (!TryReadEntries(ref bytes, code => Enum.IsDefined((Tile)code), out var changes)) return false;
+        List<(int X, int Row, byte Code)> fittings = [];
+        if (bytes.Length > 0 && (!TryReadEntries(ref bytes, code => new Fitting(code).IsSound, out fittings) || fittings.Count == 0 || bytes.Length > 0)) return false;
 
-        var changes = new List<(int X, int Row, Tile Tile)>(count);
-        for (var at = HeaderSize; at < bytes.Length; at += EntrySize)
+        foreach (var (x, row, code) in changes) Record(id, x, row, (Tile)code);
+        foreach (var (x, row, code) in fittings) Fit(id, x, row, new Fitting(code));
+        return true;
+    }
+
+    private static Span<byte> WriteEntries(Span<byte> to, ReadOnlySpan<(int X, int Row, byte Code)> entries)
+    {
+        foreach (var (x, row, code) in entries)
         {
-            var x = BinaryPrimitives.ReadUInt16LittleEndian(bytes[at..]);
-            var row = BinaryPrimitives.ReadUInt16LittleEndian(bytes[(at + 2)..]);
-            var tile = (Tile)bytes[at + 4];
-            if (x >= Land.Width || row >= Column.Height || !Enum.IsDefined(tile)) return false;
-            changes.Add((x, row, tile));
+            BinaryPrimitives.WriteUInt16LittleEndian(to, (ushort)x);
+            BinaryPrimitives.WriteUInt16LittleEndian(to[2..], (ushort)row);
+            to[4] = code;
+            to = to[EntrySize..];
         }
-        foreach (var (x, row, tile) in changes) Record(id, x, row, tile);
+        return to;
+    }
+
+    private static bool TryReadEntries(ref ReadOnlySpan<byte> from, Func<byte, bool> isSound, out List<(int X, int Row, byte Code)> entries)
+    {
+        entries = [];
+        if (from.Length < 4 || BinaryPrimitives.ReadInt32LittleEndian(from) is var count && (count < 0 || (from.Length - 4) / EntrySize < count)) return false;
+        entries.Capacity = count;
+        for (from = from[4..]; entries.Count < count; from = from[EntrySize..])
+        {
+            var (x, row) = (BinaryPrimitives.ReadUInt16LittleEndian(from), BinaryPrimitives.ReadUInt16LittleEndian(from[2..]));
+            if (x >= Land.Width || row >= Column.Height || !isSound(from[4])) return false;
+            entries.Add((x, row, from[4]));
+        }
         return true;
     }
 }

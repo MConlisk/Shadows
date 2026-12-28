@@ -77,4 +77,6 @@ public sealed record Sighting(int Id, BeastKind? Kind, string Name, DimensionId 
     public Outfit Outfit { get; init; }
     public Looks Looks { get; init; }
     public bool IsBundle { get; init; }
+    /// <summary>What they are standing on, if it is on its way somewhere: the number of a machine, or 0.</summary>
+    public int Rides { get; init; }
 }

@@ -150,24 +150,28 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
         const int slot = Grid.Cell;
         var belt = s.Belt;
         var p = paletteOf(journey.Here);
-        var left = (view.Size.X - belt.Count * slot) / 2;
-        for (var n = 0; n < belt.Count; n++)
+        // Someone who carries more kinds of thing than there is room for sees those nearest to the one in hand.
+        var shown = Math.Min(belt.Count, view.Size.X / slot);
+        var first = Math.Clamp(s.Held - shown / 2, 0, belt.Count - shown);
+        var left = (view.Size.X - shown * slot) / 2;
+        for (var n = first; n < first + shown; n++)
         {
-            var (x, y) = (left + n * slot, view.Size.Y - slot - 4);
+            var (x, y) = (left + (n - first) * slot, view.Size.Y - slot - 4);
             var item = belt[n].Item;
-            var place = Grid.Place(left, y, n, 0);
+            var place = Grid.Place(left, y, n - first, 0);
             Grid.DrawCell(pen, place, n == s.Held ? Pen.Lit : null);
             if (item.IsNothing)
             {
                 Icons.DrawHand(batch, sheet, journey, belt[n].Fights, x + 2, y + 2, p);
                 continue;
             }
-            var count = journey.Has(item);
-            Icons.Draw(batch, sheet, item, x + 2, y + 2, p, count > 0 ? 1 : 0.28f);
+            // What a wire cutter has left in it is wire.
+            var count = journey.Has(item == Item.Cutter ? Part.Wire : item);
+            Icons.Draw(batch, sheet, item, x + 2, y + 2, p, count > 0 || item == Item.Cutter ? 1 : 0.28f);
             if (count > 0 && item != Tile.ClaimStone && !belt[n].Fights) Grid.DrawCount(pen, place, count);
         }
         var held = belt[s.Held];
-        pen.Centred(!held.Item.IsNothing ? Words.Of(held.Item) : held.Fights ? "fists" : "dig", view.Size.X / 2, view.Size.Y - slot - 14, Pen.Quiet, Pen.Small);
+        pen.Centred(held.Item == Item.Cutter ? "wire" : !held.Item.IsNothing ? Words.Of(held.Item) : held.Fights ? "fists" : "dig", view.Size.X / 2, view.Size.Y - slot - 14, Pen.Quiet, Pen.Small);
     }
 
     private void DrawQuests(Journey journey, HudState s)
@@ -272,12 +276,13 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
             "Q E  choose a dial",
             "R F  hold while walking to turn it: walk through shadow",
             "Walk without R or F to stay in this dimension",
-            "Left click  dig      Right click  build      1-9 or wheel  what is in hand",
+            "Left click  dig      Right click  build, or press a button",
+            "1-9 or wheel  what is in hand",
             "T  make things: start by cutting trees for a work bench",
             "X  your weapon, or put it away: left click swings it",
             "C  take out your claim stone, then right click to claim land",
             "K  what you are      I  what you carry      P  your team, and who is here",
-            "V  talk, or open a chest      Z  pick up what is lying here",
+            "V  talk, open a chest or press a button      Z  pick up what is lying here",
             "B  show the way home, or to town",
             "Enter  speak to others      F11  full screen      Esc  leave",
             "H  hide or show this",

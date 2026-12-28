@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Shadows.Core.Play;
+using Shadows.Core.Worlds;
 
 namespace Shadows.Game.Look;
 

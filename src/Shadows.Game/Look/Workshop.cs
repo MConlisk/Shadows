@@ -144,14 +144,18 @@ internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen) : IPanel
     private List<(Recipe Recipe, Rectangle Place)> Cells(View view)
     {
         var recipes = Craft.At(_at);
-        var kinds = recipes.Where(r => r.Makes.AsGear is not null).Select(r => r.Makes.AsGear!.Value.Gear).Distinct().Order().ToList();
-        var grades = recipes.Where(r => r.Makes.AsGear is not null).Select(r => r.Makes.AsGear!.Value.Grade).Distinct().Order().ToList();
+        var gears = recipes.Select(r => GearOf(r.Makes)).OfType<(Gear Gear, Grade Grade)>().ToList();
+        var kinds = gears.Select(g => g.Gear).Distinct().Order().ToList();
+        var grades = gears.Select(g => g.Grade).Distinct().Order().ToList();
         var others = 0;
         return [.. recipes.Select(r =>
         {
-            var (column, row) = r.Makes.AsGear is var (gear, grade) ? (grades.IndexOf(grade), kinds.IndexOf(gear)) : (others++, kinds.Count);
+            var (column, row) = GearOf(r.Makes) is var (gear, grade) ? (grades.IndexOf(grade), kinds.IndexOf(gear)) : (others++, kinds.Count);
             return (r, Grid.Place(Left(view) + Edge, Top + 28, column, row));
         })];
+
+        // There is only the one kind of wire cutter, so it needs no row to itself.
+        static (Gear Gear, Grade Grade)? GearOf(Item item) => item == Item.Cutter ? null : item.AsGear;
     }
 
     private int About(View view) => Cells(view).Max(c => c.Place.Bottom) + 8;
@@ -162,7 +166,7 @@ internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen) : IPanel
     private static string Carried(Journey journey)
     {
         var gear = Enum.GetValues<Gear>().Where(g => journey.Best(g) is not null).Select(g => Words.Of(new Item(g, journey.Best(g)!.Value)));
-        var makings = journey.Pack.Counts.Where(c => c.Key.AsGood is not null || c.Key == Tile.Coal || c.Key == Tile.Crystal).Select(c => $"{c.Value} {Words.Of(c.Key)}");
+        var makings = journey.Pack.Counts.Where(c => c.Key.AsGood is not null || c.Key == Part.Wire || c.Key == Tile.Coal || c.Key == Tile.Crystal).Select(c => $"{c.Value} {Words.Of(c.Key)}");
         string[] all = [.. makings, .. gear];
         return all.Length == 0 ? "no tools yet, and nothing to wear." : $"{string.Join(", ", all)}.";
     }

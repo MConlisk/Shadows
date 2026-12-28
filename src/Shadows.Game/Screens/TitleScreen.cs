@@ -80,7 +80,7 @@ internal sealed class TitleScreen : IScreen
         var stage = _shell.Stage;
         var (view, pen) = (stage.View, stage.Pen);
         view.Follow(_walker.Journey.Body, dt);
-        stage.Scene.Draw(stage.Frame, view, new Sights(_walker.Journey, _behind.Claims, _behind.Town, [], null, null, [], null, false, _time));
+        stage.Scene.Draw(stage.Frame, view, new Sights(_walker.Journey, _behind.Claims, _behind.Lands, [], null, null, [], null, false, _time));
 
         pen.Batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
         var middle = view.Size.X / 2;

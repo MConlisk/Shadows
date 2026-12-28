@@ -2,13 +2,15 @@ using Shadows.Core.Worlds;
 
 namespace Shadows.Core.Play;
 
-/// <summary>What beasts leave behind. Stored as a byte: add new ones at the end.</summary>
+/// <summary>What beasts and plants leave behind. Stored as a byte: add new ones at the end.</summary>
 public enum Good : byte
 {
     Hide,
     Shell,
     /// <summary>From the wings of a lampmoth. It goes on glowing.</summary>
     Dust,
+    /// <summary>Tough stems, from wherever grass is dug up. Copper is wound round them to make wire.</summary>
+    Fiber,
 }
 
 /// <summary>Things made to be used and not to build with. Stored as a byte: add new ones at the end.</summary>
@@ -22,6 +24,8 @@ public enum Gear : byte
     Helm,
     Mail,
     Boots,
+    /// <summary>For wire. It is all one grade, and only a builder can use it.</summary>
+    Cutter,
 }
 
 /// <summary>What gear is made of and how well, worst to best. Tools and weapons are never hide, and armor is never wood or stone.</summary>
@@ -45,12 +49,12 @@ public enum Grade : byte
 }
 
 /// <summary>
-/// Anything that can be carried: a square of land, something a beast left, or gear. All of them fit in one small number,
-/// which is how they are saved and sent.
+/// Anything that can be carried: a square of land, something a beast left, gear, or a part to put on a wall. All of them
+/// fit in one small number, which is how they are saved and sent.
 /// </summary>
 public readonly record struct Item : IComparable<Item>
 {
-    private const int Goods = 256, Gears = 512, GradesEach = 32;
+    private const int Goods = 256, Gears = 512, GradesEach = 32, Parts = Gears + 256 * GradesEach;
 
     private Item(int code) => Code = (ushort)code;
 
@@ -60,24 +64,31 @@ public readonly record struct Item : IComparable<Item>
 
     public static implicit operator Item(Tile tile) => new((int)tile);
     public static implicit operator Item(Good good) => new(Goods + (int)good);
+    public static implicit operator Item(Part part) => new(Parts + (int)part);
+
+    public static readonly Item Cutter = new(Gear.Cutter, Grade.Copper);
 
     /// <summary>Nothing in hand.</summary>
     public bool IsNothing => Code == 0;
 
     public Tile? AsTile => Code < Goods ? (Tile)Code : null;
     public Good? AsGood => Code is >= Goods and < Gears ? (Good)(Code - Goods) : null;
-    public (Gear Gear, Grade Grade)? AsGear => Code >= Gears ? ((Gear)((Code - Gears) / GradesEach), (Grade)((Code - Gears) % GradesEach)) : null;
+    public (Gear Gear, Grade Grade)? AsGear => Code is >= Gears and < Parts ? ((Gear)((Code - Gears) / GradesEach), (Grade)((Code - Gears) % GradesEach)) : null;
+
+    public Part? AsPart => Code >= Parts ? (Part)(Code - Parts) : null;
 
     /// <summary>Reads a number from a save or a stranger. False if it isn't anything.</summary>
     public static bool TryRead(ushort code, out Item item)
     {
         item = new Item(code);
         // Checked before it is narrowed to a byte, or numbers past the last kind of gear would pass for the first again.
-        return code < Gears + 256 * GradesEach && item switch
+        return code < Parts + 256 && item switch
         {
             { AsTile: { } tile } => Enum.IsDefined(tile),
             { AsGood: { } good } => Enum.IsDefined(good),
+            { AsGear: (Gear.Cutter, _) } => item == Cutter,
             { AsGear: var (gear, grade) } => Enum.IsDefined(gear) && Enum.IsDefined(grade),
+            { AsPart: { } part } => Enum.IsDefined(part) && part.IsThing(),
             _ => false,
         };
     }
@@ -93,6 +104,7 @@ public readonly record struct Item : IComparable<Item>
             (Gear.Mail, true) => 8,
             (Gear.Helm, true) => 3,
             (Gear.Boots, true) => 2,
+            (Gear.Cutter, _) => 4,
             _ => 5,
         },
         { AsTile: { } tile } => tile switch
@@ -103,8 +115,10 @@ public readonly record struct Item : IComparable<Item>
             Tile.Copper or Tile.Iron or Tile.Silver => 5,
             Tile.Gold => 6,
             Tile.Chest => 10,
+            Tile.Platform or Tile.Cart => 3,
             _ => tile.IsBench() ? 20 : 4,
         },
+        { AsPart: { } part } => part.IsRotator() ? 8 : 1,
         _ => 1,
     };
 

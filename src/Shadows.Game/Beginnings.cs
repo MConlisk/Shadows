@@ -44,6 +44,75 @@ internal static class Beginnings
         "        ################          ",
     ];
 
+    // # stone, = wood, d dirt, t turf, g glass, H ladder, L lamp, ~ water, . cleared, A a builder's bench, [] a double chest.
+    private static readonly string[] Yard =
+    [
+        "    =====================                                     ",
+        "  =========================                                   ",
+        "  #..........L.......L....#                                   ",
+        "  g.......................g....................               ",
+        "  g.......................g....................               ",
+        "  #.......................#....................               ",
+        "..#...........A...[]......#....................               ",
+        "..#===...=================#....................               ",
+        "..#.......................#....................               ",
+        "..g.......................#....................               ",
+        "..g.............L..............................               ",
+        "..#............................................               ",
+        "..#............................................               ",
+        "..#............................................               ",
+        "  ####...#######...########.......ttttttttttttt               ",
+        "  ####...########.H#########......#dddddddddddd               ",
+        "  ####...########.H#########~~~~~~#dddddddddddd               ",
+        "  ####...########.H#########~~~~~~#dddddddddddd               ",
+        "  ####...########.H##################                         ",
+        "  #..........L....H..L........L.......L........L.........L.#  ",
+        "  #...............H........................................#  ",
+        "  #...............H........................................#  ",
+        "  #...............H........................................#  ",
+        "  #...............H.........................################  ",
+        "  ####...###################################################  ",
+        "  ##########################################################  ",
+    ];
+
+    // What goes on its walls. | and _ track, w wire, b a button, f an eye for friends, r and o rotators, all of them wired, and T and U track with wire over it. A comma is a wall put up, W is one with wire on it and B one with a button.
+    private static readonly string[] YardWorks =
+    [
+        "                                                              ",
+        "                                                              ",
+        "                                                              ",
+        "                                                              ",
+        "                                                              ",
+        "          b                                                   ",
+        "          w                                                   ",
+        "       Twww                                                   ",
+        "       |                                                      ",
+        "       |                                                      ",
+        "       |    wwwwwwwww                                         ",
+        "       |    w       w    f          ,                         ",
+        "       |  b b b     b  b w          B                         ",
+        "       |  w   w        w wo         W                         ",
+        "       Twww   wwo      w   r        w                         ",
+        "       |        w      wwwww        w                         ",
+        "       |        w          w        w                         ",
+        "       |        w          w        w                         ",
+        "       |        w          wwwwwwwwww                         ",
+        "       |        w                                     b       ",
+        "       |        w        b                            w       ",
+        "       |        b        w                            w       ",
+        "       |  b              w                  __________U__     ",
+        "       |  w            __U__________________                  ",
+        "       Twww                                                   ",
+        "                                                              ",
+    ];
+
+    /// <summary>What it takes to build something that moves, and room to carry it.</summary>
+    private static readonly (Item, int)[] Parts =
+    [
+        (Tile.BuilderBench3, 1), (Item.Cutter, 1), (Part.Wire, 60), (Part.BackWall, 40), (Part.WallTrack, 24), (Part.GroundTrack, 24), (Tile.Platform, 6), (Tile.Cart, 6), (Part.WallRotator, 2), (Part.FloorRotator, 2),
+        (Part.Button, 6), (Part.Detector, 4), (Tile.Lamp, 8), (Tile.Ladder, 8), (Tile.Wood, 60), (Tile.Stone, 20), (Tile.Glass, 10), (Tile.Door, 6),
+    ];
+
     /// <summary>Somewhere in particular, with plenty to build with.</summary>
     public static Realm At(DimensionId start, int x, Mode mode) => new(mode: mode) { Arrivals = (start, x), Gifts = Plenty, Schooling = Schooled };
 
@@ -53,8 +122,7 @@ internal static class Beginnings
         var (edits, claims) = (new EditBook(), new ClaimBook());
         var lands = new Lands(new Land(Realm.Universe), edits, claims);
         var wide = Stronghold[0].Length;
-        var x = Enumerable.Range(60, 3900).Where(at => !lands.Town.IsNear(at, 100)).MinBy(at => Enumerable.Range(at - 14, wide + 28).Max(c => lands.At(home, c).Surface) - Enumerable.Range(at - 14, wide + 28).Min(c => lands.At(home, c).Surface));
-        var floor = Enumerable.Range(x, wide).Select(c => lands.At(home, c).Surface).Order().ElementAt(wide / 2);
+        var (x, floor) = Flattest(lands, home, wide);
         var level = Array.FindIndex(Stronghold, row => row.StartsWith(" ####", StringComparison.Ordinal));
         for (var r = 0; r < Stronghold.Length; r++)
             for (var c = 0; c < wide; c++)
@@ -67,5 +135,49 @@ internal static class Beginnings
             }
         var way = home[Dial.Grass] + clicks < DimensionId.Notches ? 1 : -1;
         return new Realm(edits: edits, claims: claims, mode: mode) { Arrivals = (home.Turn(Dial.Grass, clicks * way), x - 9), Gifts = Plenty, Schooling = Schooled };
+    }
+
+    /// <summary>
+    /// A house with everything in it that a builder can make move: an elevator, a drawbridge, a gate that knows its friends, a
+    /// hatch and a cart. Nobody has claimed it, so it does as anybody says.
+    /// </summary>
+    public static Realm Works(DimensionId home, Mode mode)
+    {
+        // As high as the highest of the ground, or there would have to be a pit dug to put it in.
+        var (x, floor) = Flattest(new Lands(new Land(Realm.Universe), new EditBook(), new ClaimBook()), home, Yard[0].Length, highest: true);
+        var realm = new Realm(mode: mode) { Arrivals = (home, x + 40), Gifts = Parts, Schooling = Schooled, Calling = CharacterClass.Builder };
+        var lands = realm.Lands;
+        var level = Array.FindIndex(Yard, row => row.Contains('t'));
+        foreach (var (at, c) in Squares(Yard))
+            lands.Change(home, at.X, at.Row, c switch
+            {
+                '#' => Tile.Stone, '=' => Tile.Wood, 'd' => Tile.Dirt, 't' => Tile.Turf, 'g' => Tile.Glass, 'H' => Tile.Ladder, 'L' => Tile.Lamp, '~' => Tile.Water,
+                'A' => Tile.BuilderBench3, '[' => Tile.ChestWest, ']' => Tile.ChestEast, _ => Tile.Air,
+            });
+        foreach (var (at, c) in Squares(YardWorks))
+            lands.Fit(home, at.X, at.Row, Fitting.Of(c switch
+            {
+                '|' or 'T' => Part.WallTrack, '_' or 'U' => Part.GroundTrack, 'b' or 'B' => Part.Button, 'f' => Part.FriendDetector, 'r' => Part.WallRotator, 'o' => Part.FloorRotator, _ => Part.None,
+            }, hasWire: c is not ('|' or '_' or ','), hasWall: c is ',' or 'W' or 'B' or 'r'));
+
+        Set(MachineKind.Platform, 'T', 1, [(0, 0, Tile.Platform), (-1, 0, Tile.Platform), (1, 0, Tile.Platform), (-1, -1, Tile.Lamp)]);
+        Set(MachineKind.Cart, 'U', 1, [(0, 0, Tile.Cart), (-1, 0, Tile.Cart), (1, 0, Tile.Cart), (-1, -1, Tile.Chest), (1, -1, Tile.Lamp)]);
+        Set(MachineKind.Bridge, 'r', 0, [.. Enumerable.Range(0, 7).Select(n => (n, 0, Tile.Wood))]);
+        Set(MachineKind.Gate, 'o', 0, [.. Enumerable.Range(1, 3).Select(n => (0, -n, Tile.Wood))], isUpright: true);
+        Set(MachineKind.Gate, 'o', 1, [(1, 0, Tile.Wood), (2, 0, Tile.Wood)]);
+        return realm;
+
+        IEnumerable<(Spot At, char C)> Squares(string[] plan) =>
+            from row in Enumerable.Range(0, plan.Length) from c in Enumerable.Range(0, plan[row].Length) where plan[row][c] != ' ' select (new Spot(x + c, floor - level + row), plan[row][c]);
+
+        void Set(MachineKind kind, char on, int nth, (int Dx, int Dy, Tile Tile)[] pieces, bool isUpright = false) =>
+            lands.Build(kind, home, Squares(YardWorks).Where(s => s.C == on).ElementAt(nth).At, [.. pieces.Select(p => ((p.Dx, p.Dy), p.Tile))], isUpright);
+    }
+
+    /// <summary>Where there is most room to build without moving a hill, and how high the ground is there.</summary>
+    private static (int X, int Floor) Flattest(Lands lands, DimensionId home, int wide, bool highest = false)
+    {
+        var x = Enumerable.Range(60, 3900).Where(at => !lands.Town.IsNear(at, 100)).MinBy(at => Enumerable.Range(at - 14, wide + 28).Max(c => lands.At(home, c).Surface) - Enumerable.Range(at - 14, wide + 28).Min(c => lands.At(home, c).Surface));
+        return (x, Enumerable.Range(x, wide).Select(c => lands.At(home, c).Surface).Order().ElementAt(highest ? 0 : wide / 2));
     }
 }

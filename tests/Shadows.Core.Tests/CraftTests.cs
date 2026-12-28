@@ -33,7 +33,8 @@ public class CraftTests
     {
         foreach (var station in Enum.GetValues<Station>().Where(s => s != Station.Hands))
             for (var level = 1; level <= Craft.TopLevel(station); level++) Assert.Equal((station, level), Craft.Bench(station, level).Bench());
-        Item[] all = [.. Enum.GetValues<Tile>(), .. Enum.GetValues<Good>(), .. from gear in Enum.GetValues<Gear>() from grade in Enum.GetValues<Grade>() select new Item(gear, grade)];
+        Item[] all = [.. Enum.GetValues<Tile>(), .. Enum.GetValues<Good>(), Item.Cutter,
+            .. Enum.GetValues<Part>().Where(p => p.IsThing()).Select(p => (Item)p), .. from gear in Enum.GetValues<Gear>() where gear != Gear.Cutter from grade in Enum.GetValues<Grade>() select new Item(gear, grade)];
         Assert.Equal(all.Length, all.Distinct().Count());
         foreach (var item in all)
         {
@@ -65,7 +66,7 @@ public class CraftTests
     {
         var (pack, levels, you) = (new Pack(), new Dictionary<Station, int> { [Station.Hands] = 1 }, new Character());
         Any.School(you, who, (AttributeKind.Skill, Grade.EnhancedCrystal.Asks()));
-        foreach (var good in Enum.GetValues<BeastKind>().Select(k => Bestiary.Of(k).Leaves.What).Distinct()) pack.Add(good, 1000);
+        foreach (var good in Enum.GetValues<BeastKind>().Select(k => Bestiary.Of(k).Leaves.What).Append(Good.Fiber).Distinct()) pack.Add(good, 1000);
         for (var before = -1; before != pack.Counts.Count + levels.Values.Sum();)
         {
             before = pack.Counts.Count + levels.Values.Sum();

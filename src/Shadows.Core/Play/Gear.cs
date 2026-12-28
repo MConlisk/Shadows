@@ -29,7 +29,7 @@ public static class Grades
     public static int Asks(this Grade grade) => grade < Grade.Copper ? 0 : Character.AtFirst + 1 + (grade - Grade.Copper);
 
     /// <summary>The attribute it takes to use something and the least there must be of it, or null if anyone can.</summary>
-    public static (AttributeKind Kind, int Least)? ToUse(Item item) => item.AsGear is not var (gear, grade) || grade.Asks() == 0 ? null : (gear switch
+    public static (AttributeKind Kind, int Least)? ToUse(Item item) => item.AsGear is not var (gear, grade) || gear == Gear.Cutter || grade.Asks() == 0 ? null : (gear switch
     {
         Gear.Sword => AttributeKind.Strength,
         Gear.Spear or Gear.Boots => AttributeKind.Agility,
@@ -64,7 +64,7 @@ public static class Tools
     public static (Gear Tool, Grade? Least)? For(Tile tile) => tile switch
     {
         Tile.Turf or Tile.Dirt or Tile.Sand => (Gear.Shovel, null),
-        Tile.Trunk or Tile.Wood or Tile.Door or Tile.Ladder => (Gear.Axe, null),
+        Tile.Trunk or Tile.Wood or Tile.Door or Tile.Ladder or Tile.Platform or Tile.Cart => (Gear.Axe, null),
         Tile.Stone or Tile.ClaimStone or Tile.Brick or Tile.BoundBrick => (Gear.Pick, null),
         Tile.Coal => (Gear.Pick, Grade.Wood),
         // Each metal opens the next one down.

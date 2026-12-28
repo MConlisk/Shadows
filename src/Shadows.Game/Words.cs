@@ -37,6 +37,7 @@ internal static class Words
         NoticeKind.Felled => $"You brought down {n.Who}.",
         NoticeKind.Spoils => $"You take {Some(ItemOf(n.A), n.B)} from it.",
         NoticeKind.Made when ItemOf(n.A) == Tile.Chest => "Made a chest. Right click with it in hand to set it down, then right click the chest to open it. Two side by side become one.",
+        NoticeKind.Made when HowTo(ItemOf(n.A)) is { } how => $"Made {Some(ItemOf(n.A), n.B)}. {how}",
         NoticeKind.Made when ItemOf(n.A).AsTile?.IsBench() == true => $"Made {Some(ItemOf(n.A), n.B)}. Choose it on your belt and right click to set it down.",
         NoticeKind.Made => $"Made {Some(ItemOf(n.A), n.B)}.",
         NoticeKind.Upgraded => $"Your {Of((Station)n.A)} is now level {n.B}.",
@@ -47,6 +48,14 @@ internal static class Words
         NoticeKind.Levelled => $"You are level {n.A} now, with points to spend. Press K.",
         NoticeKind.Emptied => n.A == 1 ? "You have what the half that is left has no room for." : "You have what was in the chest.",
         NoticeKind.Robbed => $"{n.Who} has broken open a chest of yours, and taken what fell out!",
+        NoticeKind.Unwired => n.A == 1 ? "The wire from that button doesn't run to anything it could set off." : "That button isn't wired to anything. A builder can lay wire, with a wire cutter in hand.",
+        NoticeKind.Noticing => (Part)n.A switch
+        {
+            Part.FriendDetector => "It looks for you and your team now, and nobody else.",
+            Part.StrangerDetector => "It looks for strangers now: anyone who may not build here.",
+            Part.BeastDetector => "It looks for beasts now.",
+            _ => "It looks for anybody now.",
+        },
         NoticeKind.Counted => n.A >= n.B ? $"That's all {n.B}. Marrow will want to hear of it." : $"{n.A} of {n.B}.",
         _ => "",
     };
@@ -62,6 +71,17 @@ internal static class Words
         Tile.ChestWest or Tile.ChestEast => Of(Tile.Chest),
         _ when tile.Bench() is var (station, level) => level == 1 ? Of(station) : $"{Of(station)}, level {level}",
         _ => tile.ToString().ToLowerInvariant(),
+    };
+
+    public static string Of(Part part) => part switch
+    {
+        Part.BackWall => "back wall",
+        Part.WallTrack => "wall track",
+        Part.GroundTrack => "ground track",
+        Part.WallRotator => "wall rotator",
+        Part.FloorRotator => "floor rotator",
+        _ when part.IsDetector() => "detector",
+        _ => part.ToString().ToLowerInvariant(),
     };
 
     public static string Of(Station station) => station switch
@@ -96,10 +116,13 @@ internal static class Words
     {
         { AsGear: (Gear.Mail, Grade.Hide or Grade.EnhancedHide) and var (_, grade) } => $"{Of(grade)} coat",
         { AsGear: (Gear.Helm, Grade.Hide or Grade.EnhancedHide) and var (_, grade) } => $"{Of(grade)} cap",
+        _ when item == Item.Cutter => "wire cutter",
         { AsGear: var (gear, grade) } => $"{Of(grade)} {gear.ToString().ToLowerInvariant()}",
         { AsGood: Good.Dust } => "glow dust",
+        { AsGood: Good.Fiber } => "plant fiber",
         { AsGood: { } good } => good.ToString().ToLowerInvariant(),
         { AsTile: { } tile } => Of(tile),
+        { AsPart: { } part } => Of(part),
         _ => "",
     };
 
@@ -108,7 +131,8 @@ internal static class Words
     {
         var name = Of(item);
         var counted = item.AsGear is var (gear, grade) ? gear != Gear.Boots && (gear != Gear.Mail || grade.Making().Stuff == Good.Hide)
-            : item.AsTile is Tile.Lamp or Tile.Brick or Tile.BoundBrick or Tile.Door or Tile.Ladder or Tile.ClaimStone || item.AsTile?.IsFurniture() == true;
+            : item.AsPart is { } part ? part != Part.Wire && !part.IsTrack()
+            : item.AsTile is Tile.Platform or Tile.Cart or Tile.Lamp or Tile.Brick or Tile.BoundBrick or Tile.Door or Tile.Ladder or Tile.ClaimStone || item.AsTile?.IsFurniture() == true;
         return !counted ? count == 1 ? name : $"{count} {name}" : count > 1 ? $"{count} {name}s" : $"{("aeiou".Contains(name[0]) ? "an" : "a")} {name}";
     }
 
@@ -142,7 +166,7 @@ internal static class Words
         CharacterClass.Fighter => "Only fighters can enhance metal swords and spears.",
         CharacterClass.Warden => "Only wardens can enhance metal armor.",
         CharacterClass.Smith => "Only smiths can enhance metal tools.",
-        CharacterClass.Builder => "Only builders can make bound brick, the hardest there is to break.",
+        CharacterClass.Builder => "Only builders can bind brick, and make buildings that move.",
         _ => "",
     };
 
@@ -187,6 +211,19 @@ internal static class Words
     /// <summary>What something is good for.</summary>
     public static string Effect(Item item)
     {
+        if (item == Item.Cutter) return "lays wire and takes it up, and lets you see it";
+        if (item.AsPart is { } part)
+            return part switch
+            {
+                Part.Wire => "joins buttons and detectors to what they set off",
+                Part.BackWall => "to hang things on where there is no wall",
+                Part.WallTrack => "on a wall, up and down or along, for a platform",
+                Part.GroundTrack => "over the ground, up and down steps, for a cart",
+                Part.WallRotator => "swings what is on it a quarter round: a drawbridge",
+                Part.FloorRotator => "turns what is on it like a door, beside it like a hatch",
+                Part.Button => "on a wall: sets off whatever its wire runs to",
+                _ => "sets off its wire by itself when anybody comes near",
+            };
         if (item.AsTile is { } tile)
             return tile switch
             {
@@ -196,6 +233,8 @@ internal static class Words
                 Tile.Brick => $"takes {tile.DigTime() / Tile.Stone.DigTime():0.#} times as long as stone to break",
                 Tile.BoundBrick => $"takes {tile.DigTime() / Tile.Stone.DigTime():0.#} times as long as stone to break",
                 Tile.Glass => "lets the light in",
+                Tile.Platform => "runs on wall track, with whatever is built on it",
+                Tile.Cart => "runs on ground track, with whatever is built on it",
                 Tile.Chest => $"keeps {Chest.PlacesEach} piles of {Chest.Pile}. Two side by side become one",
                 _ => tile.Bench()?.Station switch
                 {
@@ -203,7 +242,7 @@ internal static class Words
                     Station.AdvancedBench => "metal tools",
                     Station.WeaponBench => "swords and spears",
                     Station.ArmorBench => "helms, mail and boots",
-                    Station.BuilderBench => "bricks, glass, doors, ladders and lamps",
+                    Station.BuilderBench => "bricks, glass, doors, lamps, and what buildings move by",
                     _ => "",
                 },
             };
@@ -222,6 +261,43 @@ internal static class Words
 
         string Speed() => grade.Making().Speed > 1 ? $"{grade.Making().Speed:0.0#} times as fast as wooden" : "faster than by hand";
     }
+
+    /// <summary>What to do with something, for things that nobody could be expected to guess.</summary>
+    private static string? HowTo(Item item) => item switch
+    {
+        _ when item == Item.Cutter => "Wire can be seen while it is in your hand: left click lays it, and right click takes it up.",
+        { AsPart: Part.Wire } => "With a wire cutter in hand, left click lays it over a wall and right click takes it up.",
+        { AsPart: Part.BackWall } => "It goes behind you, for things that have to hang on a wall.",
+        { AsPart: Part.WallTrack } => "It goes on a wall, up and down or along. Set a platform on it, and wire it wherever that should stop.",
+        { AsPart: Part.GroundTrack } => "It goes over the ground, steps and all. Set a cart on it, and wire it wherever that should stop.",
+        { AsTile: Tile.Platform } => "Right click wall track with it. More beside it makes it wider, and what you build on it goes along. Hold S to build past it.",
+        { AsTile: Tile.Cart } => "Right click ground track with it. More beside it makes it longer, and what you build on it goes along. Hold S to build past it.",
+        { AsPart: Part.WallRotator } => "On a wall, it swings what you build on it a quarter round, and back. Hold S to build past it.",
+        { AsPart: Part.FloorRotator } => "It goes on a floor or a ceiling. What you build on it turns like a door, and beside it like a hatch.",
+        { AsPart: Part.Button } => "Put it on a wall and wire it to whatever it should set off. Right click presses it.",
+        { AsPart: Part.Detector } => "Put it on a wall and wire it to whatever it should set off. Right click changes what it looks for.",
+        _ => null,
+    };
+
+    /// <summary>Why something for a building that works wouldn't go where it was put.</summary>
+    /// <param name="isHeld">There is a wall there for it, or whatever else it wants to be on. For a wire cutter, that there is wire to lay.</param>
+    public static string? WhyNot(Item item, bool isHeld) => item switch
+    {
+        _ when item == Item.Cutter => isHeld ? "Wire needs a wall behind it, or something for it to run through." : "You have no wire. It is made at a builder's bench, from copper and plant fiber.",
+        { AsPart: Part.BackWall } => isHeld ? null : "A back wall has to go on from something solid, or from more back wall.",
+        { AsPart: Part.WallTrack or Part.GroundTrack } when isHeld => "Track has two ends. It can't fork, or run into itself.",
+        { AsPart: Part.GroundTrack } => "Ground track has to lie on something solid.",
+        { AsPart: Part.FloorRotator } => isHeld ? null : "A floor rotator goes on a floor or a ceiling.",
+        { AsPart: { } part } => isHeld ? null : $"{(part.IsTrack() ? "Wall track" : $"A {Of(part)}")} needs a wall to hang on. Put a back wall there first.",
+        { AsTile: Tile.Platform } => "A platform goes on wall track, or beside another platform.",
+        { AsTile: Tile.Cart } => "A cart goes on ground track. More of it goes beside it, with track under that too.",
+        _ => null,
+    };
+
+    public static string InFront(Part part) => $"Nothing can go in front of {(part.IsTrack() ? Of(part) : $"a {Of(part)}")}. Dig that up first.";
+
+    /// <summary>Why a button does nothing.</summary>
+    public static string Unanswered(Stronghold land) => $"This is {Whose(land)} land, and nothing on it answers to you.";
 
     /// <summary>Who can get at what is in a chest.</summary>
     public static string Keeping(Stronghold? land, Mode mode, bool hasTeam) => land is null ? "This is wild land, so anyone can open it."
@@ -300,6 +376,8 @@ internal static class Words
         "Twelve dials, sixteen notches each. Hold a dial and walk and it turns, but only past the edge of what you can see. Nothing changes while you look at it.",
         "Remember your combination. It is the only way back, and the only thing between your door and everyone else.",
         "Two claim stones side by side hold as much as both. Press P and find somebody to team up with. Set yours to the east of theirs and the land grows east, to the west and it grows west.",
+        "Dig up grass and you'll find tough stems in it. Wind copper round those and that's wire. It takes a builder to lay it, and a builder to see it.",
+        "A builder can hang a platform on a track and ride it, swing a bridge down and turn a gate edge on. Wire them all to one button, or to something that watches for you.",
         "What you build throws echoes. One click away it's all still there, two and it's half a cave, and by five there's nothing. Follow an echo and you'll find who built it.",
         "Anyone you can see through is standing in another dimension. The fainter they are, the more clicks away.",
         "Armor wants hide, and tuskers and hounds have it. Shell comes from skitters and husks. Whatever you carry, you're wearing the best of it you're able to.",

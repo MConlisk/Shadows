@@ -41,6 +41,11 @@ public enum Tile : byte
 
     /// <summary>Somewhere to keep things. Set beside another that stands alone, the two become the halves of one.</summary>
     Chest = 60, ChestWest, ChestEast,
+
+    /// <summary>What a platform is made of. It has to hang on wall track, or be beside another that does.</summary>
+    Platform = 63,
+    /// <summary>The same for a cart, on track over the ground.</summary>
+    Cart = 64,
 }
 
 /// <summary>Somewhere things are made.</summary>
@@ -100,7 +105,7 @@ public static class Tiles
         Tile.Trunk => 0.5f,
         Tile.Wood => 0.3f,
         Tile.Stone => 0.45f,
-        Tile.Coal or Tile.Copper or Tile.Door => 0.6f,
+        Tile.Coal or Tile.Copper or Tile.Door or Tile.Platform or Tile.Cart => 0.6f,
         Tile.Deepstone => 0.8f,
         Tile.Iron or Tile.Silver or Tile.Brick => 0.9f,
         Tile.Gold or Tile.Crystal => 1.2f,
