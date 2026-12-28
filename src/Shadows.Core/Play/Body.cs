@@ -4,9 +4,9 @@ using Shadows.Core.Worlds;
 namespace Shadows.Core.Play;
 
 /// <summary>How something is made: its size in squares and how it moves.</summary>
-public readonly record struct Build(double HalfWidth, double Height, double Walk, double Run, double Jump)
+public readonly record struct Build(double HalfWidth, double Height, double Walk, double Run, double Jump, bool Climbs = false)
 {
-    public static readonly Build Person = new(0.8, 2.8, 10, 16, 24);
+    public static readonly Build Person = new(0.8, 2.8, 10, 16, 24, Climbs: true);
 }
 
 /// <summary>Everything that decides where a body goes next.</summary>
@@ -15,10 +15,15 @@ public readonly record struct BodyState(double X, double Feet, double SpeedX, do
 /// <summary>Someone made of flesh in a world made of squares. Distances are in squares, and rows grow downward.</summary>
 public sealed class Body(double x, double feet, Build build)
 {
-    private const double SwimSpeed = 6;
+    private const double SwimSpeed = 6, ClimbSpeed = 9;
     private const double Gravity = 62, FallLimit = 42;
     private const double GroundGrip = 90, AirGrip = 45;
     private const double Hair = 1e-6;
+    /// <summary>Half the width of someone side-on, as they are on a ladder. One square is room enough for that.</summary>
+    private const double SideOn = 0.3;
+
+    // How much room it takes up right now, side to side. Worked out afresh from where it is, so there is nothing to send or save.
+    private double _half = build.HalfWidth;
 
     public Body(double x, double feet) : this(x, feet, Build.Person) { }
 
@@ -43,23 +48,30 @@ public sealed class Body(double x, double feet, Build build)
         internal set => (X, Feet, SpeedX, SpeedY, Grounded, Facing) = value;
     }
 
-    public void Step(Func<int, int, Tile> tileAt, float walk, bool run, bool jump, double dt)
+    public void Step(Func<int, int, Tile> tileAt, float walk, bool run, bool jump, double dt, bool down = false)
     {
         ArgumentNullException.ThrowIfNull(tileAt);
         // Someone built a dimension away, and their echo rose where you were standing.
         LiftClear(tileAt);
+        // Pressing down reaches for a ladder under the feet, to go down through a floor.
+        var ladder = Build.Climbs ? LadderAt(tileAt, down) : null;
+        if (ladder is not null) _half = SideOn;
         walk = Math.Clamp(walk, -1, 1);
         if (walk != 0) Facing = Math.Sign(walk);
         Swimming = tileAt(Column, (int)Math.Floor(Feet - Build.Height * 0.4)) == Tile.Water;
+        var climbing = ladder is not null;
 
         var want = walk * (Swimming ? Math.Min(SwimSpeed, Build.Walk) : run ? Build.Run : Build.Walk);
+        // Climbing draws you to the middle of the ladder, where the hole in the floor above is.
+        if (ladder is { } rungs && walk == 0 && (jump || down)) want = SpeedX = Math.Clamp((rungs + 0.5 - X) / dt, -5, 5);
         SpeedX = Approach(SpeedX, want, (Grounded ? GroundGrip : AirGrip) * dt);
         if (Swimming) SpeedY = Approach(SpeedY, jump ? -9 : 3.5, 55 * dt);
+        else if (climbing && (jump || down || !Grounded)) SpeedY = jump ? Math.Min(-ClimbSpeed, SpeedY + Gravity * dt) : Approach(SpeedY, down ? ClimbSpeed : 0, 300 * dt);
         else if (jump && Grounded) SpeedY = -Build.Jump;
         else SpeedY = Math.Min(FallLimit, SpeedY + Gravity * dt * (jump || SpeedY > 0 ? 1 : 1.9)); // Let go early for a small hop.
 
         var wasGrounded = Grounded && SpeedY >= 0;
-        Sideways(tileAt, SpeedX * dt, wasGrounded);
+        Sideways(tileAt, SpeedX * dt, wasGrounded || climbing);
         Upright(tileAt, SpeedY * dt);
         if (wasGrounded && !Grounded && Hits(tileAt, X, Feet + 1.05)) StepDown(tileAt);
     }
@@ -85,6 +97,11 @@ public sealed class Body(double x, double feet, Build build)
     /// <summary>Raises someone who finds themselves inside something until they are clear of it.</summary>
     internal void LiftClear(Func<int, int, Tile> tileAt)
     {
+        _half = Build.HalfWidth;
+        // Come off a ladder in a narrow shaft, they stay side-on until there is room for their shoulders.
+        if (Build.Climbs && Hits(tileAt, X, Feet)) _half = SideOn;
+        if (!Hits(tileAt, X, Feet)) return;
+        _half = Build.HalfWidth;
         while (Feet > 0 && Hits(tileAt, X, Feet)) Feet = Math.Ceiling(Feet - Hair) - 1;
     }
 
@@ -98,7 +115,7 @@ public sealed class Body(double x, double feet, Build build)
         else if (canStep && !Hits(tileAt, X, Feet - 1) && !Hits(tileAt, x, Feet - 1)) (X, Feet) = (x, Math.Ceiling(Feet - Hair) - 1);
         else
         {
-            X = by > 0 ? Math.Floor(x + Build.HalfWidth) - Build.HalfWidth : Math.Ceiling(x - Build.HalfWidth) + Build.HalfWidth;
+            X = by > 0 ? Math.Floor(x + _half) - _half : Math.Ceiling(x - _half) + _half;
             SpeedX = 0;
         }
     }
@@ -127,12 +144,22 @@ public sealed class Body(double x, double feet, Build build)
 
     private bool Hits(Func<int, int, Tile> tileAt, double x, double feet)
     {
-        var (left, right) = ((int)Math.Floor(x - Build.HalfWidth + Hair), (int)Math.Ceiling(x + Build.HalfWidth - Hair));
+        var (left, right) = ((int)Math.Floor(x - _half + Hair), (int)Math.Ceiling(x + _half - Hair));
         var (top, bottom) = ((int)Math.Floor(feet - Build.Height + Hair), (int)Math.Ceiling(feet - Hair));
         for (var c = left; c < right; c++)
             for (var r = top; r < bottom; r++)
                 if (tileAt(c, r).IsSolid()) return true;
         return false;
+    }
+
+    /// <summary>The column of the nearest ladder within reach, if there is one.</summary>
+    private int? LadderAt(Func<int, int, Tile> tileAt, bool underfoot)
+    {
+        int? nearest = null;
+        for (var c = (int)Math.Floor(X - Build.HalfWidth); c < X + Build.HalfWidth; c++)
+            for (var r = (int)Math.Floor(Waist); r < Feet + (underfoot ? 0.5 : 0); r++)
+                if (tileAt(c, r) == Tile.Ladder && (nearest is not { } n || Math.Abs(c + 0.5 - X) < Math.Abs(n + 0.5 - X))) nearest = c;
+        return nearest;
     }
 
     private static double Approach(double from, double to, double most) => from < to ? Math.Min(to, from + most) : Math.Max(to, from - most);

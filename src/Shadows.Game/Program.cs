@@ -1,5 +1,7 @@
 using Shadows.Core.Dimensions;
 using Shadows.Core.Generation;
+using Shadows.Core.Play;
+using Shadows.Core.Worlds;
 using Shadows.Game;
 using Shadows.Game.Screens;
 using Shadows.Net;
@@ -14,27 +16,30 @@ using Shadows.Net;
 //   --example [clicks]                 somebody else's stronghold, or its echo up to five clicks away; nothing is kept
 //
 // Along with those:
+//   --mode <normal|hardcore>           which of your own worlds; or for a new world file, what it will be
 //   --name <name>  --password <words>  --save <world file>
 //   --profile <folder>                 be someone else: another key, name and world, so two can play on one computer
 using var profile = new Profile(After("--profile") ?? Profile.UsualFolder);
 if (After("--name") is { } name)
 {
-    if (Shadows.Core.Play.Realm.CleanName(name) is not { } clean) return Refuse("A name needs letters or numbers in it.");
-    profile.Remember(clean, profile.Address);
+    if (Realm.CleanName(name) is not { } clean) return Refuse("A name needs letters or numbers in it.");
+    profile.Remember(clean, profile.Address, profile.Mode);
 }
 var password = After("--password");
-RealmFile Mine() => new(After("--save") ?? profile.WorldPath);
+var mode = profile.Mode;
+if (After("--mode") is { } asked && (!Enum.TryParse(asked, ignoreCase: true, out mode) || !Enum.IsDefined(mode))) return Refuse("The mode has to be normal or hardcore.");
+RealmFile Mine() => new(After("--save") ?? profile.WorldPath(mode), () => new Realm(mode: mode));
 Func<Sitting>? sit = null;
 
 if (args.Contains("--example"))
 {
     var clicks = int.TryParse(After("--example"), out var away) ? Math.Clamp(away, 0, 15) : 0;
-    sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Example(Town.Dimension, clicks)), profile);
+    sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Example(Town.Dimension, clicks, mode)), profile);
 }
 else if (After("--visit") is { } visit)
 {
     if (!DimensionId.TryParse(visit, out var place)) return Refuse($"'{visit}' is not a combination. One looks like 3802-7987-7777: twelve digits, each 0 to 9 or A to F.");
-    sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.At(place, int.TryParse(After(visit), out var x) ? x : 40)), profile);
+    sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.At(place, int.TryParse(After(visit), out var x) ? x : 40, mode)), profile);
 }
 else if (After("--join") is { } address)
 {

@@ -20,6 +20,13 @@ Rowan's house, on claimed land. Sorrel is here, fighting a tusker. Rowan is two 
 
 ![Three players near a house, one of them faded](docs/together.png)
 
+Everything is made at a bench, and every bench can be upgraded. Tools, weapons, armor and building supplies go from wood
+and stone through copper, iron, silver and gold to crystal:
+
+![A workshop with five benches, on claimed land](docs/workshop.png)
+
+![The advanced work bench: tools in ten grades, and what the next level costs](docs/making.png)
+
 Written in C# on .NET 10 with [MonoGame](https://monogame.net). It is early: see [where it stands](docs/design.md#where-it-stands).
 
 ## Play
@@ -30,24 +37,38 @@ Install the [.NET 10 SDK](https://dotnet.microsoft.com/download), then:
 dotnet run -c Release --project src/Shadows.Game
 ```
 
-Choose **Play alone**, **Play, and let others join you**, or **Join someone**. [Playing together](docs/hosting.md) says how to host
+Choose what your world is, then **Play alone** or **Play, and let others join you**. Or **Join someone** in theirs.
+
+| Your world | If you fall | Your stronghold |
+|---|---|---|
+| **Normal** | you keep all you carry | your claim stone protects it: nobody else can break anything on its land |
+| **Hardcore** | all you carry stays where you fell, for anyone to take | can be broken into |
+
+You have one world of each kind, and can go back and forth between them. [Playing together](docs/hosting.md) says how to host
 on your own computer or on a server online.
 
 | | |
 |---|---|
 | A D, Space, Shift | walk, jump, run |
+| W S | up and down a ladder |
 | Q E | choose a dial |
 | **R F, held while walking** | **turn it up or down: walk through shadow** |
 | Left click, right click, 1 to 9 or wheel | dig, build, choose what is in your hand |
-| X | draw your blade, or put it away. With it in hand, left click swings it |
+| T | make things, at whatever benches are near. U upgrades a bench, Tab goes to the next one, Shift makes five |
+| X | take out your weapon, or put it away. With it in hand, left click swings it |
 | C, then right click | set down your claim stone: the land around it is yours. Dig it up to move it |
 | V | talk to whoever is beside you in town, for work or advice. Talking to them again hands in what you have done |
+| G | in a normal world, be let out of someone else's land |
 | B | show the way home, or to town: the number under each dial says how far to turn it |
 | Enter | speak to everyone |
 | H, F3, F11, Esc | help, speed, full screen, save and leave |
 
+To begin, cut down a few trees with your bare hands, press T, and make a work bench. The best tool you carry for whatever
+you dig is used by itself, and so is the best armor. [Everything that can be made](docs/design.md#making-things) is listed
+in the design notes.
+
 Beasts live where the dials say they do, and stay out of town. If you fall you wake at your claim stone, or in town if
-you haven't set one, with everything you were carrying.
+you haven't set one.
 
 To look at any dimension without touching your save:
 
@@ -55,11 +76,13 @@ To look at any dimension without touching your save:
 dotnet run -c Release --project src/Shadows.Game -- --visit 5F93-A9B5-9AF4 1000
 ```
 
-To see somebody else's stronghold, or its echo up to five clicks away, and try to break in (nothing is saved here either):
+To see somebody else's stronghold, or its echo up to five clicks away (nothing is saved here either):
 
 ```
 dotnet run -c Release --project src/Shadows.Game -- --example 2
 ```
+
+Add `--mode hardcore` and make it `--example 0` to try breaking in.
 
 ## What is where
 

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Shadows.Core.Play;
+using Shadows.Core.Worlds;
 
 namespace Shadows.Net;
 
@@ -45,6 +46,7 @@ public sealed class Keeper : IDisposable
     public event Action<string>? Logged;
 
     public int? Port => _door?.Port;
+    public Mode Mode => _host.Realm.Mode;
 
     /// <summary>Whatever last went wrong with the save, once.</summary>
     public string? TakeTrouble() => Interlocked.Exchange(ref _trouble, null);

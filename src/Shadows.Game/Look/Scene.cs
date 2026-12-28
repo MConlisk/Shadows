@@ -30,6 +30,7 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
     private readonly Lighting _lighting = new(device);
     private readonly Dictionary<DimensionId, Palette> _palettes = [];
     private readonly Dictionary<int, (float Health, double At)> _hurt = [];
+    private readonly List<(int X, int Row, Station Station, int Level)> _benches = [];
     private RenderTarget2D? _land;
 
     public void Draw(RenderTarget2D to, View view, in Sights sights)
@@ -51,7 +52,7 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
             [
                 (body.Column, (int)Math.Floor(body.Feet - 1.4), Lighting.LanternAt(1.9f)),
                 .. from o in others where o.Who.Kind == BeastKind.Lampmoth select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1), Lighting.LanternAt(0.9f * o.Clarity)),
-                .. from o in others where o.Who.Kind is null select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1.4), Lighting.LanternAt(1.5f * o.Clarity)),
+                .. from o in others where o.Who.Kind is null && !o.Who.IsBundle select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1.4), Lighting.LanternAt(1.5f * o.Clarity)),
             ]);
         var villagers = Sight.Between(journey.Here, Town.Dimension) is > 0 and var near
             ? sights.Town.Villagers.Select(v => (Who: v, X: body.X + Land.Between(body.X, v.X + 0.5), Clarity: near)).Where(v => Math.Abs(v.X - body.X) < Curtain.Reach).ToArray() : [];
@@ -59,12 +60,20 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         device.SetRenderTarget(_land);
         device.Clear(Color.Transparent);
         batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
-        for (var x = left; x < left + wide; x++) DrawColumn(journey, view, x, top, tall, time);
+        _benches.Clear();
+        for (var x = left; x < left + wide; x++) DrawColumn(sights, view, x, top, tall);
+        foreach (var (x, row, station, level) in _benches)
+        {
+            // Wider than its square, so the squares either side have to be there first.
+            var where = new Vector2(x * U + U / 2 - 8 - view.Corner.X, (row + 1) * U - 12 - view.Corner.Y);
+            batch.Draw(sheet.Texture, where, Sheet.Bench(station, false), Color.White);
+            batch.Draw(sheet.Texture, where, Sheet.Bench(station, true), Icons.TrimOf(station, level));
+        }
         foreach (var (who, x, clarity) in villagers)
             DrawFigure(view, x, who.Row, body.X < x ? -1 : 1, 0, CloakOf(who.Trade), clarity);
         foreach (var (who, clarity) in others) DrawOther(who, clarity, view, time);
-        DrawFigure(view, body.X, body.Feet, body.Facing, journey.Fallen > 0 ? -1 : FrameOf(body), sights.Hurt ? new Color(255, 120, 110) : new Color(86, 104, 134), 1);
-        if (sights.Swing is { } swing) DrawSwing(view, body.X, body.Waist, swing.Way, swing.Share, 1);
+        DrawFigure(view, body.X, body.Feet, body.Facing, journey.Fallen > 0 ? -1 : FrameOf(body), sights.Hurt ? new Color(255, 120, 110) : new Color(86, 104, 134), 1, Outfit.Of(journey), sights.Swing is not null);
+        if (sights.Swing is { } swing) DrawSwing(view, body.X, body.Waist, swing.Way, swing.Share, 1, journey.Held);
         if (journey.Digging is { } dig) Put(view, Sheet.Cracks(dig.Share), dig.Spot.X, dig.Spot.Row, Color.White);
         batch.End();
 
@@ -86,6 +95,13 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         for (var x = left; x < left + wide; x++) DrawBorder(journey, claims, view, x, time);
         foreach (var (who, clarity) in others)
         {
+            if (who.IsBundle)
+            {
+                // Something worth finding should be found.
+                DrawAura(who, 0.99f * clarity, view, time);
+                if (Math.Abs(who.X - body.X) < 8) pen.Centred($"{who.Name}'s things", (int)(who.X * U) - view.Corner.X, (int)(who.Feet * U) - view.Corner.Y - 22, Pen.Lit * clarity, Pen.Small);
+                continue;
+            }
             if (who.Kind is null) DrawAura(who, clarity, view, time);
             else DrawEye(who, clarity, view);
             DrawLabel(who, clarity, view);
@@ -172,8 +188,9 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         }
     }
 
-    private void DrawColumn(Journey journey, View view, int x, int top, int tall, double time)
+    private void DrawColumn(in Sights sights, View view, int x, int top, int tall)
     {
+        var (journey, time) = (sights.Journey, sights.Time);
         var column = journey.ColumnAt(x);
         var (before, after) = (journey.ColumnAt(x - 1), journey.ColumnAt(x + 1));
         var p = PaletteOf(column.Dimension);
@@ -214,8 +231,25 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
                 case Tile.Wood: Put(view, Sheet.Planks(x), x, row, Color.White); break;
                 case Tile.ClaimStone: Put(view, Sheet.ClaimStone, x, row, Color.White); break;
                 case Tile.Lamp: Put(view, Sheet.Lamp, x, row, Color.White); break;
+                case Tile.Ladder: Put(view, Sheet.Ladder, x, row, Color.White); break;
+                case Tile.Brick or Tile.BoundBrick: Put(view, Sheet.Brick(tile == Tile.BoundBrick), x, row, Color.White); break;
+                case Tile.Glass: Put(view, Sheet.Glass, x, row, Color.White); break;
+                case Tile.Door:
+                    if (!IsAjar(sights, new Spot(x, row)))
+                    {
+                        Put(view, Sheet.Door(false), x, row, Color.White);
+                        break;
+                    }
+                    Put(view, Sheet.Planks(x + row / 3), x, row, new Color(96, 88, 92));
+                    Put(view, Sheet.Door(true), x, row, Color.White);
+                    continue;
                 case Tile.Bedrock: Put(view, Sheet.Bedrock(roll), x, row, Color.White); break;
                 default:
+                    if (tile.Bench() is var (station, level))
+                    {
+                        _benches.Add((x, row, station, level));
+                        break;
+                    }
                     Put(view, Sheet.Rock(roll), x, row, depth > 270 || tile == Tile.Deepstone ? p.DeepRock : p.Rock);
                     if (!tile.IsOre()) break;
                     Put(view, Sheet.Ore(roll), x, row, Sheet.OreColour(tile));
@@ -232,6 +266,17 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
             if (tile != Tile.Turf && !column[row - 1].IsSolid()) batch.Draw(sheet.Texture, new Rectangle(px, py, U, 1), Sheet.White, paleStone * 0.4f);
         }
         DrawCrown(view, column, x, at, p);
+    }
+
+    /// <summary>A door stands open while someone it opens for is in it.</summary>
+    private static bool IsAjar(in Sights sights, Spot spot)
+    {
+        var (journey, id) = (sights.Journey, sights.Journey.Curtain.At(spot.X));
+        if (IsIn(journey.Body.X, journey.Body.Feet) && sights.Claims.MayBuild(journey.Name, id, spot.X)) return true;
+        foreach (var (who, _) in sights.Others) if (who is { Kind: null, IsBundle: false } && who.Dimension == id && IsIn(who.X, who.Feet) && sights.Claims.MayBuild(who.Name, id, spot.X)) return true;
+        return false;
+
+        bool IsIn(double x, double feet) => Math.Abs(x - spot.X - 0.5) < 1.9 && spot.Row < feet && spot.Row + 1 > feet - Build.Person.Height - 0.5;
     }
 
     private void DrawCrown(View view, Column column, int x, int at, in Palette p)
@@ -268,6 +313,11 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
 
     private void DrawOther(Sighting who, float clarity, View view, double time)
     {
+        if (who.IsBundle)
+        {
+            batch.Draw(sheet.Texture, new Vector2((int)(who.X * U) - Sheet.Bundle.Width / 2 - view.Corner.X, (int)Math.Round(who.Feet * U) - Sheet.Bundle.Height - view.Corner.Y), Sheet.Bundle, Color.White * clarity);
+            return;
+        }
         var id = who.Kind is null ? -who.Id : who.Id;
         if (_hurt.Count > 500) _hurt.Clear();
         var before = _hurt.GetValueOrDefault(id, (who.Health, -1));
@@ -278,8 +328,8 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         if (who.Kind is not { } kind)
         {
             var step = !who.Grounded ? 5 : Moving(id, who.X, time) ? 1 + (int)((who.X * 0.9 % 4 + 4) % 4) : 0;
-            DrawFigure(view, who.X, who.Feet, who.Facing, who.Health <= 0 ? -1 : step, stung ? new Color(255, 120, 110) : CloakOf(who.Name), clarity);
-            if (who.Swing < 1) DrawSwing(view, who.X, who.Feet - 1.4, who.Facing < 0 ? MathF.PI : 0, who.Swing, clarity);
+            DrawFigure(view, who.X, who.Feet, who.Facing, who.Health <= 0 ? -1 : step, stung ? new Color(255, 120, 110) : CloakOf(who.Name), clarity, who.Outfit, who.Swing < 1);
+            if (who.Swing < 1) DrawSwing(view, who.X, who.Feet - 1.4, who.Facing < 0 ? MathF.PI : 0, who.Swing, clarity, who.Outfit.Held);
             return;
         }
         var frame = kind == BeastKind.Lampmoth ? (int)(time * 9) & 1 : !who.Grounded ? 1 : (int)Math.Floor(who.X * 0.9) & 1;
@@ -299,8 +349,8 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         return (_steps[id] = last).Moving;
     }
 
-    /// <summary>A blade going round from behind the head to in front of the knees.</summary>
-    private void DrawSwing(View view, double x, double waist, float way, float share, float alpha)
+    /// <summary>Whatever is in hand going round from behind the head to in front of the knees. A bare fist does the same.</summary>
+    private void DrawSwing(View view, double x, double waist, float way, float share, float alpha, Item held)
     {
         if (share >= 0.75f) return;
         var side = MathF.Cos(way) < 0 ? -1 : 1;
@@ -309,8 +359,22 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         {
             var at = share / 0.75f - trail * 0.12f;
             if (at < 0) continue;
-            batch.Draw(sheet.Texture, hand, Sheet.Blade, Color.White * (alpha * (trail == 0 ? 1 : 0.34f - trail * 0.1f)), way + side * (-1.5f + 2.7f * at), new Vector2(-3, 2.5f), 1.15f, SpriteEffects.None, 0);
+            DrawWeapon(held, hand, way + side * (-1.5f + 2.7f * at), alpha * (trail == 0 ? 1 : 0.34f - trail * 0.1f));
         }
+    }
+
+    private void DrawWeapon(Item held, Vector2 hand, float way, float alpha)
+    {
+        if (held.AsGear is not (Gear.Sword or Gear.Spear, _) || held.AsGear is not var (gear, grade))
+        {
+            batch.Draw(sheet.Texture, hand, Sheet.White, new Color(222, 176, 142) * alpha, way, new Vector2(-1.2f, 1), new Vector2(3.4f, 1.5f), SpriteEffects.None, 0);
+            return;
+        }
+        var spear = gear == Gear.Spear;
+        // A spear is held partway along, and a sword by its end.
+        var grip = new Vector2(spear ? 6 : -3, 2.5f);
+        batch.Draw(sheet.Texture, hand, Sheet.Blade(spear, false), Color.White * alpha, way, grip, 1.15f, SpriteEffects.None, 0);
+        batch.Draw(sheet.Texture, hand, Sheet.Blade(spear, true), Sheet.ColourOf(grade) * alpha, way, grip, 1.15f, SpriteEffects.None, 0);
     }
 
     /// <summary>Drawn after the dark is, so that it is what you see first.</summary>
@@ -345,7 +409,7 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         }
     }
 
-    private void DrawFigure(View view, double x, double feet, int facing, int frame, Color cloak, float alpha)
+    private void DrawFigure(View view, double x, double feet, int facing, int frame, Color cloak, float alpha, Outfit outfit = default, bool swinging = false)
     {
         var where = new Vector2((int)Math.Floor(x * U) - Sheet.FigureWide / 2 - view.Corner.X, (int)Math.Round(feet * U) - Sheet.FigureTall - view.Corner.Y);
         var flip = facing < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
@@ -358,8 +422,18 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
             batch.Draw(sheet.Texture, where, Sheet.Figure(0, true), cloak * alpha, -MathF.PI / 2 * facing, middle, 1, flip, 0);
             return;
         }
+        // Carried over the shoulder, behind them.
+        if (!swinging && Weapon.Is(outfit.Held)) DrawWeapon(outfit.Held, where + new Vector2(Sheet.FigureWide / 2 + facing * 2, 14), facing < 0 ? -0.5f : MathF.PI + 0.5f, alpha);
         batch.Draw(sheet.Texture, where, Sheet.Figure(frame, false), Color.White * alpha, 0, Vector2.Zero, 1, flip, 0);
         batch.Draw(sheet.Texture, where, Sheet.Figure(frame, true), cloak * alpha, 0, Vector2.Zero, 1, flip, 0);
+        Wear(Gear.Boots, outfit.Boots);
+        Wear(Gear.Mail, outfit.Mail);
+        Wear(Gear.Helm, outfit.Helm);
+
+        void Wear(Gear piece, Grade? made)
+        {
+            if (made is { } grade) batch.Draw(sheet.Texture, where, Sheet.Worn(piece, frame), Sheet.ColourOf(grade) * alpha, 0, Vector2.Zero, 1, flip, 0);
+        }
     }
 
     private void DrawAim(View view, Spot spot, Journey journey)

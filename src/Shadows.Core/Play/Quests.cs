@@ -103,7 +103,7 @@ public sealed class QuestLog
         var n = _taken.FindIndex(t => t.Quest.From == to && Progress(t.Quest, t.Slain, pack) >= t.Quest.Count);
         if (n < 0) return null;
         var quest = _taken[n].Quest;
-        if (quest.Beast is null) for (var k = 0; k < quest.Count; k++) pack.TryTake(quest.Tile);
+        if (quest.Beast is null) pack.TryTake(quest.Tile, quest.Count);
         _taken.RemoveAt(n);
         Finished++;
         Changes++;

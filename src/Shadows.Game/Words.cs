@@ -23,6 +23,12 @@ internal static class Words
         NoticeKind.Fell when n.Who.Length > 0 => $"{n.Who} brought you down.",
         NoticeKind.Fell => $"A {Of((BeastKind)(n.A - 1))} brought you down.",
         NoticeKind.Felled => $"You brought down {n.Who}.",
+        NoticeKind.Spoils => $"You take {Some(ItemOf(n.A), n.B)} from it.",
+        NoticeKind.Made when ItemOf(n.A).AsTile?.IsBench() == true => $"Made {Some(ItemOf(n.A), n.B)}. Choose it on your belt and right click to set it down.",
+        NoticeKind.Made => $"Made {Some(ItemOf(n.A), n.B)}.",
+        NoticeKind.Upgraded => $"Your {Of((Station)n.A)} is now level {n.B}.",
+        NoticeKind.Dropped => $"All you carried is lying where you fell, in {n.Who}. Anyone can take it.",
+        NoticeKind.Found => $"You pick up everything {n.Who} was carrying.",
         NoticeKind.Counted => n.A >= n.B ? $"That's all {n.B}. Marrow will want to hear of it." : $"{n.A} of {n.B}.",
         _ => "",
     };
@@ -34,9 +40,102 @@ internal static class Words
     public static string Of(Tile tile) => tile switch
     {
         Tile.ClaimStone => "claim stone",
-        Tile.Crystal => "crystal",
+        Tile.BoundBrick => "bound brick",
+        _ when tile.Bench() is var (station, level) => level == 1 ? Of(station) : $"{Of(station)}, level {level}",
         _ => tile.ToString().ToLowerInvariant(),
     };
+
+    public static string Of(Station station) => station switch
+    {
+        Station.WorkBench => "work bench",
+        Station.AdvancedBench => "advanced work bench",
+        Station.WeaponBench => "weapon bench",
+        Station.ArmorBench => "armor bench",
+        Station.BuilderBench => "builder's bench",
+        _ => "hands",
+    };
+
+    /// <summary>Short enough for all of them to fit side by side.</summary>
+    public static string Tab(Station station) => station switch
+    {
+        Station.WorkBench => "tools",
+        Station.AdvancedBench => "metal tools",
+        Station.WeaponBench => "weapons",
+        Station.ArmorBench => "armor",
+        Station.BuilderBench => "building",
+        _ => "by hand",
+    };
+
+    public static string Of(Grade grade) => grade switch
+    {
+        Grade.Wood => "wooden",
+        _ when grade.Making().Enhanced => $"enhanced {(grade - 1).ToString().ToLowerInvariant()}",
+        _ => grade.ToString().ToLowerInvariant(),
+    };
+
+    public static string Of(Item item) => item switch
+    {
+        { AsGear: (Gear.Mail, Grade.Hide or Grade.EnhancedHide) and var (_, grade) } => $"{Of(grade)} coat",
+        { AsGear: (Gear.Helm, Grade.Hide or Grade.EnhancedHide) and var (_, grade) } => $"{Of(grade)} cap",
+        { AsGear: var (gear, grade) } => $"{Of(grade)} {gear.ToString().ToLowerInvariant()}",
+        { AsGood: Good.Dust } => "glow dust",
+        { AsGood: { } good } => good.ToString().ToLowerInvariant(),
+        { AsTile: { } tile } => Of(tile),
+        _ => "",
+    };
+
+    /// <summary>So many of something: "a stone pick", "4 bricks", "12 wood".</summary>
+    public static string Some(Item item, int count)
+    {
+        var name = Of(item);
+        var counted = item.AsGear is var (gear, grade) ? gear != Gear.Boots && (gear != Gear.Mail || grade.Making().Stuff == Good.Hide)
+            : item.AsTile is Tile.Lamp or Tile.Brick or Tile.BoundBrick or Tile.Door or Tile.Ladder or Tile.ClaimStone || item.AsTile?.IsBench() == true;
+        return !counted ? count == 1 ? name : $"{count} {name}" : count > 1 ? $"{count} {name}s" : $"{("aeiou".Contains(name[0]) ? "an" : "a")} {name}";
+    }
+
+    /// <summary>What something is good for.</summary>
+    public static string Effect(Item item)
+    {
+        if (item.AsTile is { } tile)
+            return tile switch
+            {
+                Tile.Lamp => "light to work by",
+                Tile.Ladder => "W and S climb it",
+                Tile.Door => "stack three. On your own land it opens only to you",
+                Tile.Brick => $"takes {tile.DigTime() / Tile.Stone.DigTime():0.#} times as long as stone to break",
+                Tile.BoundBrick => $"takes {tile.DigTime() / Tile.Stone.DigTime():0.#} times as long as stone to break",
+                Tile.Glass => "lets the light in",
+                _ => tile.Bench()?.Station switch
+                {
+                    Station.WorkBench => "wooden and stone tools, and the other benches",
+                    Station.AdvancedBench => "metal tools",
+                    Station.WeaponBench => "swords and spears",
+                    Station.ArmorBench => "helms, mail and boots",
+                    Station.BuilderBench => "bricks, glass, doors, ladders and lamps",
+                    _ => "",
+                },
+            };
+        if (item.AsGear is not var (gear, grade)) return "";
+        var opens = Enum.GetValues<Tile>().Where(t => gear == Gear.Pick && Tools.For(t)?.Least == grade).Select(Of).ToArray();
+        var weapon = Weapon.Of(item);
+        return gear switch
+        {
+            Gear.Pick => $"for stone and ore, {Speed()}{(opens.Length > 0 ? $". Breaks {string.Join(" and ", opens)}" : "")}",
+            Gear.Axe => $"for wood, {Speed()}",
+            Gear.Shovel => $"for earth and sand, {Speed()}",
+            Gear.Sword => $"hits for {weapon.Harm:0.#}",
+            Gear.Spear => $"hits for {weapon.Harm:0.#}, slower, from further away",
+            _ => $"a whole suit takes {1 - 100 / (100 + grade.Making().Armor):0%} off every blow",
+        };
+
+        string Speed() => grade.Making().Speed > 1 ? $"{grade.Making().Speed:0.0#} times as fast as wooden" : "faster than by hand";
+    }
+
+    public static string About(Mode mode) => mode == Mode.Hardcore
+        ? "Hardcore: if you fall, all you carry stays where you fell for anyone to take, and your stronghold can be broken into."
+        : "Normal: if you fall you keep all you carry, and your claim stone protects what you build on its land.";
+
+    private static Item ItemOf(int code) => Item.TryRead((ushort)code, out var item) ? item : default;
 
     public static string Of(Quest quest) =>
         quest.Beast is { } beast ? $"Hunt {quest.Count} {Many(beast)}{(quest.Far > 0 ? $", {quest.Far} clicks from town or further" : "")}" : $"Bring {quest.Count} {Of(quest.Tile)}";
@@ -66,12 +165,16 @@ internal static class Words
     public static IReadOnlyList<string> Lore(bool hasClaim) =>
     [
         hasClaim
-            ? "Your land can't be split by shadow, so nobody can slip past your walls. They have to come over the border on foot. Still, no wall lasts for ever."
+            ? "Your land can't be split by shadow, so nobody can slip past your walls. They have to come over the border on foot."
             : "Find a dimension you like, stand where you'd make a home, take out your claim stone and set it down. Each of us gets one. If it's ever broken it comes back to your hand.",
+        "Cut a few trees with your bare hands and make yourself a work bench. Everything starts there: tools, and then the benches for everything else.",
+        "A bench can be bettered where it stands, and dug up and carried off without losing a thing. Stone needs coal to be made better, and so does every metal.",
+        "Each metal breaks the next one down: stone for copper, copper for iron, iron for silver, silver for gold, and gold for crystal.",
         "Twelve dials, sixteen notches each. Hold a dial and walk and it turns, but only past the edge of what you can see. Nothing changes while you look at it.",
         "Remember your combination. It is the only way back, and the only thing between your door and everyone else.",
         "What you build throws echoes. One click away it's all still there, two and it's half a cave, and by five there's nothing. Follow an echo and you'll find who built it.",
         "Anyone you can see through is standing in another dimension. The fainter they are, the more clicks away.",
+        "Armor wants hide, and tuskers and hounds have it. Shell comes from skitters and husks. Whatever you're wearing, you're wearing the best you've got.",
         "Beasts don't walk in shadow. If one is after you, turn a dial and keep going. They won't come into town either.",
         "Do a job for Marrow or Tansy and your claim holds more land. Hang the lamps they give you where you dig.",
     ];

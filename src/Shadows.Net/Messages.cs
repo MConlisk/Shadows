@@ -16,6 +16,11 @@ public abstract record Ask
     public sealed record Take(Trade From, int Which) : Ask;
     public sealed record GiveUp(int Which) : Ask;
     public sealed record Say(string Words) : Ask;
+    /// <param name="Which">Its place in <see cref="Craft.All"/>.</param>
+    public sealed record Make(int Which) : Ask;
+    public sealed record Upgrade(Station Station) : Ask;
+    /// <summary>Get me off this land.</summary>
+    public sealed record ShowOut : Ask;
 }
 
 /// <summary>Something the host says to a guest.</summary>
@@ -25,7 +30,7 @@ public abstract record Tell
     /// <summary>You can't come in, or you have to go.</summary>
     public sealed record Refused(string Why) : Tell;
     /// <param name="Beat">Ticks between one <see cref="Moment"/> and the next.</param>
-    public sealed record Welcome(ulong Seed, string Name, int Beat) : Tell;
+    public sealed record Welcome(ulong Seed, Mode Mode, string Name, int Beat) : Tell;
     /// <summary>Everything ever changed in one dimension.</summary>
     public sealed record Page(DimensionId Id, byte[] Changes) : Tell;
     /// <summary>You have left this dimension so far behind that you won't be told about it any more.</summary>
@@ -35,7 +40,7 @@ public abstract record Tell
     public sealed record ClaimGone(string Holder) : Tell;
     /// <summary>How things stood after the host had done everything you wanted up to a tick.</summary>
     public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, IReadOnlyList<Sighting> Others) : Tell;
-    public sealed record PackIs(IReadOnlyCollection<(Tile Tile, int Count)> Pack) : Tell;
+    public sealed record PackIs(IReadOnlyCollection<(Item Item, int Count)> Pack) : Tell;
     public sealed record QuestsAre(int Finished, IReadOnlyCollection<(Quest Quest, int Slain)> Quests) : Tell;
     public sealed record Told(Notice Notice) : Tell;
     /// <summary>Someone spoke, or with no name, the host did.</summary>
@@ -46,11 +51,13 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 1;
+    public const int Protocol = 2;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
     private const int MostOthers = 2000;
+    /// <summary>Where a beast's kind would be, for something nobody is any more.</summary>
+    private const byte Bundle = 255;
 
     /// <summary>What someone wants after a trip over the wire, so their own computer works with exactly what the host will.</summary>
     public static Intent AsSent(Intent want) => want with { Walk = MathF.Round(Math.Clamp(want.Walk, -1, 1) * 127) / 127 };
@@ -65,6 +72,9 @@ public static class Wire
             case Ask.Take m: w.Write((byte)4); w.Write((byte)m.From); w.Write((byte)m.Which); break;
             case Ask.GiveUp m: w.Write((byte)5); w.Write((byte)m.Which); break;
             case Ask.Say m: w.Write((byte)6); w.Write(m.Words); break;
+            case Ask.Make m: w.Write((byte)7); w.Write((ushort)m.Which); break;
+            case Ask.Upgrade m: w.Write((byte)8); w.Write((byte)m.Station); break;
+            case Ask.ShowOut: w.Write((byte)9); break;
             default: throw new ArgumentOutOfRangeException(nameof(ask));
         }
     });
@@ -75,7 +85,7 @@ public static class Wire
         {
             case Tell.Hello m: w.Write((byte)1); w.Write(m.Protocol); w.Write(m.Land); Bytes(w, m.Nonce); w.Write(m.Password); break;
             case Tell.Refused m: w.Write((byte)2); w.Write(m.Why); break;
-            case Tell.Welcome m: w.Write((byte)3); w.Write(m.Seed); w.Write(m.Name); w.Write((byte)m.Beat); break;
+            case Tell.Welcome m: w.Write((byte)3); w.Write(m.Seed); w.Write((byte)m.Mode); w.Write(m.Name); w.Write((byte)m.Beat); break;
             case Tell.Page m: w.Write((byte)4); w.Write(m.Id.Code); Bytes(w, m.Changes); break;
             case Tell.Forget m: w.Write((byte)5); w.Write(m.Id.Code); break;
             case Tell.Edit m: w.Write((byte)6); w.Write(m.Id.Code); w.Write((ushort)m.X); w.Write((ushort)m.Row); w.Write((byte)m.Tile); break;
@@ -98,6 +108,9 @@ public static class Wire
         4 => new Ask.Take(One<Trade>(r), r.ReadByte()),
         5 => new Ask.GiveUp(r.ReadByte()),
         6 => new Ask.Say(r.ReadString()),
+        7 => new Ask.Make(r.ReadUInt16()),
+        8 => new Ask.Upgrade(One<Station>(r)),
+        9 => new Ask.ShowOut(),
         _ => throw new InvalidDataException("Nobody asks that."),
     });
 
@@ -105,7 +118,7 @@ public static class Wire
     {
         1 => new Tell.Hello(r.ReadInt32(), r.ReadInt32(), Bytes(r), r.ReadBoolean()),
         2 => new Tell.Refused(r.ReadString()),
-        3 => new Tell.Welcome(r.ReadUInt64(), r.ReadString(), Math.Clamp((int)r.ReadByte(), 1, 60)),
+        3 => new Tell.Welcome(r.ReadUInt64(), One<Mode>(r), r.ReadString(), Math.Clamp((int)r.ReadByte(), 1, 60)),
         4 => new Tell.Page(SavedRealm.Id(r), Bytes(r)),
         5 => new Tell.Forget(SavedRealm.Id(r)),
         6 => new Tell.Edit(SavedRealm.Id(r), Below(r.ReadUInt16(), Land.Width), Below(r.ReadUInt16(), Column.Height), One<Tile>(r)),
@@ -121,10 +134,10 @@ public static class Wire
 
     private static void Put(BinaryWriter w, in Intent want)
     {
-        var flags = (want.Run ? 1 : 0) | (want.Jump ? 2 : 0) | (want.Turning is null ? 0 : 4) | (want.Dig is null ? 0 : 8) | (want.Place is null ? 0 : 16) | (want.Strike is null ? 0 : 32);
+        var flags = (want.Run ? 1 : 0) | (want.Jump ? 2 : 0) | (want.Turning is null ? 0 : 4) | (want.Dig is null ? 0 : 8) | (want.Place is null ? 0 : 16) | (want.Strike is null ? 0 : 32) | (want.Down ? 64 : 0);
         w.Write((byte)flags);
         w.Write((sbyte)MathF.Round(Math.Clamp(want.Walk, -1, 1) * 127));
-        w.Write((byte)want.Holding);
+        w.Write(want.Holding.Code);
         if (want.Turning is { } turn)
         {
             w.Write((byte)turn.Dial);
@@ -141,7 +154,7 @@ public static class Wire
     private static Intent Want(BinaryReader r)
     {
         var flags = r.ReadByte();
-        var want = new Intent { Run = (flags & 1) != 0, Jump = (flags & 2) != 0, Walk = Math.Max(-127, (int)r.ReadSByte()) / 127f, Holding = One<Tile>(r) };
+        var want = new Intent { Run = (flags & 1) != 0, Jump = (flags & 2) != 0, Down = (flags & 64) != 0, Walk = Math.Max(-127, (int)r.ReadSByte()) / 127f, Holding = Thing(r) };
         if ((flags & 4) != 0)
         {
             var (dial, way) = (r.ReadByte(), Math.Sign(r.ReadSByte()));
@@ -191,15 +204,19 @@ public static class Wire
         foreach (var o in m.Others)
         {
             w.Write(o.Id);
-            w.Write(o.Kind is { } kind ? (byte)(kind + 1) : (byte)0);
-            if (o.Kind is null) w.Write(o.Name);
+            w.Write(o.IsBundle ? Bundle : o.Kind is { } kind ? (byte)(kind + 1) : (byte)0);
+            if (o.Kind is null) w.Write(o.Name); // People and bundles.
             w.Write(o.Dimension.Code);
             w.Write((float)Land.Between(0.0, o.X));
             w.Write((float)o.Feet);
+            if (o.IsBundle) continue;
             w.Write((sbyte)o.Facing);
             w.Write((byte)(Math.Clamp(o.Health, 0, 1) * 255));
             w.Write((byte)(Math.Clamp(o.Swing, 0, 1) * 255));
             w.Write(o.Grounded);
+            if (o.Kind is not null) continue;
+            w.Write(o.Outfit.Held.Code);
+            foreach (var worn in new[] { o.Outfit.Helm, o.Outfit.Mail, o.Outfit.Boots }) w.Write(worn is { } grade ? (byte)(grade + 1) : (byte)0);
         }
     }
 
@@ -219,11 +236,13 @@ public static class Wire
         var others = Many(r, r.ReadUInt16(), MostOthers, r =>
         {
             var (id, kind) = (r.ReadInt32(), r.ReadByte());
-            if (kind > 0 && !Enum.IsDefined((BeastKind)(kind - 1))) throw new InvalidDataException("There is no such beast.");
-            var name = kind == 0 ? r.ReadString() : "";
-            return new Sighting(id, kind == 0 ? null : (BeastKind)(kind - 1), name, SavedRealm.Id(r), Real(r.ReadSingle()), Real(r.ReadSingle()), r.ReadSByte() < 0 ? -1 : 1)
+            if (kind is > 0 and not Bundle && !Enum.IsDefined((BeastKind)(kind - 1))) throw new InvalidDataException("There is no such beast.");
+            var (name, where, x, feet) = (kind is 0 or Bundle ? r.ReadString() : "", SavedRealm.Id(r), Real(r.ReadSingle()), Real(r.ReadSingle()));
+            if (kind == Bundle) return new Sighting(id, null, name, where, x, feet, 1) { IsBundle = true };
+            return new Sighting(id, kind == 0 ? null : (BeastKind)(kind - 1), name, where, x, feet, r.ReadSByte() < 0 ? -1 : 1)
             {
                 Health = r.ReadByte() / 255f, Swing = r.ReadByte() / 255f, Grounded = r.ReadBoolean(),
+                Outfit = kind == 0 ? new Outfit(Thing(r), Worn(r), Worn(r), Worn(r)) : default,
             };
         });
         return new Tell.Moment(upto, body, new CurtainState(centre, run, way, heading, held, stamps), health, fallen, others);
@@ -276,6 +295,11 @@ public static class Wire
         var value = (T)Enum.ToObject(typeof(T), r.ReadByte());
         return Enum.IsDefined(value) ? value : throw new InvalidDataException($"There is no such {typeof(T).Name}.");
     }
+
+    private static Item Thing(BinaryReader r) => Item.TryRead(r.ReadUInt16(), out var item) ? item : throw new InvalidDataException("There is no such thing.");
+
+    private static Grade? Worn(BinaryReader r) =>
+        r.ReadByte() is var grade && grade == 0 ? null : Enum.IsDefined((Grade)(grade - 1)) ? (Grade)(grade - 1) : throw new InvalidDataException("Nothing is made that way.");
 
     private static int Below(int value, int limit) => value < limit ? value : throw new InvalidDataException("That is off the edge of the world.");
 

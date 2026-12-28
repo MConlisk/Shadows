@@ -184,7 +184,7 @@ public sealed class Host : IDisposable
             case Entry.AlreadyHere: TurnAway(s, "You are already here, from another window or computer."); return;
         }
         s.Traveller = traveller;
-        s.Send(new Tell.Welcome(Realm.Seed, traveller!.Name, s.IsOwner ? 1 : Beat));
+        s.Send(new Tell.Welcome(Realm.Seed, Realm.Mode, traveller!.Name, s.IsOwner ? 1 : Beat));
         if (Realm.Claims.Of(traveller.Name) is { } home) s.Send(new Tell.ClaimIs(home));
         Tend(s, traveller);
         if (!s.IsOwner) Tell("", $"{traveller.Name} is here.");
@@ -206,6 +206,9 @@ public sealed class Host : IDisposable
             case Ask.Talk talk: Realm.Talk(t, talk.To); break;
             case Ask.Take take: Realm.Take(t, take.From, take.Which); break;
             case Ask.GiveUp give: Realm.GiveUp(t, give.Which); break;
+            case Ask.Make make: Realm.Make(t, make.Which); break;
+            case Ask.Upgrade upgrade: Realm.Upgrade(t, upgrade.Station); break;
+            case Ask.ShowOut: Realm.ShowOut(t); break;
             case Ask.Say say when _tick - s.LastSpoke > 20:
                 var words = new string([.. say.Words.Where(c => !char.IsControl(c)).Take(Wire.LongestSaying)]).Trim();
                 if (words.Length == 0) break;

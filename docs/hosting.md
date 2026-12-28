@@ -12,7 +12,8 @@ Everyone needs the same version of the game. If two don't match, the one who can
 3. The game shows the address to give people, such as `192.168.1.5`.
 4. They choose **Join someone** and type it in.
 
-The world is there for as long as you are playing. It is the same world as when you play alone.
+The world is there for as long as you are playing. It is the same world as when you play alone. You have one normal world and
+one hardcore one, and **Your world** on the title screen chooses between them.
 
 **People in the same house** can join straight away. If they can't, your computer's firewall is probably asking for
 permission: let Shadows through.
@@ -51,9 +52,14 @@ Any small Linux or Windows machine will do. It needs no screen or graphics card,
 | Option | |
 |---|---|
 | `--world <file>` | the world to keep, `world.sav` unless you say otherwise |
+| `--mode <mode>` | what a **new** world is: `normal`, unless you say `hardcore`. A world stays what it was made |
 | `--port <number>` | where people join, 7432 unless you say otherwise. If you change it, people type `address:port` |
 | `--password <words>` | what people must know. Setting `SHADOWS_PASSWORD` instead keeps it out of the machine's list of running programs |
 | `--players <number>` | how many may be there at once, 16 unless you say otherwise |
+
+In a **normal** world people keep what they carry when they fall, and nobody can break anything on someone else's land. In a
+**hardcore** one they drop it all where they fell, and strongholds can be broken into. To host both, run two servers with a
+world file and a port each.
 
 While it runs you can type `players`, `say <words>`, `kick <name>`, `save` and `stop`. It saves every 30 seconds, and
 whenever it is stopped.
@@ -80,7 +86,7 @@ then `systemctl enable --now shadows`.
 
 ## Moving a world
 
-A world is one file. Yours is `world.sav` in the game's own folder:
+A world is one file. Yours are `world.sav`, which is normal, and `hardcore.sav`, in the game's own folder:
 
 | | |
 |---|---|
@@ -89,7 +95,7 @@ A world is one file. Yours is `world.sav` in the game's own folder:
 | Mac | `~/Library/Application Support/Shadows` |
 
 Stop the game or server first, then copy the file to where it is going. Everyone who has played in it keeps their land,
-belongings and quests, you included.
+belongings and quests, you included. A world's mode is kept in the file, so it doesn't matter what it is called.
 
 ## Who is who
 

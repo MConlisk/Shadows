@@ -113,6 +113,8 @@ internal sealed class Building
             var (c, r) = (x - _west, row - _top);
             if (c >= _wide) continue;
             _placed[At(c, r)] = tile;
+            // A door is a way in, wherever it is worn away and wherever it isn't.
+            if (tile == Tile.Door) _cleared[At(c, r)] = true;
             for (var y = Math.Max(0, r - Rim); y <= Math.Min(_tall - 1, r + Rim); y++)
                 for (var a = Math.Max(0, c - Rim); a <= Math.Min(_wide - 1, c + Rim); a++) near[At(a, y)] = true;
         }
@@ -262,9 +264,9 @@ internal sealed class Building
     /// <summary>From a doorway straight out through whatever earth has gathered in front of it.</summary>
     private void Tunnel(Hollow[] cave, int c, int foot, int tall, int way)
     {
-        for (var out_ = c + way; out_ >= 0 && out_ < _wide && _placed[At(out_, foot)] == Tile.Air; out_ += way)
+        for (var out_ = c + way; out_ >= 0 && out_ < _wide && IsOpen(At(out_, foot)); out_ += way)
             for (var r = foot; r > foot - tall && r >= 0; r--)
-                if (cave[At(out_, r)] == Hollow.No && _placed[At(out_, r)] == Tile.Air) cave[At(out_, r)] = Math.Abs(out_ - c) <= 4 ? Hollow.Always : Hollow.ThroughEcho;
+                if (cave[At(out_, r)] == Hollow.No && IsOpen(At(out_, r))) cave[At(out_, r)] = Math.Abs(out_ - c) <= 4 ? Hollow.Always : Hollow.ThroughEcho;
     }
 
     /// <summary>Joins a doorway to what is left of the room behind it. False if nothing is left.</summary>
@@ -351,7 +353,7 @@ internal sealed class Building
         {
             var (n, row) = (At(c, r), _top + r + settle);
             var roll = Roll(c, r);
-            if (_placed[n].IsSolid())
+            if (!IsOpen(n) && _placed[n].IsSolid())
             {
                 if (roll < woodwork) column.SetEcho(row, Worn(_placed[n]));
                 else if (row >= column.Surface || _aloft) column.SetEcho(row, Tile.Stone);
@@ -403,7 +405,9 @@ internal sealed class Building
     private static Tile Worn(Tile tile) => tile == Tile.ClaimStone ? Tile.Stone : tile;
 
     /// <summary>What was solid here in the building's own dimension, near enough: its caves are left out.</summary>
-    private bool IsSolid(int c, int r) => _placed[At(c, r)] != Tile.Air || (!_cleared[At(c, r)] && _top + r >= _ground[c]);
+    private bool IsSolid(int c, int r) => !IsOpen(At(c, r)) || (!_cleared[At(c, r)] && _top + r >= _ground[c]);
+
+    private bool IsOpen(int n) => _placed[n] is Tile.Air or Tile.Door;
 
     /// <summary>The same everywhere at one distance, so moving between dimensions the same clicks away doesn't make it flicker.</summary>
     private float Roll(int c, int r) => Noise.Unit(Weather ^ _home.Code, c, r);

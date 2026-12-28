@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Shadows.Core.Dimensions;
 using Shadows.Core.Play;
+using Shadows.Core.Worlds;
 using Shadows.Game.Look;
 using Shadows.Net;
 
@@ -30,6 +31,8 @@ internal sealed class TitleScreen : IScreen
     private readonly Random _dice = new();
     private Row[] _page;
     private string _about = "";
+    private bool _isFront = true;
+    private Mode _mode;
     private string? _message;
     private int _at;
     private double _time;
@@ -41,8 +44,8 @@ internal sealed class TitleScreen : IScreen
         (_name, _address) = (new Field(shell.Profile.Name, Realm.LongestName), new Field(shell.Profile.Address, 80));
         _behind.Join("walker", "walker", false, out var walker);
         _walker = walker!;
-        _page = Front();
-        _at = 1;
+        _mode = shell.Profile.Mode;
+        (_page, _about, _at) = (Front(), Words.About(_mode), Play);
     }
 
     public IScreen? Step()
@@ -52,8 +55,8 @@ internal sealed class TitleScreen : IScreen
         var input = _shell.Input;
         if (input.Tapped(Keys.Escape))
         {
-            if (_about.Length == 0) return null;
-            (_page, _about, _message, _at) = (Front(), "", null, 1);
+            if (_isFront) return null;
+            Return();
         }
         if (input.Tapped(Keys.Down) || input.Tapped(Keys.Tab)) _at = (_at + 1) % _page.Length;
         if (input.Tapped(Keys.Up)) _at = (_at + _page.Length - 1) % _page.Length;
@@ -111,7 +114,9 @@ internal sealed class TitleScreen : IScreen
 
     public void Dispose() { }
 
-    private const int Top = 140;
+    /// <summary>Where the front page's likeliest choice is.</summary>
+    private const int Play = 2;
+    private const int Top = 132;
 
     private int? Under()
     {
@@ -123,6 +128,12 @@ internal sealed class TitleScreen : IScreen
     private Row[] Front() =>
     [
         new("Your name", Field: _name),
+        new($"Your world: {_mode.ToString().ToLowerInvariant()}", () =>
+        {
+            _mode = _mode == Mode.Normal ? Mode.Hardcore : Mode.Normal;
+            (_page, _about) = (Front(), Words.About(_mode));
+            return this;
+        }),
         new("Play alone", () => Sit(() => Sitting.Here(Mine(), _shell.Profile))),
         new("Play, and let others join you", () => Turn(Hosting(), "Your world runs on this computer while you play. Leave the password empty to let in anyone who can reach you.")),
         new("Join someone", () => Turn(Joining(), "Ask whoever is hosting for the address. It looks like 192.168.1.5, or a name like play.example.com.")),
@@ -138,7 +149,7 @@ internal sealed class TitleScreen : IScreen
             if (!int.TryParse(_port.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535) return Stay("The port has to be a number from 1 to 65535.");
             return Sit(() => Sitting.Here(Mine(), _shell.Profile, port, _newPassword.Text));
         }),
-        new("Back", () => Turn(Front(), "")),
+        new("Back", Return),
     ];
 
     private Row[] Joining() =>
@@ -146,15 +157,20 @@ internal sealed class TitleScreen : IScreen
         new("Address", Field: _address),
         new("Password", Field: _password),
         new("Join", () => Door.TryParse(_address.Text, out var host, out var port) ? Sit(() => Sitting.There(host, port, _shell.Profile, _password.Text)) : Stay("That isn't an address.")),
-        new("Back", () => Turn(Front(), "")),
+        new("Back", Return),
     ];
 
-    private RealmFile Mine() => new(_shell.Profile.WorldPath);
+    private RealmFile Mine() => new(_shell.Profile.WorldPath(_mode), () => new Realm(mode: _mode));
 
     private IScreen Turn(Row[] page, string about)
     {
-        (_page, _about, _message) = (page, about, null);
-        _at = page[0].Field is not null && about.Length > 0 ? 0 : 1;
+        (_page, _about, _message, _at, _isFront) = (page, about, null, 0, false);
+        return this;
+    }
+
+    private IScreen Return()
+    {
+        (_page, _about, _message, _at, _isFront) = (Front(), Words.About(_mode), null, Play, true);
         return this;
     }
 
@@ -167,7 +183,7 @@ internal sealed class TitleScreen : IScreen
     private IScreen Sit(Func<Sitting> sit)
     {
         if (Realm.CleanName(_name.Text) is not { } name) return Stay("You need a name, with letters or numbers in it.");
-        _shell.Profile.Remember(name, _address.Text.Trim());
+        _shell.Profile.Remember(name, _address.Text.Trim(), _mode);
         return PlayScreen.Open(_shell, sit);
     }
 

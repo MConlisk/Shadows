@@ -5,7 +5,9 @@
 - Survival, crafting and building, for many players at once.
 - You **find** a dimension, then **claim** land in it and build a stronghold there.
 - Everyone starts in a town, where people have work for them: mostly hunting beasts and gathering things.
-- Players can fight each other, and no base is safe for ever.
+- There are two modes. In **hardcore** you drop everything when you die, and your stronghold can be attacked. In **normal**
+  you keep your things, and your claim stone protects your stronghold.
+- Things are made at workstations, and workstations can be upgraded to make better things.
 - Anyone can host a world, on their own computer or on a server online. There is no official server.
 - Whatever is built shows in the dimensions around it, less like itself with every click.
 - Dimensions work like a combination lock. With enough dials and enough notches there are more than anyone could use up.
@@ -64,10 +66,73 @@ a claim, it waits and falls at the claim's far edge. You can still walk to a cla
 it and have to deal with its walls. A test plays that raider, with a claim and without one.
 
 - Only the holder can build on claimed land.
-- Anyone can dig there, but others take six times as long. Breaking in is always possible and never quick.
+- In a normal world only the holder can dig there either. In a hardcore one anyone can, but others take six times as long:
+  breaking in is always possible and never quick.
 - A claim starts 24 squares wide on each side of the stone and can grow to 256. Finishing quests is what makes it grow.
 - Growth belongs to the player and not to the stone, so it isn't lost when the stone is broken or moved.
 - Several people can hold land in one dimension, but claims never overlap, and growth stops where a neighbour's begins.
+
+## Two modes
+
+| | Normal | Hardcore |
+|---|---|---|
+| When you fall | you keep all you carry | it all stays where you fell, and whoever walks over it has it |
+| Your land | nobody else can break anything on it | anyone can break in, slowly |
+| Fighting other people | anywhere but the town and claimed land | anywhere but the town |
+
+The mode belongs to the **world** and not to the player. If each player chose, someone in normal mode could raid people who could
+never raid them back. It is chosen when a world is made and never changes, so nobody can wake up to find their walls stopped
+counting. Worlds from before there were modes are normal ones.
+
+- A claim stone is never dropped. Everyone always has theirs.
+- Leaving the game as you fall saves nothing: your things are on the ground already.
+- Nobody owns what has been dropped. Things lie there until someone picks them up, or until there are more than 500 heaps in a
+  world, when the oldest goes.
+- Where nothing can be broken, somebody could be walled in. So in a normal world anyone on someone else's land can press G and
+  be put down outside it.
+
+## Making things
+
+T shows what can be made at any bench within five squares, and at each bench everything it will ever make, so you can see
+what the next level is for before paying for it.
+
+| Bench | Made at | Levels | Makes |
+|---|---|---|---|
+| Work bench | by hand, 12 wood | 3 | picks, axes and shovels of wood, stone, enhanced stone, and the other benches |
+| Advanced work bench | work bench, level 3 | 10 | the same in copper, enhanced copper, iron, enhanced iron, and so on through silver, gold and crystal |
+| Weapon bench | work bench | 6 | swords and spears. Level 1 is wood and stone, then one metal a level, with its enhanced kind |
+| Armor bench | work bench | 6 | helms, mail and boots. Level 1 is hide, then one metal a level, with its enhanced kind |
+| Builder's bench | work bench | 3 | ladders, doors and lamps; then brick and glass; then bound brick |
+
+- A bench is upgraded where it stands, and keeps its level when it is dug up and moved.
+- You can work at someone else's bench, if they let you in, but not upgrade it on their land.
+- Enhancing takes half as much again of the metal, and coal. Hide takes shell instead.
+- Hide and shell come from beasts: hide from tuskers and gloamhounds, shell from skitters and husks. Lampmoths leave a
+  dust that makes better lamps.
+
+**Each metal opens the next.** The pick decides how far down the list you can go:
+
+| To break | Takes at least |
+|---|---|
+| Coal | a wooden pick |
+| Copper, deepstone | a stone pick |
+| Iron | a copper pick |
+| Silver | an iron pick |
+| Gold | a silver pick |
+| Crystal | a gold pick |
+
+That is only for rock that was always there. Whatever a person has placed can be dug by anyone who may dig there, with bare hands if
+need be, or a newcomer could be walled in with deepstone for good.
+
+**There is nothing to equip.** The best tool for whatever you dig is used by itself, and the best of each piece of armor is worn.
+A weapon has to be in your hand, because swinging and digging are the same button.
+
+**Gear is worked out, not listed.** A grade is one line of numbers in `Grades` and the recipes follow from it, so a new metal is
+one more line and one more level on each bench. A test starts with bare hands and nothing else, and checks that
+everything in the game can be reached.
+
+Doors open to whoever holds the land, and on wild land to anyone. Beasts can't open them. In echoes a door wears down to an
+opening like any other. Ladders hold you where you stop, and a hole one square wide is enough to climb through.
 
 ## Echoes: how a build shows in other dimensions
 
@@ -136,12 +201,16 @@ Where a beast lives is read off the dials, so finding one means turning the righ
 - They can't walk in shadow, so turning a dial and walking on is always a way out.
 - None starts on claimed land, and none sets foot in the town.
 - They are stronger the further you are from town.
-- A kill counts for everyone who drew blood.
+- A kill counts for everyone who drew blood, and each of them gets what the beast leaves.
 
 ## Fighting
 
-A blade hits what is in front of it, in your own dimension, with no wall between. The same goes for people, except in town. Whoever
-falls lies still for a few seconds, then wakes at their claim stone, or in town, with everything they carried.
+A weapon hits what is in front of it, in your own dimension, with no wall between. The same goes for people, except in town, and
+in a normal world except on claimed land. Whoever falls lies still for a few seconds, then wakes at their claim stone, or in
+town.
+
+A sword is quicker, and a spear reaches further. Two people in the same grade of sword and armor take about ten blows to settle it, whatever
+the grade. Armor that is worth 100 halves a blow, and 300 quarters it, so more always helps but nobody can't be hurt.
 
 ## Playing together
 
@@ -186,14 +255,15 @@ everywhere, and a test holds its fingerprint. If the land must change, `Land.Ver
 instead of being dropped into the wrong hills.
 
 A save holds everyone who has played there, and not only whoever is there now. Someone who only looked in and left is forgotten.
-Saves from before the game had many players still open. Whoever plays on that computer is the one player they held.
+Saves from every earlier version still open. In those from before the game had many players, whoever plays on that computer is
+the one player they held.
 
 ## Where it stands
 
 Working: finding, shifting, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
-quests, beasts, fighting, hosting, joining, talking, saving.
+quests, beasts, fighting, benches, tools, weapons, armor, doors and ladders, both modes, hosting, joining, talking, saving.
 
-Not started: crafting, tools, hunger, peaceful animals, flowing water, falling sand, sound.
+Not started: chests to keep things in, hunger, peaceful animals, flowing water, falling sand, sound.
 
 Known limits:
 
@@ -205,7 +275,9 @@ Known limits:
 
 These are placeholders until they are chosen properly:
 
-- **How strong a claim is.** Six times slower to dig, 24 squares each side, growing to 256. All guesses until people raid.
-- **What dying costs.** Nothing at present but the walk back.
+- **How strong a claim is.** In hardcore, six times slower to dig. 24 squares each side, growing to 256. All guesses until people raid.
+- **What everything costs to make,** how much better each grade is, and what the metals after iron are. The order of the first four
+  levels was chosen; the rest carries it on.
+- **Where things are kept.** There are no chests yet, so in hardcore everything you own is always at stake.
 - **How much land each quest is worth,** and how many it takes. Now 3 to 12 squares each side a quest, up to 256.
 - **The beasts.** Their kinds, names, strength and homes.

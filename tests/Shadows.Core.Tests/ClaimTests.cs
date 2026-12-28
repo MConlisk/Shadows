@@ -110,13 +110,15 @@ public class ClaimTests
     public void A_raider_can_break_in_slowly_but_never_build()
     {
         var (journey, _, claims, lands) = Any.NewJourney(x: 40);
+        claims.Mode = Mode.Hardcore;
         claims.Place("birch", Any.Middle, 45, 200);
         journey.Pack.Add(Tile.Stone, 5);
         Settle(journey);
         var spot = new Spot(journey.Body.Column + 2, journey.ColumnAt(journey.Body.Column + 2).Surface);
         Assert.True(journey.CanDig(spot));
         Assert.False(journey.CanPlace(spot with { Row = spot.Row - 1 }, Tile.Stone));
-        var alone = lands.At(Any.Middle, spot.X)[spot.Row].DigTime()!.Value;
+        var tile = lands.At(Any.Middle, spot.X)[spot.Row];
+        var alone = tile.DigTime()!.Value * Tools.Toil(tile, journey.Pack);
         Assert.Equal(alone * ClaimBook.SiegeSlowness, journey.DigTime(spot), 3);
         var ticks = 0;
         while (journey.TileAt(spot.X, spot.Row).IsSolid() && ++ticks < 600) journey.Step(new Intent { Dig = spot }, Tick);
@@ -136,14 +138,16 @@ public class ClaimTests
         birch.Step(new Intent { Place = spot with { X = 44 }, Holding = Tile.ClaimStone }, Tick);
         Assert.Equal(ClaimOutcome.StoneInUse, birch.Claimed);
 
+        claims.Mode = Mode.Hardcore;
         var ash = new Journey("ash", lands, claims, Any.Middle, 41);
+        ash.Pack.Add(new Item(Gear.Pick, Grade.Wood));
         Settle(ash);
         var ticks = 0;
         while (claims.Of("birch") is not null && ++ticks < 60 * 40) ash.Step(new Intent { Dig = spot }, Tick);
         Assert.InRange(ticks * Tick, 15, 20);
         Assert.Equal(1, birch.Has(Tile.ClaimStone));
         Assert.Equal(1, ash.Has(Tile.ClaimStone));
-        Assert.Empty(ash.Pack.Counts);
+        Assert.Equal([new Item(Gear.Pick, Grade.Wood)], ash.Pack.Counts.Keys);
         Assert.Equal(Tile.Air, ash.TileAt(spot.X, spot.Row));
         Assert.Null(ash.Ground);
     }

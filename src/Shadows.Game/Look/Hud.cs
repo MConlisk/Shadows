@@ -18,7 +18,12 @@ internal sealed record Conversation(Villager With, string Words, IReadOnlyList<Q
 internal sealed record HudState
 {
     public required Dial Dial { get; init; }
+    public required IReadOnlyList<Slot> Belt { get; init; }
+    /// <summary>Which place on the belt is in hand.</summary>
     public required int Held { get; init; }
+    public Mode Mode { get; init; }
+    /// <summary>Where things are made, if it is open.</summary>
+    public Workshop? Workshop { get; init; }
     public required QuestLog Quests { get; init; }
     public Turning? Turning { get; init; }
     public Goal? Goal { get; init; }
@@ -48,14 +53,16 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
         DrawPlace(journey, view, s);
         DrawBelt(journey, view, s, paletteOf);
         DrawQuests(journey, s);
-        DrawSaid(view, s);
+        // The workshop and the help stand where people's words would be.
+        if (s.Workshop is null && !s.Help) DrawSaid(view, s);
         if (s.Message is { } words)
         {
             var lines = pen.Wrap(words, view.Size.X - 40).ToArray();
             for (var n = 0; n < lines.Length; n++) pen.Centred(lines[n], view.Size.X / 2, view.Size.Y - 62 - (lines.Length - 1 - n) * Line, Pen.Ink);
         }
         if (s.Speed is { } speed) pen.Text(speed, 6, view.Size.Y - 84, Pen.Ink);
-        if (s.Talk is { } talk) DrawTalk(journey, view, talk, s.Quests);
+        if (s.Workshop is { } workshop) workshop.Draw(journey, view, paletteOf(journey.Here));
+        else if (s.Talk is { } talk) DrawTalk(journey, view, talk, s.Quests);
         else if (s.Help) DrawHelp(view);
         batch.End();
     }
@@ -100,7 +107,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
     {
         var here = journey.Here;
         var whose = journey.Ground is not { } claim ? "wild" : claim.IsCommon ? "the town" : claim.Holder == journey.Name ? "yours" : $"{claim.Holder}'s";
-        pen.Text($"{here}  {whose}", 6, view.Size.Y - 19, Pen.Ink);
+        pen.Text($"{here}", 6, view.Size.Y - 19, Pen.Ink);
         if (!journey.Curtain.IsWhole) pen.Text($"{journey.Curtain.Heading}  ahead", 6, view.Size.Y - 33, Pen.Quiet);
 
         const int wide = 100;
@@ -111,50 +118,40 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
         pen.Box(7, y + 1, (int)Math.Ceiling(wide * share), 6, share < 0.3 ? new Color(255, 84, 72) : new Color(206, 74, 74));
         pen.Box(7, y + 1, (int)Math.Ceiling(wide * share), 1, Color.White * 0.35f);
 
+        // Beside the bar and not on the line below it, where a full belt would cover it.
+        pen.Text($"{whose}{(s.Mode == Mode.Hardcore ? "  hardcore" : "")}", wide + 14, y - 3, Pen.Ink);
+
         if (s.Goal is not { } goal) return;
         var clicks = here.ClicksTo(goal.Dimension);
         var walk = Land.Between(journey.Body.Column, goal.X);
         var way = Math.Abs(walk) < 3 ? "right here" : $"{Math.Abs(walk)} {(walk < 0 ? "west" : "east")}";
         var note = clicks == 0 ? $"{goal.Name}: {way}" : $"{goal.Name}: {Words.Count(clicks, "click")}, {way}";
-        pen.Text(note, view.Size.X - 6 - pen.Width(note), view.Size.Y - 19, Pen.Good);
+        pen.Text(note, view.Size.X - 6 - pen.Width(note), y - 3, Pen.Good);
     }
 
     private void DrawBelt(Journey journey, View view, HudState s, Func<DimensionId, Palette> paletteOf)
     {
         const int slot = 22;
-        var belt = Controls.Belt;
+        var belt = s.Belt;
         var p = paletteOf(journey.Here);
-        var left = (view.Size.X - belt.Length * slot) / 2;
-        for (var n = 0; n < belt.Length; n++)
+        var left = (view.Size.X - belt.Count * slot) / 2;
+        for (var n = 0; n < belt.Count; n++)
         {
             var (x, y) = (left + n * slot, view.Size.Y - slot - 4);
-            var isBlade = belt[n] == Controls.Blade;
-            var count = isBlade ? 1 : journey.Has(belt[n]);
+            var item = belt[n].Item;
             pen.Box(x, y, slot - 2, slot - 2, n == s.Held ? Pen.Lit : new Color(60, 62, 82));
             pen.Box(x + 1, y + 1, slot - 4, slot - 4, new Color(18, 18, 30));
-            if (isBlade)
+            if (item.IsNothing)
             {
-                batch.Draw(sheet.Texture, new Vector2(x + 4, y + 15), Sheet.Blade, Color.White, -MathF.PI / 4, new Vector2(0, 2.5f), 1, SpriteEffects.None, 0);
+                Icons.DrawHand(batch, sheet, journey.Pack, belt[n].Fights, x + 2, y + 2, p);
                 continue;
             }
-            var fade = count > 0 ? 1f : 0.28f;
-            var (from, ink) = belt[n] switch
-            {
-                Tile.Dirt => (Sheet.Earth(1), p.Earth),
-                Tile.Sand => (Sheet.Sand(1), new Color(228, 206, 148)),
-                Tile.Stone => (Sheet.Rock(1), p.Rock),
-                Tile.Deepstone => (Sheet.Rock(1), p.DeepRock),
-                Tile.Wood => (Sheet.Planks(0), Color.White),
-                Tile.ClaimStone => (Sheet.ClaimStone, Color.White),
-                Tile.Lamp => (Sheet.Lamp, Color.White),
-                _ => (Sheet.Rock(1), p.DeepRock),
-            };
-            batch.Draw(sheet.Texture, new Rectangle(x + 2, y + 2, 16, 16), from, ink * fade);
-            if (belt[n].IsOre()) batch.Draw(sheet.Texture, new Rectangle(x + 2, y + 2, 16, 16), Sheet.Ore(0), Sheet.OreColour(belt[n]) * fade);
-            if (count > 0 && belt[n] != Tile.ClaimStone) pen.Text($"{count}", x + slot - 3 - pen.Width($"{count}", Pen.Small), y + slot - 12, Pen.Ink, Pen.Small);
+            var count = journey.Has(item);
+            Icons.Draw(batch, sheet, item, x + 2, y + 2, p, count > 0 ? 1 : 0.28f);
+            if (count > 0 && item != Tile.ClaimStone && !belt[n].Fights) pen.Text($"{count}", x + slot - 3 - pen.Width($"{count}", Pen.Small), y + slot - 12, Pen.Ink, Pen.Small);
         }
-        var held = belt[s.Held] == Controls.Blade ? "blade" : Words.Of(belt[s.Held]);
-        pen.Centred(held, view.Size.X / 2, view.Size.Y - slot - 14, Pen.Quiet, Pen.Small);
+        var held = belt[s.Held];
+        pen.Centred(!held.Item.IsNothing ? Words.Of(held.Item) : held.Fights ? "fists" : "dig", view.Size.X / 2, view.Size.Y - slot - 14, Pen.Quiet, Pen.Small);
     }
 
     private void DrawQuests(Journey journey, HudState s)
@@ -238,12 +235,13 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
     {
         string[] lines =
         [
-            "A D  walk      Space  jump      Shift  run",
+            "A D  walk      Space  jump      Shift  run      W S  up and down a ladder",
             "Q E  choose a dial",
             "R F  hold while walking to turn it: walk through shadow",
             "Walk without R or F to stay in this dimension",
-            "X  blade, or put it away      1-9 or wheel  what is in hand",
-            "Left click  dig, or swing the blade      Right click  build",
+            "Left click  dig      Right click  build      1-9 or wheel  what is in hand",
+            "T  make things: start by cutting trees for a work bench",
+            "X  your weapon, or put it away: left click swings it",
             "C  take out your claim stone, then right click to claim land",
             "V  talk to someone      B  show the way home, or to town",
             "Enter  speak to others      F11  full screen      Esc  leave",

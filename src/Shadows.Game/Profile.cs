@@ -1,4 +1,5 @@
 using Shadows.Core.Play;
+using Shadows.Core.Worlds;
 using Shadows.Net;
 
 namespace Shadows.Game;
@@ -20,6 +21,7 @@ internal sealed class Profile : IDisposable
         // Not the name on the computer's account, which would show it to strangers. This can be changed before anyone sees it.
         Name = Realm.CleanName(said.GetValueOrDefault("name")) ?? $"Walker {Random.Shared.Next(100, 1000)}";
         Address = said.GetValueOrDefault("address") ?? "";
+        Mode = Enum.TryParse<Mode>(said.GetValueOrDefault("mode"), ignoreCase: true, out var mode) && Enum.IsDefined(mode) ? mode : Mode.Normal;
     }
 
     public static string UsualFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shadows");
@@ -27,17 +29,21 @@ internal sealed class Profile : IDisposable
     public string Folder { get; }
     public Identity Me { get; }
     public KnownHosts Known { get; }
-    public string WorldPath => Path.Combine(Folder, "world.sav");
     public string HostKeyPath => Path.Combine(Folder, "host.key");
 
+    /// <summary>One world of your own for each mode, so trying the other costs nothing.</summary>
+    public string WorldPath(Mode mode) => Path.Combine(Folder, mode == Mode.Hardcore ? "hardcore.sav" : "world.sav");
     public string Name { get; private set; }
     /// <summary>The last host joined.</summary>
     public string Address { get; private set; }
 
-    public void Remember(string name, string address)
+    /// <summary>Which of your own worlds you last played in.</summary>
+    public Mode Mode { get; private set; }
+
+    public void Remember(string name, string address, Mode mode)
     {
-        (Name, Address) = (name, address);
-        try { File.WriteAllLines(_settings, [$"name={Name}", $"address={Address}"]); }
+        (Name, Address, Mode) = (name, address, mode);
+        try { File.WriteAllLines(_settings, [$"name={Name}", $"address={Address}", $"mode={Mode}"]); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Only a convenience.
     }
 

@@ -36,11 +36,13 @@ internal sealed class View
         Corner = new Point((int)Math.Floor(_x) - Size.X / 2, (int)Math.Floor(_y) - Size.Y * 9 / 16);
     }
 
+    /// <summary>Where the mouse is on the picture.</summary>
+    public Point PixelAt(Point mouse) => new((int)Math.Floor((mouse.X - Inset.X) / (double)Scale), (int)Math.Floor((mouse.Y - Inset.Y) / (double)Scale));
+
     public Spot SpotAt(Point mouse)
     {
-        var x = (int)Math.Floor((mouse.X - Inset.X) / (double)Scale) + Corner.X;
-        var y = (int)Math.Floor((mouse.Y - Inset.Y) / (double)Scale) + Corner.Y;
-        return new Spot(FloorTile(x), FloorTile(y));
+        var at = PixelAt(mouse) + Corner;
+        return new Spot(FloorTile(at.X), FloorTile(at.Y));
     }
 
     public static int FloorTile(int pixel) => (int)Math.Floor(pixel / (double)Sheet.Unit);

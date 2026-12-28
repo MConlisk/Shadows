@@ -16,15 +16,13 @@ public sealed class Journey
     public const double Tick = 1 / 60.0;
 
     public const double FullHealth = 100;
-    /// <summary>Seconds from one swing of a blade to the next.</summary>
-    public const double SwingTime = 0.36;
-    /// <summary>How far a blade reaches from the middle of whoever swings it.</summary>
-    public const double BladeReach = 4.4;
+    /// <summary>How far away a bench can be used, in squares to either side and up or down.</summary>
+    public const int BenchReach = 5;
     private const double LieStill = 3.5, Unhurt = 0.34, UnhurtByBeasts = 0.7, BeforeHealing = 6, HealingRate = 5;
 
     private readonly Lands _lands;
     private readonly ClaimBook _claims;
-    private double _dug, _sinceHurt = BeforeHealing, _sinceSwing = SwingTime;
+    private double _dug, _sinceHurt = BeforeHealing, _sinceSwing = 1, _swingTime = 1;
 
     public Journey(string name, Lands lands, ClaimBook claims, DimensionId start, int x)
         : this(name, lands, claims, start, x + 0.5, StandingAt(lands, start, x), new Pack()) { }
@@ -35,7 +33,7 @@ public sealed class Journey
         (Name, _lands, _claims, Pack) = (name, lands, claims, pack);
         (Body, Health) = (new Body(x, feet), health);
         Curtain = new Curtain(start, Body.Column, claims);
-        Body.LiftClear(TileAt);
+        Body.LiftClear(PassableAt);
     }
 
     public string Name { get; }
@@ -52,7 +50,10 @@ public sealed class Journey
     public double Fallen { get; private set; }
 
     /// <summary>How far through a swing you are, 0 to 1. At rest it is 1.</summary>
-    public double Swing => Math.Min(1, _sinceSwing / SwingTime);
+    public double Swing => Math.Min(1, _sinceSwing / _swingTime);
+
+    /// <summary>What is in hand, if they really have it.</summary>
+    public Item Held { get; private set; }
 
     /// <summary>Where a swing that began this step was aimed.</summary>
     public Spot? Swung { get; private set; }
@@ -113,7 +114,7 @@ public sealed class Journey
     internal void Retrace(Intent want, double dt)
     {
         if (Fallen > 0) want = new Intent();
-        Body.Step(TileAt, want.Walk, want.Run, want.Jump, dt);
+        Body.Step(PassableAt, want.Walk, want.Run, want.Jump, dt, want.Down);
         Curtain.Follow(Body.Column, want.Turning);
     }
 
@@ -126,8 +127,9 @@ public sealed class Journey
     {
         if (Fallen > 0) want = new Intent();
         Swung = null;
-        if ((_sinceSwing += dt) >= SwingTime && want.Strike is { } at) (Swung, _sinceSwing) = (at, 0);
-        Body.Step(TileAt, want.Walk, want.Run, want.Jump, dt);
+        Held = Has(want.Holding) > 0 ? want.Holding : default;
+        if ((_sinceSwing += dt) >= _swingTime && want.Strike is { } at) (Swung, _sinceSwing, _swingTime) = (at, 0, Weapon.Of(Held).Time);
+        Body.Step(PassableAt, want.Walk, want.Run, want.Jump, dt, want.Down);
         Curtain.Follow(Body.Column, want.Turning);
     }
 
@@ -136,25 +138,46 @@ public sealed class Journey
     {
         if (Fallen > 0 || _sinceHurt < (kind is null ? Unhurt : UnhurtByBeasts)) return false;
         Foe = (name, kind);
-        (Health, _sinceHurt) = (Math.Max(0, Health - by), 0);
+        (Health, _sinceHurt) = (Math.Max(0, Health - by * 100 / (100 + Tools.Armor(Pack))), 0);
         Body.Knock(way * 13, -11);
         if (Health <= 0) Fallen = LieStill;
         return true;
     }
 
     /// <summary>Whoever falls wakes beside their claim stone, or in the town if they haven't set one.</summary>
+    internal (DimensionId Id, int X, int Row) WakesAt =>
+        _claims.Of(Name) is { } home ? (home.Dimension, home.X, home.Row) : (Town.Dimension, _lands.Town.Middle, _lands.Town.Level);
+
     private void Wake()
     {
-        var town = _lands.Town;
-        var (id, x, row) = _claims.Of(Name) is { } home ? (home.Dimension, home.X, home.Row) : (Town.Dimension, town.Middle, town.Level);
         (Health, Fallen, _sinceHurt) = (FullHealth, 0, BeforeHealing);
+        Arrive(WakesAt.Id, WakesAt.X, WakesAt.Row);
+    }
+
+    /// <summary>
+    /// Out past the nearer border of someone else's land. Where nobody can dig, this is what keeps a visitor from being
+    /// walled in for good.
+    /// </summary>
+    internal bool TryLeaveLand()
+    {
+        if (Fallen > 0 || Ground is not { IsCommon: false } claim || claim.Holder == Name) return false;
+        var (id, off) = (claim.Dimension, Land.Between(claim.X, Body.Column));
+        var way = off + claim.West < claim.East - off ? -1 : 1;
+        var x = claim.X;
+        while (_claims.At(id, x) is { IsCommon: false } theirs && theirs.Holder != Name) x += way;
+        Arrive(id, Land.Around(x), StandingAt(_lands, id, x));
+        return true;
+    }
+
+    private void Arrive(DimensionId id, int x, double feet)
+    {
         Curtain.Jump(id, x);
-        Body.State = new BodyState(x + 0.5, row, 0, 0, false, 1);
-        Body.LiftClear(TileAt);
+        Body.State = new BodyState(x + 0.5, feet, 0, 0, false, 1);
+        Body.LiftClear(PassableAt);
     }
 
     /// <summary>How many of something you have. The claim stone is in your hands whenever it isn't standing somewhere.</summary>
-    public int Has(Tile tile) => tile == Tile.ClaimStone ? _claims.Of(Name) is null ? 1 : 0 : Pack[tile];
+    public int Has(Item item) => item == Tile.ClaimStone ? _claims.Of(Name) is null ? 1 : 0 : Pack[item];
 
     /// <summary>The land under your feet, if it is somebody's.</summary>
     public Claim? Ground => _claims.At(Here, Body.Column);
@@ -162,16 +185,52 @@ public sealed class Journey
     public bool CanPlace(Spot spot, Tile tile) =>
         tile.IsPlaceable() && Has(tile) > 0
         && spot.Row is > 0 and < Column.Height && Near(spot) && (!tile.IsSolid() || !Body.Covers(spot))
-        && TileAt(spot.X, spot.Row).IsOpen() && Leans(spot)
+        && TileAt(spot.X, spot.Row).IsOpen() && Leans(spot, tile)
         && _claims.MayBuild(Name, Curtain.At(spot.X), spot.X);
 
-    public bool CanDig(Spot spot) =>
-        spot.Row is >= 0 and < Column.Height && Near(spot) && TileAt(spot.X, spot.Row).DigTime() is not null
-        && _claims.MayDig(Curtain.At(spot.X), spot.X);
+    public bool CanDig(Spot spot) => MightDig(spot) && !IsTooHard(spot);
 
-    /// <summary>Seconds to dig a square out. Nothing can't be dug, but someone else's land is hard going.</summary>
+    /// <summary>What is missing, if a better tool is all that stands in the way of digging here.</summary>
+    public (Gear Tool, Grade Least)? Lacks(Spot spot) =>
+        MightDig(spot) && IsTooHard(spot) && Tools.For(TileAt(spot.X, spot.Row)) is { Least: { } least } need ? (need.Tool, least) : null;
+
+    /// <summary>Seconds to dig a square out with the best tool they carry. Someone else's land is hard going.</summary>
     public double DigTime(Spot spot) =>
-        (TileAt(spot.X, spot.Row).DigTime() ?? double.PositiveInfinity) * (_claims.MayBuild(Name, Curtain.At(spot.X), spot.X) ? 1 : ClaimBook.SiegeSlowness);
+        TileAt(spot.X, spot.Row) is var tile && tile.DigTime() is { } seconds
+            ? seconds * Tools.Toil(tile, Pack) * (_claims.MayBuild(Name, Curtain.At(spot.X), spot.X) ? 1 : ClaimBook.SiegeSlowness) : double.PositiveInfinity;
+
+    /// <summary>The best bench of a kind within reach, if there is one. Anyone may work at anyone's.</summary>
+    public (Spot Spot, int Level)? BenchNear(Station station)
+    {
+        (Spot Spot, int Level)? best = null;
+        var (x, row) = (Body.Column, (int)Math.Floor(Body.Waist));
+        for (var c = x - BenchReach; c <= x + BenchReach; c++)
+        {
+            var column = ColumnAt(c);
+            for (var r = row - BenchReach; r <= row + BenchReach; r++)
+                if (column[r].Bench() is var (kind, level) && kind == station && level > (best?.Level ?? 0)) best = (new Spot(c, r), level);
+        }
+        return best;
+    }
+
+    /// <summary>Whether a bench good enough for something is near enough to make it at.</summary>
+    public bool IsAtBenchFor(Recipe recipe) => recipe.At == Station.Hands || BenchNear(recipe.At)?.Level >= recipe.Level;
+
+    internal bool TryMake(Recipe recipe)
+    {
+        if (Fallen > 0 || !IsAtBenchFor(recipe) || !Pack.TryTake(recipe.Needs)) return false;
+        Pack.Add(recipe.Makes, recipe.Count);
+        return true;
+    }
+
+    /// <summary>Betters the best bench of a kind within reach by one level. Returns the level it came to, or null if it couldn't be done.</summary>
+    internal int? TryUpgrade(Station station)
+    {
+        if (Fallen > 0 || BenchNear(station) is not var (spot, level) || level >= Craft.TopLevel(station)) return null;
+        if (!_claims.MayBuild(Name, Curtain.At(spot.X), spot.X) || !Pack.TryTake(Craft.Upgrade(station, level + 1))) return null;
+        Change(spot, Craft.Bench(station, level + 1));
+        return level + 1;
+    }
 
     /// <summary>Everyone near enough in shadow to be seen, and how clearly.</summary>
     public IEnumerable<(Sighting Who, float Clarity)> InSight(IEnumerable<Sighting> others) =>
@@ -180,8 +239,9 @@ public sealed class Journey
         where clarity > 0
         select (who, clarity);
 
-    private void TryPlace(Spot spot, Tile tile)
+    private void TryPlace(Spot spot, Item item)
     {
+        if (item.AsTile is not { } tile) return;
         if (tile == Tile.ClaimStone) PlaceClaim(spot);
         else if (CanPlace(spot, tile) && Pack.TryTake(tile)) Change(spot, tile);
     }
@@ -246,15 +306,24 @@ public sealed class Journey
     /// <summary>A change belongs to the dimension of the column it was made in, even when the next column is somewhere else.</summary>
     private void Change(Spot spot, Tile tile) => _lands.Change(Curtain.At(spot.X), spot.X, spot.Row, tile);
 
+    /// <summary>A door is no obstacle to whoever may build there: on claimed land its holder, and on wild land anyone.</summary>
+    private Tile PassableAt(int x, int row) => TileAt(x, row) is var tile && tile == Tile.Door && _claims.MayBuild(Name, Curtain.At(x), x) ? Tile.Air : tile;
+
+    private bool IsTooHard(Spot spot) => ColumnAt(spot.X) is var column && !Tools.CanBreak(column[spot.Row], column.IsNatural(spot.Row), Pack);
+
+    private bool MightDig(Spot spot) =>
+        spot.Row is >= 0 and < Column.Height && Near(spot) && TileAt(spot.X, spot.Row).DigTime() is not null && _claims.MayDig(Name, Curtain.At(spot.X), spot.X);
+
     private bool Near(Spot s)
     {
         var (dx, dy) = (s.X + 0.5 - Body.X, s.Row + 0.5 - Body.Waist);
         return dx * dx + dy * dy <= ArmsLength * ArmsLength;
     }
 
-    /// <summary>Things are built against something: a neighbour, or the back wall of a cave.</summary>
-    private bool Leans(Spot s) =>
-        ColumnAt(s.X) is var column && (s.Row > column.Surface || column.IsIndoors(s.Row))
+    /// <summary>Things are built against something: a neighbour, or the back wall of a cave. A bench wants a floor, and a ladder can go on from a ladder.</summary>
+    private bool Leans(Spot s, Tile tile) =>
+        tile.IsBench() ? TileAt(s.X, s.Row + 1).IsSolid()
+        : (tile == Tile.Ladder && (TileAt(s.X, s.Row + 1) == Tile.Ladder || TileAt(s.X, s.Row - 1) == Tile.Ladder)) || ColumnAt(s.X) is var column && (s.Row > column.Surface || column.IsIndoors(s.Row))
         || TileAt(s.X, s.Row + 1).IsSolid() || TileAt(s.X, s.Row - 1).IsSolid()
         || TileAt(s.X - 1, s.Row).IsSolid() || TileAt(s.X + 1, s.Row).IsSolid();
 

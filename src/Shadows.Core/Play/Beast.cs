@@ -19,7 +19,8 @@ public enum BeastKind : byte
 }
 
 /// <summary>What is always true of a kind of beast.</summary>
-public sealed record Nature(Build Build, double Health, double Harm, bool Flies);
+/// <param name="Leaves">What there is to take from one, and how much of it.</param>
+public sealed record Nature(Build Build, double Health, double Harm, bool Flies, (Good What, int Count) Leaves);
 
 public static class Bestiary
 {
@@ -28,11 +29,11 @@ public static class Bestiary
 
     public static Nature Of(BeastKind kind) => kind switch
     {
-        BeastKind.Tusker => new(new(1.3, 1.9, 5, 14, 19), 44, 13, false),
-        BeastKind.Skitter => new(new(0.7, 0.9, 7, 11, 19), 20, 8, false),
-        BeastKind.Lampmoth => new(new(0.7, 1.2, 5, 9, 0), 18, 7, true),
-        BeastKind.Gloamhound => new(new(1.1, 1.6, 7, 15, 22), 30, 11, false),
-        BeastKind.Husk => new(new(0.9, 3.0, 3, 5, 19), 80, 20, false),
+        BeastKind.Tusker => new(new(1.3, 1.9, 5, 14, 19), 44, 13, false, (Good.Hide, 3)),
+        BeastKind.Skitter => new(new(0.7, 0.9, 7, 11, 19), 20, 8, false, (Good.Shell, 1)),
+        BeastKind.Lampmoth => new(new(0.7, 1.2, 5, 9, 0), 18, 7, true, (Good.Dust, 2)),
+        BeastKind.Gloamhound => new(new(1.1, 1.6, 7, 15, 22), 30, 11, false, (Good.Hide, 2)),
+        BeastKind.Husk => new(new(0.9, 3.0, 3, 5, 19), 80, 20, false, (Good.Shell, 4)),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -59,7 +60,13 @@ public static class Bestiary
     public static double Fierceness(DimensionId id) => 1 + id.ClicksTo(Town.Dimension) / 60.0;
 }
 
-/// <summary>Anyone or anything else, wherever in shadow they are. A person has a name; a beast has a kind.</summary>
+/// <summary>What can be seen of what someone is carrying.</summary>
+public readonly record struct Outfit(Item Held, Grade? Helm, Grade? Mail, Grade? Boots)
+{
+    public static Outfit Of(Journey journey) => new(journey.Held, journey.Pack.Best(Gear.Helm), journey.Pack.Best(Gear.Mail), journey.Pack.Best(Gear.Boots));
+}
+
+/// <summary>Anyone or anything else, wherever in shadow they are. A person has a name; a beast has a kind; a bundle has the name of whoever dropped it.</summary>
 public sealed record Sighting(int Id, BeastKind? Kind, string Name, DimensionId Dimension, double X, double Feet, int Facing)
 {
     /// <summary>0 to 1.</summary>
@@ -67,4 +74,6 @@ public sealed record Sighting(int Id, BeastKind? Kind, string Name, DimensionId 
     /// <summary>How far through a swing they are. At rest it is 1.</summary>
     public float Swing { get; init; } = 1;
     public bool Grounded { get; init; } = true;
+    public Outfit Outfit { get; init; }
+    public bool IsBundle { get; init; }
 }

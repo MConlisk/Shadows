@@ -17,7 +17,7 @@ internal static class Any
     public static DimensionId Click(DimensionId id, Dial dial) => id.Turn(dial, id[dial] < 8 ? 1 : -1);
 
     /// <summary>A realm whose newcomers arrive somewhere quiet, and whose beasts do the same thing every time.</summary>
-    public static Realm NewRealm(DimensionId? at = null, int x = 0) => new(random: new Random(7)) { Arrivals = (at ?? Middle, x) };
+    public static Realm NewRealm(DimensionId? at = null, int x = 0, Mode mode = Mode.Normal) => new(random: new Random(7), mode: mode) { Arrivals = (at ?? Middle, x) };
 
     public static Traveller Enter(Realm realm, string name)
     {

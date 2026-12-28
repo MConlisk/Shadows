@@ -44,12 +44,14 @@ public sealed class ClaimBook
     public const int LastReach = 256;
     /// <summary>The least land worth having on either side.</summary>
     public const int LeastReach = 8;
-    /// <summary>How many times longer it takes anyone else to dig through claimed land. Slow, but never impossible.</summary>
+    /// <summary>How many times longer it takes anyone else to dig through claimed land in a hardcore world. Slow, but never impossible.</summary>
     public const float SiegeSlowness = 6;
 
     private readonly Dictionary<string, Claim> _byHolder = new(StringComparer.Ordinal);
     private readonly Dictionary<DimensionId, List<Claim>> _byDimension = [];
     private readonly Dictionary<string, int> _reach = new(StringComparer.Ordinal);
+
+    public Mode Mode { get; internal set; }
 
     /// <summary>Raised with any claim that has begun, changed or ended.</summary>
     public event Action<Claim>? Changed;
@@ -67,8 +69,8 @@ public sealed class ClaimBook
     /// <summary>Wild land is anyone's to build on. Claimed land is its holder's.</summary>
     public bool MayBuild(string player, DimensionId id, int x) => At(id, x) is not { } claim || claim.Holder == player;
 
-    /// <summary>Anyone may break into a player's land, given time. Nobody may dig up the town.</summary>
-    public bool MayDig(DimensionId id, int x) => At(id, x) is not { IsCommon: true };
+    /// <summary>In a hardcore world anyone may break into a player's land, given time. Nobody may ever dig up the town.</summary>
+    public bool MayDig(string player, DimensionId id, int x) => At(id, x) is not { } claim || claim.Holder == player || (Mode == Mode.Hardcore && !claim.IsCommon);
 
     /// <summary>Sets land aside for good. A claim from before that stood there goes back to its owner's hands.</summary>
     internal void Reserve(Claim common)

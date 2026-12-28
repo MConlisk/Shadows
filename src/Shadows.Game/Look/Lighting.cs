@@ -38,16 +38,18 @@ internal sealed class Lighting(GraphicsDevice device) : IDisposable
             var sun = new Light(day.X, day.Y, day.Z);
             // Open sky runs down to the ground, and on down any shaft dug beneath it.
             var sky = column.Surface;
-            while (sky < Column.Height && !column[sky].IsSolid() && !column.IsIndoors(sky)) sky++;
+            while (sky < Column.Height && !column[sky].IsDark() && !column.IsIndoors(sky)) sky++;
             for (var cy = 0; cy < h; cy++)
             {
                 var row = top - Margin + cy;
                 var tile = column[row];
                 var at = cy * w + cx;
-                _keep[at] = tile.IsSolid() ? ThroughRock : tile == Tile.Water ? ThroughWater : ThroughAir;
+                _keep[at] = tile.IsDark() ? ThroughRock : tile == Tile.Water ? ThroughWater : ThroughAir;
                 if ((row < column.Surface && !column.IsIndoors(row)) || (row < sky && row < column.Surface + 24)) _light[at] = row < column.Surface ? sun : sun * MathF.Pow(0.96f, row - column.Surface);
                 if (tile == Tile.ClaimStone) _light[at] = Light.Max(_light[at], new Light(1.3f, 1.05f, 0.62f));
                 if (tile == Tile.Crystal) _light[at] = Light.Max(_light[at], new Light(0.55f, 0.3f, 0.8f));
+                // A fire is always lit in it.
+                if (tile.Bench() is (Station.AdvancedBench, _)) _light[at] = Light.Max(_light[at], LanternAt(0.7f));
                 if (tile == Tile.Lamp) _light[at] = Light.Max(_light[at], LanternAt(1.35f));
             }
         }

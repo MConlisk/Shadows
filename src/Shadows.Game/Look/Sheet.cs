@@ -22,6 +22,7 @@ internal sealed class Sheet : IDisposable
         PaintCrowns();
         PaintFigure();
         PaintBeasts();
+        PaintThings();
         for (var y = 0; y < 64; y++) Set(200, 160 + y, Color.White * (y / 63f));
         for (var y = 0; y < 8; y++) for (var x = 0; x < 8; x++) Set(208 + x, 160 + y, Color.White);
         for (var y = 0; y < 24; y++)
@@ -44,8 +45,23 @@ internal sealed class Sheet : IDisposable
     public static Rectangle Planks(int row) => Cell(14 + (row & 1), 0);
     public static Rectangle ClaimStone => Cell(12, 1);
     public static Rectangle Lamp => Cell(13, 1);
-    /// <summary>A blade lying flat, its handle to the left.</summary>
-    public static Rectangle Blade => new(112, 8, 16, 5);
+    public static Rectangle Ladder => Cell(16, 1);
+    public static Rectangle Door(bool open) => Cell(open ? 18 : 17, 1);
+    public static Rectangle Brick(bool bound) => Cell(bound ? 20 : 19, 1);
+    public static Rectangle Glass => Cell(21, 1);
+
+    /// <summary>Gear is painted in two layers: a haft, and a head in greys to be tinted with whatever it is made of.</summary>
+    public static Rectangle Tool(Gear gear, bool head) => new((int)gear * 16 + (head ? 0 : 128), 216, 16, 16);
+    /// <summary>A sword or a spear lying flat, its handle to the left, for swinging.</summary>
+    public static Rectangle Blade(bool spear, bool head) => spear ? new(head ? 60 : 32, 44, 26, 5) : new(head ? 16 : 0, 44, 16, 5);
+    public static Rectangle Good(Good good) => new((int)good * 16, 232, 16, 16);
+    /// <summary>Stands on one square and is a little wider than it. The trim shows how far it has been upgraded.</summary>
+    public static Rectangle Bench(Station station, bool trim) => new(48 + ((int)station - 1) * 16 + (trim ? 80 : 0), 232, 16, 12);
+    public static Rectangle Bundle => new(208, 232, 14, 10);
+    public static Rectangle Hand(bool fist) => new(fist ? 238 : 222, 232, 16, 16);
+
+    /// <summary>Armor over a figure, to be tinted. Boots move with the legs, and the rest stays put.</summary>
+    public static Rectangle Worn(Gear piece, int frame) => piece == Gear.Boots ? new(96 + frame * 16, 160, FigureWide, FigureTall) : new(piece == Gear.Helm ? 96 : 112, 192, FigureWide, FigureTall);
     public static Rectangle Trunk(uint roll) => Cell(16 + (int)(roll & 1), 0);
     public static Rectangle Sod(uint roll) => Cell(18 + (int)(roll & 3), 0);
     public static Rectangle Tuft(uint roll) => Cell(22 + (int)(roll & 3), 0);
@@ -91,6 +107,22 @@ internal sealed class Sheet : IDisposable
         Tile.Gold => new Color(255, 208, 64),
         _ => new Color(190, 120, 255),
     };
+
+    public static Color ColourOf(Grade grade)
+    {
+        var plain = grade switch
+        {
+            Grade.Wood => new Color(178, 128, 80),
+            Grade.Stone or Grade.EnhancedStone => new Color(152, 154, 164),
+            Grade.Hide or Grade.EnhancedHide => new Color(158, 108, 72),
+            Grade.Copper or Grade.EnhancedCopper => new Color(226, 128, 70),
+            Grade.Iron or Grade.EnhancedIron => new Color(190, 198, 212),
+            Grade.Silver or Grade.EnhancedSilver => new Color(232, 242, 255),
+            Grade.Gold or Grade.EnhancedGold => new Color(255, 206, 66),
+            _ => new Color(196, 126, 255),
+        };
+        return grade.Making().Enhanced ? Color.Lerp(plain, new Color(176, 236, 255), 0.4f) : plain;
+    }
 
     public void Dispose() => Texture.Dispose();
 
@@ -141,10 +173,14 @@ internal sealed class Sheet : IDisposable
         string[] lamp = ["...dd...", "...dd...", "..dddd..", ".dyyyyd.", ".dywwyd.", ".dyyyyd.", "..dddd..", "........"];
         Fill(13, 1, (x, y) => lamp[y][x] switch { 'd' => new Color(86, 70, 58), 'y' => new Color(255, 204, 104), 'w' => new Color(255, 246, 214), _ => null });
 
-        string[] blade = ["....g...........", "bbbbgssssssssss.", "dbdbgsssssssssss", "bbbbgSSSSSSSSSS.", "....g..........."];
-        for (var y = 0; y < blade.Length; y++)
-            for (var x = 0; x < blade[y].Length; x++)
-                if (blade[y][x] != '.') Set(Blade.X + x, Blade.Y + y, blade[y][x] switch { 'b' => new Color(110, 78, 52), 'd' => new Color(80, 54, 38), 'g' => new Color(214, 176, 90), 's' => new Color(236, 242, 250), _ => new Color(150, 160, 182) });
+        var (haft, dark) = (new Color(150, 106, 64), new Color(94, 64, 42));
+        Fill(16, 1, (x, y) => x is 1 or 6 ? haft : y is 1 or 5 && x is > 1 and < 6 ? haft : y is 2 or 6 && x is > 1 and < 6 ? dark : null);
+        Fill(17, 1, (x, y) => x is 0 or 7 ? dark : x == 5 && y == 4 ? new Color(236, 196, 96) : x == 3 ? new Color(122, 84, 50) : new Color(164, 116, 70));
+        Fill(18, 1, (x, y) => x == 0 ? dark : x == 1 ? haft : null);
+        Color? Bricks(int x, int y) => y is 3 or 7 || x == (y < 3 ? 7 : 3) ? new Color(118, 86, 78) : y is 0 or 4 ? new Color(196, 112, 88) : new Color(172, 92, 74);
+        Fill(19, 1, Bricks);
+        Fill(20, 1, (x, y) => x is 1 or 6 ? (y is 1 or 5 ? new Color(226, 232, 240) : new Color(138, 146, 160)) : Bricks(x, y));
+        Fill(21, 1, (x, y) => x + y is 5 or 6 && x > 0 && y > 0 ? Color.White * 0.62f : new Color(170, 214, 236) * 0.26f);
 
         static bool Speck(int x, int y, int n) => y >= 0 && ((x - 2 - n % 2) * (x - 2 - n % 2) + (y - 2) * (y - 2) < 3 || (x - 5) * (x - 5) + (y - 5 + n / 2) * (y - 5 + n / 2) < 3);
     }
@@ -239,6 +275,82 @@ internal sealed class Sheet : IDisposable
                     };
                     if (ink.A > 0) Set(frame * 16 + x, 160 + (cloak ? 32 : 0) + y, ink);
                 }
+        }
+    }
+
+    /// <summary>Everything made at a bench, the benches, and what goes into it all.</summary>
+    private void PaintThings()
+    {
+        string[][] gear =
+        [
+            ["", ".....wwwwww", "....wggggggww", ".....kkkk.ggw", ".........bbgw", "........bbdgw", ".......bbd.ggw", "......bbd..kgw", ".....bbd...kgw", "....bbd....kgw", "...bbd.....kg", "..bbd......k", ".bbd", ".bd"],
+            ["", "......www", ".....wwggw", "....wwgggbb", "....wggggbbd", "....wgggbbdgw", "....kggbbdggw", ".....kbbd.gk", ".....bbd..k", "....bbd", "...bbd", "..bbd", ".bbd", ".bd"],
+            ["", ".........wwww", "........wwggww", "........wggggw", "........wggggk", "........kgggk", ".......bbkkk", "......bbd", ".....bbd", "....bbd", "...bbd", "..bbd", ".bbd", ".bd"],
+            ["", "............www", "...........wwgw", "..........wwgk", ".........wwgk", "........wwgk", ".......wwgk", "......wwgk", "..bb.wwgk", "..bbbwgk", "...bbbk", "...dbbb", "..bbdbbb", ".bbd..bb", ".bd"],
+            ["", "............www", "..........wwwgw", "..........wwggw", "..........wggk", ".........bbkk", "........bbd", ".......bbd", "......bbd", ".....bbd", "....bbd", "...bbd", "..bbd", ".bbd", ".bd"],
+            ["", "", ".....wwwwww", "....wwwwgggw", "...wwwwggggkk", "...wwwggggggk", "...wwwggggggk", "...wwwkkkkkgk", "...wwk.....kk", "...wgk.....kk", "...wgk.....kk", "...wgk.....kk", "...kk.......k"],
+            ["", "", "..www......ggg", ".wwwww....ggggk", ".wwwwwwwggggggk", ".wwwwwwggggggkk", ".ww.wwwggggk.gk", ".ww.wwwggggk.gk", "....wwwggggk", "....wwwggggk", "....wwwggggk", "....wwwgggkk", "....wwggggkk", "....kkkkkkkk"],
+            ["", "", "", "..www.....www", "..wwg.....wwg", "..wwg.....wwg", "..wwg.....wwg", "..wwg.....wwg", "..wwgg....wwgg", "..wwgggk..wwgggk", "..wggggk..wggggk", "..kkkkkk..kkkkkk"],
+        ];
+        for (var n = 0; n < gear.Length; n++) Layered(Tool((Gear)n, true), Tool((Gear)n, false), gear[n]);
+        Layered(Blade(false, true), Blade(false, false), ["....b", "bbbbbwwwwwwwwww", "dbdbbwwwwwwwwwww", "bbbbbggggggggggg", "....b"]);
+        Layered(Blade(true, true), Blade(true, false), ["...................wwww", "bbbbbbbbbbbbbbbbbbbwwwwww", "bbbbbbbbbbbbbbbbbbbwwwwwww", "dddddddddddddddddddgggggg", "...................gggg"]);
+
+        string[] helm = ["....wwww", "...wwwwww", "..wwwwwgg", "..www", "..ww", "..kk"];
+        string[] mail = ["", "", "", "", "", "", "", "....www", "..wwwwgg", ".ww.wwgg.ww", "....wwgg", "....wwgg", "....wwgg", "....kkkk"];
+        Layered(Worn(Gear.Helm, 0), default, helm);
+        Layered(Worn(Gear.Mail, 0), default, mail);
+        for (var frame = 0; frame < 6; frame++)
+            for (var y = FigureTall - 3; y < FigureTall; y++)
+                for (var x = 0; x < FigureWide; x++)
+                    if (_ink[(160 + y) * Size + frame * 16 + x] == new Color(74, 50, 38)) Set(Worn(Gear.Boots, frame).X + x, 160 + y, Grey(y == FigureTall - 1 ? 0.7f : 1));
+
+        string[][] goods =
+        [
+            ["", "..o........oo", "..ooo....oooo", "...ooooooooo", "...oOOOOOOoo", "..ooOOOOOOOoo", ".oooOOOOOOOooo", "..ooOOOOOOOoo", "..ooOOOOOOOo", "..oooOOOOOoo", ".oooooooooooo", ".ooo.....oooo", "..o........oo"],
+            ["", "", "......pppp", "....ppPPPPpp", "...pPPqPPqPPp", "..pPPPqPPqPPPp", "..pPPqPPPPqPPp", "..pPPqPPPPqPPp", "..pPqPPPPPPqPp", "...pqPPPPPPqp", "....pppppppp", ".....q....q"],
+            ["", ".....y", "..........y", "...y...yy", "......yzzy...y", ".....yzzzzy", "....yzzwwzzy", "...yzzwwwwzzy", "..yyzzzwwzzzyy", ".yyyyzzzzzzyyyy"],
+        ];
+        for (var n = 0; n < goods.Length; n++) Plain(Good((Good)n), goods[n]);
+
+        string[][] benches =
+        [
+            ["", ".....dd", "..tt.dd...ttt", "bbbbbbbbbbbbbbbb", "bBBBBBBBBBBBBBBb", "dddddddddddddddd", ".tt..........tt", ".bd..........bd", ".bd..bbbbbb..bd", ".bd..bBBBBd..bd", ".bd..dddddd..bd", ".tt..........tt"],
+            ["..kkk", "..kKk.....tttttt", "..kKk....tttttt", ".kkKkk.....tt", ".kKKKk....tttt", "kkkkkkkkkkkkkkkk", "kKKyyKKkKKKKKKKk", "kKyzzyKkbbbbbbbk", "kKyzzyKkbBBBBBbk", "kKKyyKKkbbbbbbbk", "kKKKKKKkbd...bdk", "kkkkkkkkbd...bdk"],
+            ["...........t..t", "..kkkk.....t..t", ".kKKKKk....t..t", "kKKKKKKk..bbbbbb", "kKKttKKk...t..t", "kKKttKKk...t..t", "kKKKKKKk..bbbbbb", ".kKKKKk....d..d", "bbbbbbbbbbbbbbbb", "dddddddddddddddd", ".bd.bd....bd.bd", ".bd.bd....bd.bd"],
+            ["....tttt", "...tttttt", "...tt..tt", "..tttttttt..bbbb", ".tttttttttt.bBBb", ".tt.tttt.tt.bBBb", ".tt.tttt.tt.bbbb", "....tttt.....bd", "....tttt.....bd", ".....bd......bd", ".....bd..bbbbbbb", "...bbbbbbddddddd"],
+            ["", ".....tttttttt", ".....ttttttttbb", "bbbbbbbbbbbbbbbb", "bBBBBBBBBBBBBBBb", "dddddddddddddddd", "..bd..rrrr..bd", "..bd..rRrR..bd", ".bbd.rrrrrr.bbd", ".bd..rRrrRr..bd", "bbd.rrrrrrrr.bbd", "bd..rRrrrRrr..bd"],
+        ];
+        for (var n = 0; n < benches.Length; n++)
+        {
+            Plain(Bench((Station)(n + 1), false), benches[n]);
+            Plain(Bench((Station)(n + 1), true), [.. benches[n].Select(row => new string([.. row.Select(c => c == 't' ? 'T' : '.')]))]);
+        }
+        Plain(Bundle, [".....oo.oo", "......oo", ".....oyyo", "....oOOOOo", "...oOOOOOOo", "..oOOOOOOOOo", ".oOOOOOOOOOOo", ".oOOOOOOOOOOo", ".ooOOOOOOOOoo", "..oooooooooo"]);
+
+        Plain(Hand(false), ["", ".....ss.ss", "....ss.ss.ss", "....ss.ss.ss", "....ss.ss.ss.s", "....sssssssss", ".s..sssssssss", ".ss.sssssssss", "..sssssssssss", "...ssssssssss", "....ssssssss", ".....dddddd", ".....cccccc", ".....cccccc"]);
+        Plain(Hand(true), ["", "", "....ssssssss", "...ssdssdssds", "...ssdssdssds", "...ssdssdssds", "..sssssssssss", "..sssdddsssss", "...ssssssssss", "....ssssssss", ".....dddddd", ".....cccccc", ".....cccccc"]);
+
+        void Layered(Rectangle head, Rectangle haft, string[] rows) => Each(rows, (x, y, mark) =>
+        {
+            if (mark is 'b' or 'd') Set(haft.X + x, haft.Y + y, mark == 'b' ? new Color(142, 100, 62) : new Color(92, 64, 44));
+            else Set(head.X + x, head.Y + y, Grey(mark switch { 'w' => 1f, 'g' => 0.8f, _ => 0.56f }));
+        });
+
+        void Plain(Rectangle place, string[] rows) => Each(rows, (x, y, mark) =>
+        {
+            if (mark != 't') Set(place.X + x, place.Y + y, mark switch
+            {
+                'b' => new Color(142, 100, 62), 'B' => new Color(180, 132, 84), 'd' => new Color(92, 64, 44), 'k' => new Color(70, 70, 82), 'K' => new Color(126, 126, 140),
+                'o' => new Color(120, 82, 56), 'O' => new Color(172, 124, 84), 'p' => new Color(74, 68, 96), 'P' => new Color(132, 124, 160), 'q' => new Color(96, 88, 122),
+                'r' => new Color(172, 92, 74), 'R' => new Color(204, 124, 100), 'y' => new Color(255, 176, 72), 'z' => new Color(255, 226, 140),
+                's' => new Color(222, 176, 142), 'c' => new Color(86, 104, 134), _ => Color.White,
+            });
+        });
+
+        static void Each(string[] rows, Action<int, int, char> at)
+        {
+            for (var y = 0; y < rows.Length; y++) for (var x = 0; x < rows[y].Length; x++) if (rows[y][x] != '.') at(x, y, rows[y][x]);
         }
     }
 

@@ -7,55 +7,93 @@ using Shadows.Game.Look;
 namespace Shadows.Game.Hands;
 
 /// <summary>What is on the player's mind besides walking, which decides what the keys mean.</summary>
-internal enum Busy { No, Talking, Typing }
+internal enum Busy { No, Talking, Typing, Making }
+
+/// <summary>One place on the belt. With nothing in it, it is for digging or for fists.</summary>
+internal readonly record struct Slot(Item Item, bool Fights)
+{
+    /// <summary>Digs with the best tool there is for whatever is dug.</summary>
+    public static readonly Slot Tools = new(default, false);
+    public static readonly Slot Fists = new(default, true);
+}
 
 /// <summary>Turns keys and mouse into what the player wants. The rules never see a key.</summary>
 internal sealed class Controls(Input input)
 {
-    /// <summary>What isn't a tile is the blade.</summary>
-    public const Tile Blade = Tile.Air;
+    /// <summary>Kinds of block kept on the belt before any that have run out are taken off it.</summary>
+    private const int Roomy = 14;
 
-    public static Tile[] Belt { get; } =
-        [Blade, Tile.Dirt, Tile.Sand, Tile.Stone, Tile.Deepstone, Tile.Wood, Tile.Lamp, Tile.Copper, Tile.Iron, Tile.Silver, Tile.Gold, Tile.ClaimStone];
-
-    private int _heldBefore = 1;
+    // In the order they were first picked up, and kept there when they run out, so a number goes on meaning the same thing.
+    private readonly List<Item> _blocks = [];
+    private Slot _before = Slot.Tools;
 
     public Dial Dial { get; private set; } = Dial.Grass;
-    public int Held { get; private set; }
+    public IReadOnlyList<Slot> Belt { get; private set; } = [Slot.Tools];
+    public Slot Held { get; private set; } = Slot.Tools;
     public Spot? Aim { get; private set; }
 
-    public Intent Read(View view, Busy busy)
+    public Intent Read(View view, Busy busy, Journey journey)
     {
-        Aim = input.Active && busy != Busy.Typing ? view.SpotAt(input.Mouse) : null;
+        Fill(journey);
+        Aim = input.Active && busy is not (Busy.Typing or Busy.Making) ? view.SpotAt(input.Mouse) : null;
         if (busy == Busy.Typing) return new Intent();
 
         if (input.Tapped(Keys.Q)) Dial = Next(-1);
         if (input.Tapped(Keys.E)) Dial = Next(1);
-        if (busy == Busy.No) for (var n = 0; n < 9; n++) if (input.Tapped(Keys.D1 + n)) Hold(n);
-        // X draws the blade and C takes out the claim stone, and each puts it away again for whatever was in hand before.
-        if (input.Tapped(Keys.X)) Hold(Belt[Held] == Blade ? _heldBefore : 0);
-        if (input.Tapped(Keys.C)) Hold(Belt[Held] == Tile.ClaimStone ? _heldBefore : Belt.Length - 1);
-        if (input.Wheel != 0) Hold((Held - input.Wheel + Belt.Length) % Belt.Length);
+        if (busy != Busy.Talking) for (var n = 0; n < Math.Min(9, Belt.Count); n++) if (input.Tapped(Keys.D1 + n)) Hold(Belt[n]);
+        if (input.Tapped(Keys.X)) Hold(NextWeapon());
+        if (input.Tapped(Keys.C)) Hold(Held.Item == Tile.ClaimStone ? _before : Belt[^1]);
+        if (input.Wheel != 0) Hold(Belt[(At(Held) - input.Wheel + Belt.Count) % Belt.Count]);
 
-        var held = Belt[Held];
+        // Arrow keys choose what to make while that is what they are for.
+        var arrows = busy != Busy.Making;
         var turn = (input.Down(Keys.R) ? 1 : 0) - (input.Down(Keys.F) ? 1 : 0);
         return new Intent
         {
-            Walk = (input.Down(Keys.D, Keys.Right) ? 1 : 0) - (input.Down(Keys.A, Keys.Left) ? 1 : 0),
-            Run = input.Down(Keys.LeftShift, Keys.RightShift),
-            Jump = input.Down(Keys.Space, Keys.W, Keys.Up),
+            Walk = (input.Down(Keys.D) || (arrows && input.Down(Keys.Right)) ? 1 : 0) - (input.Down(Keys.A) || (arrows && input.Down(Keys.Left)) ? 1 : 0),
+            Run = input.Down(Keys.LeftShift, Keys.RightShift) && arrows,
+            Jump = input.Down(Keys.Space, Keys.W) || (arrows && input.Down(Keys.Up)),
+            Down = input.Down(Keys.S) || (arrows && input.Down(Keys.Down)),
             Turning = turn == 0 ? null : new Turning(Dial, turn),
-            Dig = input.Left && held != Blade ? Aim : null,
-            Strike = input.Left && held == Blade ? Aim : null,
+            Dig = input.Left && !Held.Fights ? Aim : null,
+            Strike = input.Left && Held.Fights ? Aim : null,
             // You lay a row of squares by holding the button, but set the claim stone down once.
-            Place = input.Right && held != Blade && (input.RightClicked || held != Tile.ClaimStone) ? Aim : null,
-            Holding = held,
+            Place = input.Right && !Held.Fights && (input.RightClicked || Held.Item != Tile.ClaimStone) ? Aim : null,
+            Holding = Held.Item,
         };
     }
 
-    private void Hold(int slot)
+    public int At(Slot slot) => Math.Max(0, Belt.ToList().IndexOf(slot));
+
+    private void Fill(Journey journey)
     {
-        if (slot != Held) (Held, _heldBefore) = (slot, Held);
+        var pack = journey.Pack;
+        // Coal and crystal can be built with, but they are worth more at a bench.
+        foreach (var item in pack.Counts.Keys)
+            if (item.AsTile is { } tile && tile.IsPlaceable() && tile is not (Tile.Coal or Tile.Crystal) && !_blocks.Contains(item)) _blocks.Add(item);
+        // A bench is set down once, and then it is off your hands.
+        _blocks.RemoveAll(b => pack[b] == 0 && b != Held.Item && b.AsTile?.IsBench() == true);
+        while (_blocks.Count > Roomy && _blocks.FindIndex(b => pack[b] == 0 && b != Held.Item) is >= 0 and var gone) _blocks.RemoveAt(gone);
+
+        var weapons = new[] { Gear.Sword, Gear.Spear }.Where(g => pack.Best(g) is not null).Select(g => new Slot(new Item(g, pack.Best(g)!.Value), true)).DefaultIfEmpty(Slot.Fists).ToArray();
+        Belt = [Slot.Tools, .. weapons, .. _blocks.Select(b => new Slot(b, false)), new Slot(Tile.ClaimStone, false)];
+        // The weapon in hand may just have been bettered, or lost.
+        if (!Belt.Contains(Held)) Held = !Held.Fights ? Slot.Tools : weapons.FirstOrDefault(w => w.Item.AsGear?.Gear == Held.Item.AsGear?.Gear, weapons[0]);
+        if (!Belt.Contains(_before)) _before = Slot.Tools;
+    }
+
+    /// <summary>Out come the weapons, one after another, and then away again for whatever was in hand before.</summary>
+    private Slot NextWeapon()
+    {
+        var next = Belt.Skip(Held.Fights ? At(Held) + 1 : 0).FirstOrDefault(s => s.Fights);
+        return next.Fights ? next : _before;
+    }
+
+    private void Hold(Slot slot)
+    {
+        if (slot == Held) return;
+        if (!Held.Fights && Held.Item != Tile.ClaimStone) _before = Held;
+        Held = slot;
     }
 
     private Dial Next(int way) => (Dial)(((int)Dial + way + DimensionId.Dials) % DimensionId.Dials);

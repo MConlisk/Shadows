@@ -57,7 +57,7 @@ public sealed class EditBook
     internal void Restore(Column column)
     {
         if (!_pages.TryGetValue(column.Dimension, out var page) || !page.TryGetValue(column.X, out var changes)) return;
-        foreach (var (row, tile) in changes) column.Set(row, tile);
+        foreach (var (row, tile) in changes) column.SetPlaced(row, tile);
     }
 
     private const int HeaderSize = 12;

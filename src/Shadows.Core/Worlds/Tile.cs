@@ -23,33 +23,79 @@ public enum Tile : byte
     ClaimStone = 16,
     /// <summary>Light to live by. It hangs in the open and stops nobody.</summary>
     Lamp = 17,
+    Brick = 18,
+    /// <summary>Brick with iron through it, for walls that have to last.</summary>
+    BoundBrick = 19,
+    /// <summary>Stops people and not light.</summary>
+    Glass = 20,
+    /// <summary>On claimed land it opens to the holder alone. Anywhere else it opens to anyone. Beasts can't work it.</summary>
+    Door = 21,
+    Ladder = 22,
+
+    // A bench's level is part of what it is, so it can be dug up and moved without losing its upgrades.
+    WorkBench1 = 32, WorkBench2, WorkBench3,
+    AdvancedBench1 = 35, AdvancedBench2, AdvancedBench3, AdvancedBench4, AdvancedBench5, AdvancedBench6, AdvancedBench7, AdvancedBench8, AdvancedBench9, AdvancedBench10,
+    WeaponBench1 = 45, WeaponBench2, WeaponBench3, WeaponBench4, WeaponBench5, WeaponBench6,
+    ArmorBench1 = 51, ArmorBench2, ArmorBench3, ArmorBench4, ArmorBench5, ArmorBench6,
+    BuilderBench1 = 57, BuilderBench2, BuilderBench3,
+}
+
+/// <summary>Somewhere things are made.</summary>
+public enum Station : byte
+{
+    /// <summary>No bench at all, only what anyone can do anywhere.</summary>
+    Hands,
+    WorkBench,
+    AdvancedBench,
+    WeaponBench,
+    ArmorBench,
+    BuilderBench,
 }
 
 public static class Tiles
 {
-    public static bool IsSolid(this Tile t) => t is not (Tile.Air or Tile.Water or Tile.Trunk or Tile.Lamp);
+    public static bool IsSolid(this Tile t) => t is not (Tile.Air or Tile.Water or Tile.Trunk or Tile.Lamp or Tile.Ladder) && !t.IsBench();
+
+    /// <summary>Whether light is stopped here as rock stops it.</summary>
+    public static bool IsDark(this Tile t) => t.IsSolid() && t != Tile.Glass;
 
     /// <summary>Something you can build with.</summary>
-    public static bool IsPlaceable(this Tile t) => t == Tile.Lamp || (t.IsSolid() && t != Tile.Bedrock);
+    public static bool IsPlaceable(this Tile t) => t is Tile.Lamp or Tile.Ladder || t.IsBench() || (t.IsSolid() && t != Tile.Bedrock);
 
     /// <summary>Something can be put here.</summary>
     public static bool IsOpen(this Tile t) => t is Tile.Air or Tile.Water;
 
     public static bool IsOre(this Tile t) => t is >= Tile.Coal and <= Tile.Crystal;
 
-    /// <summary>Seconds to dig out by hand, or null if it can't be done.</summary>
+    public static bool IsBench(this Tile t) => t is >= Tile.WorkBench1 and <= Tile.BuilderBench3;
+
+    /// <summary>Which bench this is, and how far it has been upgraded.</summary>
+    public static (Station Station, int Level)? Bench(this Tile t) => t switch
+    {
+        >= Tile.WorkBench1 and <= Tile.WorkBench3 => (Station.WorkBench, t - Tile.WorkBench1 + 1),
+        >= Tile.AdvancedBench1 and <= Tile.AdvancedBench10 => (Station.AdvancedBench, t - Tile.AdvancedBench1 + 1),
+        >= Tile.WeaponBench1 and <= Tile.WeaponBench6 => (Station.WeaponBench, t - Tile.WeaponBench1 + 1),
+        >= Tile.ArmorBench1 and <= Tile.ArmorBench6 => (Station.ArmorBench, t - Tile.ArmorBench1 + 1),
+        >= Tile.BuilderBench1 and <= Tile.BuilderBench3 => (Station.BuilderBench, t - Tile.BuilderBench1 + 1),
+        _ => null,
+    };
+
+    /// <summary>Seconds to dig out with the plainest tool that suits it, or null if it can't be done.</summary>
     public static float? DigTime(this Tile t) => t switch
     {
-        Tile.Turf or Tile.Dirt or Tile.Sand or Tile.Lamp => 0.22f,
+        Tile.Turf or Tile.Dirt or Tile.Sand => 0.22f,
+        Tile.Lamp or Tile.Ladder => 0.2f,
+        Tile.Glass => 0.25f,
         Tile.Trunk => 0.5f,
         Tile.Wood => 0.3f,
         Tile.Stone => 0.45f,
-        Tile.Coal or Tile.Copper => 0.6f,
+        Tile.Coal or Tile.Copper or Tile.Door => 0.6f,
         Tile.Deepstone => 0.8f,
-        Tile.Iron or Tile.Silver => 0.9f,
+        Tile.Iron or Tile.Silver or Tile.Brick => 0.9f,
         Tile.Gold or Tile.Crystal => 1.2f,
+        Tile.BoundBrick => 2f,
         Tile.ClaimStone => 3f,
-        _ => null,
+        _ => t.IsBench() ? 0.8f : null,
     };
 
     /// <summary>What you are left holding.</summary>

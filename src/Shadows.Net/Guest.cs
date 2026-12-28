@@ -20,7 +20,11 @@ public sealed class Guest : IDisposable
     private readonly string _name, _password;
     private readonly Queue<(uint Tick, Intent Want, BodyState Body, ulong Curtain)> _steps = new();
     private readonly List<Intent> _unsent = [];
-    private readonly Dictionary<(bool Beast, int Id), Shown> _others = [];
+    private readonly Dictionary<(Sort Sort, int Id), Shown> _others = [];
+
+    /// <summary>People, beasts and bundles are each counted from one.</summary>
+    private enum Sort { Person, Beast, Bundle }
+
     private readonly Queue<Notice> _notices = new();
     private readonly Queue<(string Who, string Words)> _said = new();
     private Curtain? _asTold;
@@ -51,6 +55,7 @@ public sealed class Guest : IDisposable
     /// <summary>Why it is over, once it is.</summary>
     public string? Ending { get; private set; }
     public ClaimBook Claims { get; } = new();
+    public Mode Mode => Claims.Mode;
     public QuestLog Quests { get; } = new();
     public Lands? Lands { get; private set; }
     /// <summary>The changes to the world you have been told of.</summary>
@@ -102,6 +107,9 @@ public sealed class Guest : IDisposable
     public void Talk(Trade to) => Say(new Ask.Talk(to));
     public void Take(Trade from, int which) => Say(new Ask.Take(from, which));
     public void GiveUp(int which) => Say(new Ask.GiveUp(which));
+    public void Make(Recipe recipe) => Say(new Ask.Make(Craft.All.IndexOf(recipe)));
+    public void Upgrade(Station station) => Say(new Ask.Upgrade(station));
+    public void AskOut() => Say(new Ask.ShowOut());
     public void Speak(string words) => Say(new Ask.Say(words));
 
     public void Dispose()
@@ -127,6 +135,7 @@ public sealed class Guest : IDisposable
             case Tell.Refused m: End(Short(m.Why)); break;
             case Tell.Welcome m when State == GuestState.Entering && Lands is null:
                 Edits = new EditBook();
+                Claims.Mode = m.Mode;
                 Lands = new Lands(new Land(m.Seed), Edits, Claims);
                 (Named, _beat) = (m.Name, m.Beat);
                 break;
@@ -151,7 +160,7 @@ public sealed class Guest : IDisposable
 
     /// <summary>What the host calls you.</summary>
     public string Named { get; private set; } = "";
-    private IReadOnlyCollection<(Tile Tile, int Count)> _pack = [];
+    private IReadOnlyCollection<(Item Item, int Count)> _pack = [];
 
     private void Enter(Tell.Hello hello)
     {
@@ -199,10 +208,10 @@ public sealed class Guest : IDisposable
             }
         }
 
-        var seen = new HashSet<(bool, int)>();
+        var seen = new HashSet<(Sort, int)>();
         foreach (var other in m.Others)
         {
-            var key = (other.Kind is not null, other.Id);
+            var key = (other.IsBundle ? Sort.Bundle : other.Kind is null ? Sort.Person : Sort.Beast, other.Id);
             seen.Add(key);
             // Said as a place on the ring; wanted on the same lap of it as you.
             var near = other with { X = journey.Body.X + Land.Between(journey.Body.X, other.X) };

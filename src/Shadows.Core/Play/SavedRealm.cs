@@ -7,7 +7,9 @@ namespace Shadows.Core.Play;
 /// <summary>A realm and everyone who has ever been in it, as bytes. Land is left out: it is remade from its combination.</summary>
 public static class SavedRealm
 {
-    private const uint Mark = 0x33574853; // "SHW3"
+    private const uint Mark = 0x34574853; // "SHW4"
+    /// <summary>From before there were modes, or anything to carry but squares of land.</summary>
+    private const uint MarkBeforeCraft = 0x33574853; // "SHW3"
     /// <summary>From before a realm could hold more than one player.</summary>
     private const uint MarkAlone = 0x32574853; // "SHW2"
     /// <summary>From before claims were a stone. They claimed a whole dimension, so there is no spot to put one on.</summary>
@@ -21,6 +23,7 @@ public static class SavedRealm
         w.Write(Mark);
         w.Write(Land.Version);
         w.Write(realm.Seed);
+        w.Write((byte)realm.Mode);
         w.Write(realm.Claims.All.Count);
         foreach (var claim in realm.Claims.All)
         {
@@ -58,6 +61,15 @@ public static class SavedRealm
             WritePack(w, r.Pack);
             WriteQuests(w, r.Finished, r.Quests);
         }
+        w.Write(realm.Bundles.Count);
+        foreach (var bundle in realm.Bundles)
+        {
+            w.Write(bundle.Whose);
+            w.Write(bundle.Dimension.Code);
+            w.Write(bundle.X);
+            w.Write(bundle.Feet);
+            WritePack(w, bundle.Holds);
+        }
     }
 
     /// <summary>Reads a save. Throws <see cref="InvalidDataException"/>, and nothing else, if it can't be trusted.</summary>
@@ -67,9 +79,12 @@ public static class SavedRealm
         {
             using var r = new BinaryReader(from, System.Text.Encoding.UTF8, leaveOpen: true);
             var mark = r.ReadUInt32();
-            Demand(mark is Mark or MarkAlone or MarkBeforeStones, "This isn't a Shadows save.");
+            Demand(mark is Mark or MarkBeforeCraft or MarkAlone or MarkBeforeStones, "This isn't a Shadows save.");
             Demand(r.ReadInt32() == Land.Version, "This save was made on land from a different version of the game.");
             var seed = r.ReadUInt64();
+            var mode = mark == Mark ? (Mode)r.ReadByte() : Mode.Normal;
+            Demand(Enum.IsDefined(mode), "The save is damaged.");
+            var shared = mark is Mark or MarkBeforeCraft;
 
             var claims = new ClaimBook();
             if (mark != MarkBeforeStones) ReadClaims(r, claims);
@@ -86,17 +101,23 @@ public static class SavedRealm
                 Demand(edits.TryUnpack(id, r.ReadBytes(Count(r))), "The changes to a dimension are damaged.");
             }
 
-            var realm = new Realm(seed, edits, claims, roomy);
-            for (var n = mark == Mark ? Count(r) : 1; n > 0; n--)
+            var realm = new Realm(seed, edits, claims, roomy, mode: mode);
+            for (var n = shared ? Count(r) : 1; n > 0; n--)
             {
-                var key = mark == Mark ? r.ReadString() : Realm.Unkeyed;
+                var key = shared ? r.ReadString() : Realm.Unkeyed;
                 var (name, here, x, feet) = (r.ReadString(), Id(r), r.ReadDouble(), r.ReadDouble());
-                Demand(Math.Abs(x) < 1e9 && feet is > -10_000 and < Column.Height, "A player is nowhere.");
-                var health = mark == Mark ? r.ReadDouble() : Journey.FullHealth;
+                Demand(IsSomewhere(x, feet), "A player is nowhere.");
+                var health = shared ? r.ReadDouble() : Journey.FullHealth;
                 Demand(health is > 0 and <= Journey.FullHealth, "A player's health is damaged.");
-                var pack = ReadPack(r);
-                var (finished, quests) = mark == Mark ? ReadQuests(r) : (0, []);
+                var pack = ReadPack(r, small: mark != Mark);
+                var (finished, quests) = shared ? ReadQuests(r) : (0, []);
                 Demand(realm.Recall(new Remembered(key, name, here, x, feet, health, pack, finished, quests)), "Two players conflict.");
+            }
+            for (var n = mark == Mark ? Count(r) : 0; n > 0; n--)
+            {
+                var (whose, id, x, feet) = (r.ReadString(), Id(r), r.ReadDouble(), r.ReadDouble());
+                Demand(IsSomewhere(x, feet), "Something dropped is nowhere.");
+                realm.Leave(whose, id, x, feet, ReadPack(r));
             }
             return realm;
         }
@@ -106,27 +127,31 @@ public static class SavedRealm
         }
     }
 
-    internal static void WritePack(BinaryWriter w, IReadOnlyCollection<(Tile Tile, int Count)> pack)
+    internal static void WritePack(BinaryWriter w, IReadOnlyCollection<(Item Item, int Count)> pack)
     {
         w.Write(pack.Count);
-        foreach (var (tile, count) in pack)
+        foreach (var (item, count) in pack)
         {
-            w.Write((byte)tile);
+            w.Write(item.Code);
             w.Write(count);
         }
     }
 
-    internal static List<(Tile Tile, int Count)> ReadPack(BinaryReader r)
+    /// <param name="small">Items were one byte each, in saves from when all of them were tiles.</param>
+    internal static List<(Item Item, int Count)> ReadPack(BinaryReader r, bool small = false)
     {
-        var pack = new List<(Tile Tile, int Count)>();
+        var (pack, seen) = (new List<(Item Item, int Count)>(), new HashSet<Item>());
         for (var n = Count(r); n > 0; n--)
         {
-            var (tile, count) = ((Tile)r.ReadByte(), r.ReadInt32());
-            Demand(Enum.IsDefined(tile) && count > 0 && !pack.Exists(p => p.Tile == tile), "A pack is damaged.");
-            pack.Add((tile, count));
+            Demand(Item.TryRead(small ? r.ReadByte() : r.ReadUInt16(), out var item), "A pack is damaged.");
+            var count = r.ReadInt32();
+            Demand(count > 0 && seen.Add(item), "A pack is damaged.");
+            pack.Add((item, count));
         }
         return pack;
     }
+
+    private static bool IsSomewhere(double x, double feet) => Math.Abs(x) < 1e9 && feet is > -10_000 and <= Column.Height;
 
     internal static void WriteQuests(BinaryWriter w, int finished, IReadOnlyCollection<(Quest Quest, int Slain)> quests)
     {

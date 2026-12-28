@@ -152,7 +152,7 @@ public class JourneyTests(ITestOutputHelper output)
         Settle(journey);
         var foot = new Spot(x, journey.ColumnAt(x).Surface - 1);
         var tall = Enumerable.Range(1, 20).TakeWhile(n => journey.TileAt(x, foot.Row + 1 - n) == Tile.Trunk).Count();
-        for (var n = 0; n < 40; n++) journey.Step(new Intent { Dig = foot }, Tick);
+        for (var n = 0; n < 70; n++) journey.Step(new Intent { Dig = foot }, Tick);
         Assert.Equal(tall, journey.Pack[Tile.Wood]);
         Assert.Equal(Tile.Air, journey.TileAt(x, foot.Row - tall + 1));
     }

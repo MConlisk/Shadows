@@ -256,6 +256,37 @@ public class HostTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Making_things_over_a_connection_and_seeing_what_others_wear()
+    {
+        using var table = new Table(new Realm(random: new Random(5), mode: Mode.Hardcore) { Arrivals = (Table.Middle, 0) });
+        var (ash, birch) = (table.Seat("ash", () => 4), table.Seat("birch", () => 6));
+        table.Run(60);
+        Assert.Equal((Mode.Hardcore, Mode.Hardcore), (ash.Mode, birch.Mode));
+        foreach (var (item, count) in new (Item, int)[] { (Tile.Wood, 40), (Tile.Stone, 40), (Good.Hide, 20), (Tile.WeaponBench1, 1), (Tile.ArmorBench1, 1) }) table["ash"].Journey.Pack.Add(item, count);
+        table.Run(20);
+        foreach (var bench in new[] { Tile.WeaponBench1, Tile.ArmorBench1 })
+        {
+            var spot = Enumerable.Range(-5, 11).Select(x => new Spot(x, ash.Journey!.ColumnAt(x).Surface - 1)).First(s => ash.Journey!.CanPlace(s, bench));
+            table.Run(1, (g, _) => g == ash ? new Intent { Place = spot, Holding = bench } : new Intent());
+            table.Run(20);
+        }
+        Item[] wanted = [new(Gear.Spear, Grade.Stone), new(Gear.Helm, Grade.Hide)];
+        foreach (var item in wanted) ash.Make(Craft.All.Single(r => r.Makes == item));
+        table.Run(20, (_, _) => new Intent { Holding = wanted[0] });
+        Assert.All(wanted, item => Assert.Equal(1, ash.Journey!.Pack[item]));
+        Assert.Equal(new Outfit(wanted[0], Grade.Hide, null, null), birch.Others.Single(o => o.Name == "ash").Outfit);
+
+        // Whatever someone drops can be seen by others, and is gone from sight when it is picked up.
+        table.Realm.Leave("cedar", Table.Middle, 20.5, ash.Journey!.ColumnAt(20).Surface, [(Tile.Gold, 3)]);
+        table.Run(20);
+        Assert.Contains(birch.Others, o => o is { IsBundle: true, Name: "cedar" });
+        table["birch"].Journey.Body.State = table["birch"].Journey.Body.State with { X = 20.5, Feet = ash.Journey.ColumnAt(20).Surface };
+        table.Run(30);
+        Assert.DoesNotContain(ash.Others, o => o.IsBundle);
+        Assert.Equal(3, birch.Journey!.Pack[Tile.Gold]);
+    }
+
+    [Fact]
     public void Whoever_leaves_finds_everything_where_they_left_it()
     {
         using var table = new Table();

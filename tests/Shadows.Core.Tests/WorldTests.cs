@@ -88,7 +88,8 @@ public class WorldTests
     [Fact]
     public void A_damaged_save_is_refused_and_never_crashes()
     {
-        var realm = Any.NewRealm();
+        var realm = Any.NewRealm(mode: Mode.Hardcore);
+        realm.Leave("birch", Any.Middle, 7.5, 300, [(Tile.Gold, 2), (new Item(Gear.Spear, Grade.EnhancedIron), 1)]);
         var ash = Any.Enter(realm, "ash");
         realm.Claims.Place("ash", Any.Middle, 9, 300);
         realm.Claims.Grow("ash", 12);
@@ -112,6 +113,44 @@ public class WorldTests
         var to = new MemoryStream();
         SavedRealm.Write(to, realm);
         return to.ToArray();
+    }
+
+    [Fact]
+    public void A_save_from_before_there_was_anything_to_make_opens_as_a_normal_world()
+    {
+        var to = new MemoryStream();
+        using (var w = new BinaryWriter(to, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write(0x33574853u);
+            w.Write(Land.Version);
+            w.Write(1UL);
+            w.Write(1);
+            w.Write("ash");
+            w.Write(Any.Middle.Code);
+            foreach (var n in new[] { 9, 300, 24, 24 }) w.Write(n);
+            w.Write(0); // Nobody's reach has grown,
+            w.Write(0); // and nothing is built.
+            w.Write(1);
+            w.Write("key of ash");
+            w.Write("ash");
+            w.Write(Any.Middle.Code);
+            w.Write(4.5);
+            w.Write(300.0);
+            w.Write(62.5);
+            w.Write(2);
+            w.Write((byte)Tile.Wood);
+            w.Write(7);
+            w.Write((byte)Tile.Lamp);
+            w.Write(300);
+            w.Write(3);
+            w.Write(0);
+        }
+        to.Position = 0;
+        var back = SavedRealm.Read(to);
+        Assert.Equal((Mode.Normal, 0), (back.Mode, back.Bundles.Count));
+        Assert.Equal(Entry.Welcome, back.Join("key of ash", "ash", false, out var ash));
+        Assert.Equal((7, 300, 0), (ash!.Journey.Pack[Tile.Wood], ash.Journey.Pack[Tile.Lamp], ash.Journey.Has(Tile.ClaimStone)));
+        Assert.Equal((62.5, 3), (ash.Journey.Health, ash.Quests.Finished));
     }
 
     [Fact]

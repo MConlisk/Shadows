@@ -19,12 +19,14 @@ internal sealed class Stage : IDisposable
         Pen = new Pen(_batch, _sheet);
         Scene = new Scene(device, _batch, _sheet, Pen);
         Hud = new Hud(_batch, _sheet, Pen);
+        Workshop = new Workshop(_batch, _sheet, Pen);
     }
 
     public View View { get; } = new();
     public Pen Pen { get; }
     public Scene Scene { get; }
     public Hud Hud { get; }
+    public Workshop Workshop { get; }
     public RenderTarget2D Frame => _frame ?? throw new InvalidOperationException("The stage isn't set yet.");
 
     public void Set()
