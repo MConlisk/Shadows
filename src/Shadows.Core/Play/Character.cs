@@ -24,8 +24,8 @@ public enum CharacterClass : byte
     Builder,
 }
 
-/// <summary>All there is to keep or send about a character: what they are, what they have learnt, and the points they put into each attribute.</summary>
-public readonly record struct CharacterState(CharacterClass Class, int Experience, int Strength = 0, int Agility = 0, int Toughness = 0, int Skill = 0)
+/// <summary>All there is to keep or send about a character: what they are, what they have learnt, the points they put into each attribute, and how they look.</summary>
+public readonly record struct CharacterState(CharacterClass Class, int Experience, int Strength = 0, int Agility = 0, int Toughness = 0, int Skill = 0, Looks Looks = default)
 {
     public int this[AttributeKind kind] => kind switch
     {
@@ -65,6 +65,9 @@ public sealed class Character
     /// <summary>Those there are to choose from.</summary>
     public static readonly IReadOnlyList<CharacterClass> Classes = [.. Enum.GetValues<CharacterClass>().Where(c => c != CharacterClass.None)];
 
+    /// <summary>Someone who has just said what they are, and learnt nothing yet.</summary>
+    public static Character Beginning(CharacterClass who) => new() { State = new(who, 0) };
+
     public CharacterState State { get; private set; }
 
     /// <summary>Goes up whenever anything here does, so a server knows when there is news to send.</summary>
@@ -72,6 +75,8 @@ public sealed class Character
 
     public CharacterClass Class => State.Class;
     public int Experience => State.Experience;
+    /// <summary>Makes no difference to what they can do.</summary>
+    public Looks Looks => State.Looks;
     public int Level => LevelAt(State.Experience);
     public int this[AttributeKind kind] => AtFirst + Bonus(State.Class, kind) + State[kind];
 
@@ -114,6 +119,12 @@ public sealed class Character
         if (Class != CharacterClass.None || !Classes.Contains(who)) return false;
         (State, Changes) = (State with { Class = who }, Changes + 1);
         return true;
+    }
+
+    /// <summary>Unlike what they are, how they look can be changed whenever they like.</summary>
+    internal void Dress(Looks looks)
+    {
+        if (looks != Looks) (State, Changes) = (State with { Looks = looks }, Changes + 1);
     }
 
     internal bool TryRaise(AttributeKind kind)

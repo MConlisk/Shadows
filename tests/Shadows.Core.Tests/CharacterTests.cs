@@ -173,4 +173,59 @@ public class CharacterTests
         Assert.Equal((0, (long)3 * told.Count(n => n.Kind == NoticeKind.Spoils)), (ash.Journey.Pack[Good.Hide], Any.Lying(realm, Good.Hide)));
         Assert.Equal(Character.PointsEach, ash.Journey.Character.Unspent);
     }
+
+    [Fact]
+    public void A_way_to_look_is_any_combination_of_the_choices_and_nothing_else() =>
+        Gen.Select(Gen.Int[0, 15].Array[Looks.Features.Count], Gen.ULong[0, 15]).Sample((digits, beyond) =>
+        {
+            var code = digits.Select((digit, n) => (ulong)digit << 4 * n).Aggregate(0UL, (a, b) => a | b) | beyond << 4 * digits.Length;
+            var isSound = beyond == 0 && Looks.Features.All(f => digits[(int)f] < Looks.Choices(f));
+            Assert.Equal(isSound, Looks.TryRead(code, out var looks));
+            if (!isSound) Assert.Equal(default, looks);
+            else Assert.All(Looks.Features, f => Assert.Equal(digits[(int)f], looks[f]));
+        });
+
+    [Fact]
+    public void Changing_one_thing_about_how_you_look_changes_only_that() =>
+        Gen.Select(Gen.Int, Gen.Int[0, Looks.Features.Count - 1], Gen.Int[0, 15]).Sample((seed, which, choice) =>
+        {
+            var (before, feature) = (Looks.Any(new Random(seed)), (Feature)which);
+            Assert.True(Looks.TryRead(before.Code, out _));
+            if (choice >= Looks.Choices(feature))
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() => before.With(feature, choice));
+                return;
+            }
+            var after = before.With(feature, choice);
+            Assert.Equal(choice, after[feature]);
+            Assert.All(Looks.Features.Where(f => f != feature), f => Assert.Equal(before[f], after[f]));
+        });
+
+    [Fact]
+    public void Whoever_hasnt_said_how_they_look_is_the_same_on_every_computer()
+    {
+        // Worked out from nothing but the name, now and always, or two screens would show different people.
+        Assert.Equal((0x96E010727UL, 0xA7E010A28UL), (Looks.Of("ash").Code, Looks.Of("birch").Code));
+        Assert.All(new[] { "", "a", "Walker 217", "\u00c9lodie" }, name =>
+        {
+            Assert.True(Looks.TryRead(Looks.Of(name).Code, out var looks));
+            Assert.Equal(((int)Headwear.Hood, (int)Clothes.Cloak), (looks[Feature.Headwear], looks[Feature.Clothes]));
+        });
+    }
+
+    [Fact]
+    public void How_you_look_can_change_at_any_time_and_changes_nothing_else()
+    {
+        var you = new Character();
+        foreach (var seed in Enumerable.Range(0, 6))
+        {
+            if (seed == 3) Any.School(you, CharacterClass.Warden, (AttributeKind.Toughness, 9));
+            var (before, news) = (you.State, you.Changes);
+            var looks = Looks.Any(new Random(seed));
+            you.Dress(looks);
+            Assert.Equal((before with { Looks = looks }, news + 1), (you.State, you.Changes));
+            you.Dress(looks);
+            Assert.Equal(news + 1, you.Changes);
+        }
+    }
 }

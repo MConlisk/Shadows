@@ -1,3 +1,4 @@
+using System.Globalization;
 using Shadows.Core.Play;
 using Shadows.Core.Worlds;
 using Shadows.Net;
@@ -22,6 +23,7 @@ internal sealed class Profile : IDisposable
         Name = Realm.CleanName(said.GetValueOrDefault("name")) ?? $"Walker {Random.Shared.Next(100, 1000)}";
         Address = said.GetValueOrDefault("address") ?? "";
         Mode = Enum.TryParse<Mode>(said.GetValueOrDefault("mode"), ignoreCase: true, out var mode) && Enum.IsDefined(mode) ? mode : Mode.Normal;
+        Looks = ulong.TryParse(said.GetValueOrDefault("looks"), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code) && Core.Play.Looks.TryRead(code, out var looks) ? looks : null;
     }
 
     public static string UsualFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shadows");
@@ -40,10 +42,24 @@ internal sealed class Profile : IDisposable
     /// <summary>Which of your own worlds you last played in.</summary>
     public Mode Mode { get; private set; }
 
+    /// <summary>How you last chose to look, for the next world you walk into. Null if you never have.</summary>
+    public Looks? Looks { get; private set; }
+
     public void Remember(string name, string address, Mode mode)
     {
         (Name, Address, Mode) = (name, address, mode);
-        try { File.WriteAllLines(_settings, [$"name={Name}", $"address={Address}", $"mode={Mode}"]); }
+        Write();
+    }
+
+    public void Remember(Looks looks)
+    {
+        Looks = looks;
+        Write();
+    }
+
+    private void Write()
+    {
+        try { File.WriteAllLines(_settings, [$"name={Name}", $"address={Address}", $"mode={Mode}", .. Looks is { } looks ? new[] { $"looks={looks.Code:X}" } : []]); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Only a convenience.
     }
 

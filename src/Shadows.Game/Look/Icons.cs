@@ -56,7 +56,15 @@ internal static class Icons
     public static void DrawHand(SpriteBatch batch, Sheet sheet, Journey journey, bool fist, int x, int y, in Palette p)
     {
         if (!fist && journey.Best(Gear.Pick) is { } grade) Draw(batch, sheet, new Item(Gear.Pick, grade), x, y, p);
-        else batch.Draw(sheet.Texture, new Vector2(x, y), Sheet.Hand(fist), Color.White);
+        else
+        {
+            var looks = journey.Character.Looks;
+            // A pale edge, or dark hands would be lost in the dark behind them.
+            foreach (var (across, down) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
+                batch.Draw(sheet.Texture, new Vector2(x + across, y + down), Sheet.Hand(fist, false), new Color(250, 246, 236) * 0.35f);
+            batch.Draw(sheet.Texture, new Vector2(x, y), Sheet.Hand(fist, false), Figure.SkinOf(looks));
+            batch.Draw(sheet.Texture, new Vector2(x, y), Sheet.Hand(fist, true), Figure.ColourOf(Feature.ClothesColour, looks[Feature.ClothesColour])!.Value);
+        }
     }
 
     /// <summary>A bench is trimmed with the best it can work. A builder's bench works nothing, so its trim is what it was bettered with.</summary>

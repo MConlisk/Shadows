@@ -9,6 +9,7 @@ internal sealed class Stage : IDisposable
     private readonly GraphicsDevice _device;
     private readonly SpriteBatch _batch;
     private readonly Sheet _sheet;
+    private readonly People _people;
     private RenderTarget2D? _frame;
 
     public Stage(GraphicsDevice device)
@@ -17,12 +18,14 @@ internal sealed class Stage : IDisposable
         _batch = new SpriteBatch(device);
         _sheet = new Sheet(device);
         Pen = new Pen(_batch, _sheet);
-        Scene = new Scene(device, _batch, _sheet, Pen);
+        _people = new People(device, _batch, _sheet);
+        Scene = new Scene(device, _batch, _sheet, Pen, _people);
         Hud = new Hud(_batch, _sheet, Pen);
         Workshop = new Workshop(_batch, _sheet, Pen);
         ChestPanel = new ChestPanel(_batch, _sheet, Pen);
         PackPanel = new PackPanel(_batch, _sheet, Pen);
-        CharacterPanel = new CharacterPanel(Pen);
+        CharacterPanel = new CharacterPanel(_batch, _sheet, Pen, _people);
+        Creator = new Creator(_batch, _sheet, Pen, _people);
     }
 
     public View View { get; } = new();
@@ -33,12 +36,14 @@ internal sealed class Stage : IDisposable
     public ChestPanel ChestPanel { get; }
     public PackPanel PackPanel { get; }
     public CharacterPanel CharacterPanel { get; }
+    public Creator Creator { get; }
     /// <summary>Everything a key opens over the land.</summary>
-    public IReadOnlyList<IPanel> Panels => [Workshop, PackPanel, CharacterPanel];
+    public IReadOnlyList<IPanel> Panels => [Workshop, PackPanel, CharacterPanel, Creator];
     public RenderTarget2D Frame => _frame ?? throw new InvalidOperationException("The stage isn't set yet.");
 
     public void Set()
     {
+        _people.Tidy();
         View.Fit(new Point(_device.PresentationParameters.BackBufferWidth, _device.PresentationParameters.BackBufferHeight));
         if (_frame is not null && _frame.Bounds.Size == View.Size) return;
         _frame?.Dispose();
@@ -59,6 +64,7 @@ internal sealed class Stage : IDisposable
         _frame?.Dispose();
         Scene.Dispose();
         Pen.Dispose();
+        _people.Dispose();
         _sheet.Dispose();
         _batch.Dispose();
     }

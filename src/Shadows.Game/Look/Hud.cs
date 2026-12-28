@@ -50,6 +50,12 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
     public void Draw(Journey journey, View view, HudState s, Func<DimensionId, Palette> paletteOf, double dt)
     {
         batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
+        if (s.Panel is { IsWhole: true } whole)
+        {
+            whole.Draw(journey, view, paletteOf(journey.Here));
+            batch.End();
+            return;
+        }
         if (journey.Fallen > 0) DrawFallen(journey, view, s);
         DrawLock(journey, view, s, dt);
         DrawPlace(journey, view, s);

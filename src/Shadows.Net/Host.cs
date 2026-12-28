@@ -219,6 +219,7 @@ public sealed class Host : IDisposable
             case Ask.Raise raise: Realm.Raise(t, raise.Kind); break;
             case Ask.Drop drop: Realm.Drop(t, drop.Item, drop.Count); break;
             case Ask.PickUp: Realm.PickUp(t); break;
+            case Ask.Dress dress: Realm.Dress(t, dress.Looks); break;
             case Ask.Say say when _tick - s.LastSpoke > 20:
                 var words = new string([.. say.Words.Where(c => !char.IsControl(c)).Take(Wire.LongestSaying)]).Trim();
                 if (words.Length == 0) break;

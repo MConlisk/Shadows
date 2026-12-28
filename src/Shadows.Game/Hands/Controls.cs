@@ -10,6 +10,8 @@ namespace Shadows.Game.Hands;
 internal enum Busy
 {
     No, Talking, Typing,
+    /// <summary>Looking at something that hides the world.</summary>
+    Away,
     /// <summary>Choosing things in a panel, at a bench or in a chest.</summary>
     Choosing,
 }
@@ -40,8 +42,8 @@ internal sealed class Controls(Input input)
     public Intent Read(View view, Busy busy, Journey journey)
     {
         Fill(journey);
-        Aim = input.Active && busy is not (Busy.Typing or Busy.Choosing) ? view.SpotAt(input.Mouse) : null;
-        if (busy == Busy.Typing) return new Intent();
+        Aim = input.Active && busy is Busy.No or Busy.Talking ? view.SpotAt(input.Mouse) : null;
+        if (busy is Busy.Typing or Busy.Away) return new Intent();
 
         if (input.Tapped(Keys.Q)) Dial = Next(-1);
         if (input.Tapped(Keys.E)) Dial = Next(1);

@@ -15,6 +15,8 @@ public sealed class RealmFile : IDisposable
     private readonly int _roomy;
     private readonly FileStream? _held;
 
+    public bool IsKept => _path is not null;
+
     /// <param name="roomy">Columns of land worth keeping ready. More players need more.</param>
     /// <exception cref="IOException">Something else has it open.</exception>
     public RealmFile(string? path, Func<Realm>? begin = null, int roomy = Lands.Roomy)

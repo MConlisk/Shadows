@@ -105,6 +105,16 @@ internal static class Words
 
     public static string Of(AttributeKind kind) => kind.ToString().ToLowerInvariant();
 
+    public static string Of(Feature feature) => feature switch
+    {
+        Feature.HairColour => "hair color",
+        Feature.Headwear => "on your head",
+        Feature.ClothesColour => "their color",
+        Feature.TrimColour => "their trim",
+        Feature.LegsColour => "legs",
+        _ => feature.ToString().ToLowerInvariant(),
+    };
+
     /// <summary>What someone is, and how far on.</summary>
     public static string Standing(Character you) => $"{Of(you.Class)}, level {you.Level}";
 
@@ -125,6 +135,15 @@ internal static class Words
         _ => "",
     };
 
+    /// <summary>The first thing an attribute gives someone, in a few words.</summary>
+    public static string Gives(Character you, AttributeKind kind) => kind switch
+    {
+        AttributeKind.Strength => $"carry {you.Carries}, swing swords",
+        AttributeKind.Agility => you.SwingTime < 1 ? $"strike {1 - you.SwingTime:0%} sooner, use spears" : "strike sooner, use spears",
+        AttributeKind.Toughness => $"{you.FullHealth:0} health, wear mail",
+        _ => "make and use better things",
+    };
+
     /// <summary>What an attribute does for someone as it is now.</summary>
     public static string Does(Character you, AttributeKind kind)
     {
@@ -133,7 +152,7 @@ internal static class Words
         return kind switch
         {
             AttributeKind.Strength => $"You can carry {you.Carries}. Swords: {upTo}",
-            AttributeKind.Agility => $"{(you.SwingTime < 1 ? $"You strike {1 - you.SwingTime:0%} sooner. " : "")}Spears, boots: {upTo}",
+            AttributeKind.Agility => $"{(you.SwingTime < 1 ? $"Strike {1 - you.SwingTime:0%} sooner. " : "")}Spears, boots: {upTo}",
             AttributeKind.Toughness => $"{you.FullHealth:0} health. Helms, mail: {upTo}",
             _ => $"Tools, and what you make: {upTo}",
         };

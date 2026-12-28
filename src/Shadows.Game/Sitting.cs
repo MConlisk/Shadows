@@ -25,12 +25,14 @@ internal sealed class Sitting : IDisposable
     /// <summary>Why there is nothing to go on with, once there isn't.</summary>
     public string? Ending { get; private set; }
     public int? Port => _keeper?.Port;
+    /// <summary>Whether whatever you do here will still be so next time.</summary>
+    public bool IsKept { get; private init; } = true;
     public string Doing => Guest is null ? $"Calling {_where}..." : "Waking the land...";
 
     /// <summary>Opens a world on this computer, and with a port, lets others into it.</summary>
     public static Sitting Here(RealmFile file, Profile me, int? port = null, string? password = null)
     {
-        var sitting = new Sitting(me, "home", null);
+        var sitting = new Sitting(me, "home", null) { IsKept = file.IsKept };
         sitting._keeper = new Keeper(file, new HostRules { Password = string.IsNullOrEmpty(password) ? null : password }, port, me.HostKeyPath);
         sitting.Guest = new Guest(sitting._keeper.LinkOwner(), me.Me, me.Name);
         sitting._keeper.Start();

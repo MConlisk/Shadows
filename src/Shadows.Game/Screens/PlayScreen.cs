@@ -57,10 +57,17 @@ internal sealed class PlayScreen : IScreen
         else if (_shell.Input.Tapped(Keys.Escape))
         {
             if (_talking is null && Panel is null && journey.Opened is null) return new TitleScreen(_shell, _sitting.Leave());
-            PutAway(guest, journey);
+            // Someone new is still to be told how everything works, whether or not they have said who they are.
+            if (Stage.Creator.IsOpen) Stage.Creator.Close();
+            else PutAway(guest, journey);
         }
         else
         {
+            if (Stage.Creator.IsOpen)
+            {
+                Create(guest, journey);
+                return Finish(guest, journey);
+            }
             if (journey.Opened is { } chest) Store(guest, journey, chest);
             else if (Panel is { } panel) Choose(guest, journey, panel);
             else if (_shell.Input.Tapped(Keys.Enter)) _draft = "";
@@ -70,7 +77,9 @@ internal sealed class PlayScreen : IScreen
                 if (!_shell.Input.Tapped(key) || journey.Fallen > 0) continue;
                 var wasOpen = opens.IsOpen;
                 PutAway(guest, journey);
-                if (!wasOpen) opens.Open(journey);
+                // There is nothing to say about someone until they have said what they are.
+                if (!wasOpen && opens == Stage.CharacterPanel && journey.Character.Class == CharacterClass.None) Stage.Creator.Open(journey, _shell.Profile.Looks);
+                else if (!wasOpen) opens.Open(journey);
             }
             if (_shell.Input.Tapped(Keys.Z)) guest.PickUp();
             if (_shell.Input.Tapped(Keys.G) && IsShutIn(guest, journey)) guest.AskOut();
@@ -79,8 +88,13 @@ internal sealed class PlayScreen : IScreen
             if (_shell.Input.Tapped(Keys.B)) TurnGuide(guest);
             Converse(guest, journey, lands.Town);
         }
+        return Finish(guest, journey);
+    }
 
-        _want = _controls.Read(Stage.View, _draft is not null ? Busy.Typing : _talking is not null ? Busy.Talking : Panel is not null || journey.Opened is not null ? Busy.Choosing : Busy.No, journey);
+    /// <summary>The end of every step: does what the keys say, and hears what came of it.</summary>
+    private PlayScreen Finish(Guest guest, Journey journey)
+    {
+        _want = _controls.Read(Stage.View, _draft is not null ? Busy.Typing : Panel is { IsWhole: true } ? Busy.Away : _talking is not null ? Busy.Talking : Panel is not null || journey.Opened is not null ? Busy.Choosing : Busy.No, journey);
         guest.Act(_want);
         Notice(guest, journey);
         if ((_messageLeft -= Journey.Tick) <= 0) _message = null;
@@ -134,6 +148,11 @@ internal sealed class PlayScreen : IScreen
         _guide = home is null ? Guide.Off : Guide.Home;
         _healthBefore = guest.Journey!.Health;
         foreach (var panel in Stage.Panels) panel.Close();
+        if (guest.Journey.Character.Class == CharacterClass.None)
+        {
+            if (_shell.Profile.Looks is { } usual) guest.Dress(usual);
+            if (_sitting.IsKept) Stage.Creator.Open(guest.Journey, _shell.Profile.Looks);
+        }
         Hear("", Words.About(guest.Mode));
         if (_sitting.Port is not { } port) return;
         var ending = port == Door.UsualPort ? "" : $":{port}";
@@ -186,9 +205,24 @@ internal sealed class PlayScreen : IScreen
         else if (panel is CharacterPanel character)
         {
             var decision = character.Step(_shell.Input, Stage.View, journey);
-            if (decision.Be is { } who) guest.Choose(who);
             if (decision.Raise is { } kind) guest.Raise(kind);
+            if (!decision.Dress) return;
+            panel.Close();
+            Stage.Creator.Open(journey);
         }
+    }
+
+    /// <summary>Waits for someone to settle on who they are. It hides the world, so anything that hurts them ends it.</summary>
+    private void Create(Guest guest, Journey journey)
+    {
+        var made = Stage.Creator.Step(_shell.Input, Stage.View);
+        if (made is { } creation)
+        {
+            if (creation.Be is { } who) guest.Choose(who);
+            guest.Dress(creation.Looks);
+            _shell.Profile.Remember(creation.Looks);
+        }
+        if (made is not null || journey.Health < _healthBefore || journey.Fallen > 0) Stage.Creator.Close();
     }
 
     /// <summary>On someone's land in a world where nothing there can be broken.</summary>

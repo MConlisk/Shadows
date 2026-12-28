@@ -11,7 +11,6 @@ internal sealed class Sheet : IDisposable
 {
     public const int Unit = 8;
     public const int CrownWide = 48, CrownTall = 40;
-    public const int FigureWide = 12, FigureTall = 22;
     private const int Size = 256;
 
     private readonly Color[] _ink = new Color[Size * Size];
@@ -20,7 +19,6 @@ internal sealed class Sheet : IDisposable
     {
         PaintTiles();
         PaintCrowns();
-        PaintFigure();
         PaintBeasts();
         PaintThings();
         for (var y = 0; y < 64; y++) Set(200, 160 + y, Color.White * (y / 63f));
@@ -60,10 +58,9 @@ internal sealed class Sheet : IDisposable
     public static Rectangle Bundle => new(208, 232, 14, 10);
     /// <summary>A double chest is a little taller than its squares, and is drawn a half at a time.</summary>
     public static Rectangle Chest(Tile chest) => chest == Tile.Chest ? new(48, 247, Unit, Unit) : new(chest == Tile.ChestWest ? 64 : 72, 246, Unit, 9);
-    public static Rectangle Hand(bool fist) => new(fist ? 238 : 222, 232, 16, 16);
+    /// <summary>In greys, to be tinted: the hand like a face, and the sleeve like clothes.</summary>
+    public static Rectangle Hand(bool fist, bool sleeve) => new((fist ? 16 : 0) + (sleeve ? 32 : 0), 160, 16, 16);
 
-    /// <summary>Armor over a figure, to be tinted. Boots move with the legs, and the rest stays put.</summary>
-    public static Rectangle Worn(Gear piece, int frame) => piece == Gear.Boots ? new(96 + frame * 16, 160, FigureWide, FigureTall) : new(piece == Gear.Helm ? 96 : 112, 192, FigureWide, FigureTall);
     public static Rectangle Trunk(uint roll) => Cell(16 + (int)(roll & 1), 0);
     public static Rectangle Sod(uint roll) => Cell(18 + (int)(roll & 3), 0);
     public static Rectangle Tuft(uint roll) => Cell(22 + (int)(roll & 3), 0);
@@ -72,9 +69,6 @@ internal sealed class Sheet : IDisposable
     public static Rectangle Cracks(double share) => Cell(8 + Math.Clamp((int)(share * 4), 0, 3), 1);
 
     public static Rectangle Crown(int kind, uint roll) => new(kind * CrownWide, 64 + (int)(roll & 1) * CrownTall, CrownWide, CrownTall);
-
-    /// <summary>Frames: 0 stand, 1 to 4 walk, 5 leap. The cloak is its own layer, so everyone can wear their own colour.</summary>
-    public static Rectangle Figure(int frame, bool cloak) => new(frame * 16, 160 + (cloak ? 32 : 0), FigureWide, FigureTall);
 
     /// <summary>Frames: 0 and 1. All face east, with their feet along the bottom.</summary>
     public static Rectangle Beast(BeastKind kind, int frame)
@@ -244,42 +238,6 @@ internal sealed class Sheet : IDisposable
         static float Shade(float v) => v > 0.2f ? 1f : v > -0.05f ? 0.84f : v > -0.3f ? 0.68f : 0.52f;
     }
 
-    private void PaintFigure()
-    {
-        const string top =
-            "....cccc....|...cccccc...|..cccccccc..|..ccddsssc..|..cddsskks..|..cddsssss..|..ccddsss...|...ccccc....|" +
-            "..cccccc....|.cccccccc...|.ccccccccc..|.cddcccddcc.|.cddcccddccy|.cdccccdc.yy|.cdbbbbbd.yy|.cccccccdc.y|.cccccccccc.|.cdccdccdcc.|";
-        string[] legs =
-        [
-            "..ppp.ppp...|..ppp.ppp...|..pp...pp...|..pp...pp...|..bbb..bbb..|..bbb..bbb..",
-            "...pppppp...|..ppp..ppp..|.ppp....pp..|.pp.....ppp.|bbb......bb.|bb.......bbb",
-            "...ppppp....|...pppppp...|...pp..pp...|..bbb..pp...|..b....bbb..|.......bbb..",
-            "...pppp.....|....pppp....|....pppp....|....pp.pp...|....bbb.bb..|....bbbb....",
-            "...ppppp....|..ppp.ppp...|..pp...pp...|..pp...bbb..|..bbb...b...|..bbb.......",
-            "..ppp.pppp..|.ppp....ppp.|.pp.....bbb.|bbb.....bb..|bb..........|............",
-        ];
-        for (var frame = 0; frame < legs.Length; frame++)
-        {
-            var rows = (top + legs[frame]).Split('|');
-            for (var y = 0; y < rows.Length; y++)
-                for (var x = 0; x < rows[y].Length; x++)
-                {
-                    var (ink, cloak) = rows[y][x] switch
-                    {
-                        'c' => (Grey(1f), true),
-                        'd' => (Grey(0.66f), true),
-                        's' => (new Color(222, 176, 142), false),
-                        'k' => (new Color(40, 30, 40), false),
-                        'b' => (new Color(74, 50, 38), false),
-                        'p' => (new Color(62, 58, 78), false),
-                        'y' => (new Color(255, 220, 130), false),
-                        _ => (Color.Transparent, false),
-                    };
-                    if (ink.A > 0) Set(frame * 16 + x, 160 + (cloak ? 32 : 0) + y, ink);
-                }
-        }
-    }
-
     /// <summary>Everything made at a bench, the benches, and what goes into it all.</summary>
     private void PaintThings()
     {
@@ -297,15 +255,6 @@ internal sealed class Sheet : IDisposable
         for (var n = 0; n < gear.Length; n++) Layered(Tool((Gear)n, true), Tool((Gear)n, false), gear[n]);
         Layered(Blade(false, true), Blade(false, false), ["....b", "bbbbbwwwwwwwwww", "dbdbbwwwwwwwwwww", "bbbbbggggggggggg", "....b"]);
         Layered(Blade(true, true), Blade(true, false), ["...................wwww", "bbbbbbbbbbbbbbbbbbbwwwwww", "bbbbbbbbbbbbbbbbbbbwwwwwww", "dddddddddddddddddddgggggg", "...................gggg"]);
-
-        string[] helm = ["....wwww", "...wwwwww", "..wwwwwgg", "..www", "..ww", "..kk"];
-        string[] mail = ["", "", "", "", "", "", "", "....www", "..wwwwgg", ".ww.wwgg.ww", "....wwgg", "....wwgg", "....wwgg", "....kkkk"];
-        Layered(Worn(Gear.Helm, 0), default, helm);
-        Layered(Worn(Gear.Mail, 0), default, mail);
-        for (var frame = 0; frame < 6; frame++)
-            for (var y = FigureTall - 3; y < FigureTall; y++)
-                for (var x = 0; x < FigureWide; x++)
-                    if (_ink[(160 + y) * Size + frame * 16 + x] == new Color(74, 50, 38)) Set(Worn(Gear.Boots, frame).X + x, 160 + y, Grey(y == FigureTall - 1 ? 0.7f : 1));
 
         string[][] goods =
         [
@@ -333,8 +282,13 @@ internal sealed class Sheet : IDisposable
         Plain(Chest(Tile.Chest), [".dddddd.", "dBBBBBBd", "dbbbbbbd", "dddyyddd", "dbbyybbd", "dBbbbbBd", "dbbbbbbd", "dddddddd"]);
         Plain(Chest(Tile.ChestWest), [".dddddddddddddd.", "dBBBBBBBBBBBBBBd", "dBbbbbbbbbbbbbBd", "dbbbbbbbbbbbbbbd", "ddddddyyyydddddd", "dbbbbbyzzybbbbbd", "dBbbbbbyybbbbbBd", "dbbbbbbbbbbbbbbd", "dddddddddddddddd"]);
 
-        Plain(Hand(false), ["", ".....ss.ss", "....ss.ss.ss", "....ss.ss.ss", "....ss.ss.ss.s", "....sssssssss", ".s..sssssssss", ".ss.sssssssss", "..sssssssssss", "...ssssssssss", "....ssssssss", ".....dddddd", ".....cccccc", ".....cccccc"]);
-        Plain(Hand(true), ["", "", "....ssssssss", "...ssdssdssds", "...ssdssdssds", "...ssdssdssds", "..sssssssssss", "..sssdddsssss", "...ssssssssss", "....ssssssss", ".....dddddd", ".....cccccc", ".....cccccc"]);
+        string[][] hands =
+        [
+            ["", ".....ss.ss", "....ss.ss.ss", "....ss.ss.ss", "....ss.ss.ss.s", "....sssssssss", ".s..sssssssss", ".ss.sssssssss", "..sssssssssss", "...ssssssssss", "....ssssssss", ".....CCCCCC", ".....cccccc", ".....cccccc"],
+            ["", "", "....ssssssss", "...ssdssdssds", "...ssdssdssds", "...ssdssdssds", "..sssssssssss", "..sssdddsssss", "...ssssssssss", "....ssssssss", ".....CCCCCC", ".....cccccc", ".....cccccc"],
+        ];
+        foreach (var fist in new[] { false, true })
+            Each(hands[fist ? 1 : 0], (x, y, mark) => Set(Hand(fist, mark is 'c' or 'C').X + x, Hand(fist, false).Y + y, Grey(mark is 's' or 'c' ? 1 : 0.6f)));
 
         void Layered(Rectangle head, Rectangle haft, string[] rows) => Each(rows, (x, y, mark) =>
         {
@@ -349,7 +303,7 @@ internal sealed class Sheet : IDisposable
                 'b' => new Color(142, 100, 62), 'B' => new Color(180, 132, 84), 'd' => new Color(92, 64, 44), 'k' => new Color(70, 70, 82), 'K' => new Color(126, 126, 140),
                 'o' => new Color(120, 82, 56), 'O' => new Color(172, 124, 84), 'p' => new Color(74, 68, 96), 'P' => new Color(132, 124, 160), 'q' => new Color(96, 88, 122),
                 'r' => new Color(172, 92, 74), 'R' => new Color(204, 124, 100), 'y' => new Color(255, 176, 72), 'z' => new Color(255, 226, 140),
-                's' => new Color(222, 176, 142), 'c' => new Color(86, 104, 134), _ => Color.White,
+                _ => Color.White,
             });
         });
 

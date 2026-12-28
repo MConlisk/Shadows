@@ -44,6 +44,7 @@ internal sealed class TitleScreen : IScreen
         (_name, _address) = (new Field(shell.Profile.Name, Realm.LongestName), new Field(shell.Profile.Address, 80));
         _behind.Join("walker", "walker", false, out var walker);
         _walker = walker!;
+        _behind.Dress(_walker, shell.Profile.Looks ?? Looks.Of(shell.Profile.Name));
         _mode = shell.Profile.Mode;
         (_page, _about, _at) = (Front(), Words.About(_mode), Play);
     }

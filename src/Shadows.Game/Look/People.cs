@@ -1,0 +1,69 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Shadows.Core.Play;
+
+namespace Shadows.Game.Look;
+
+/// <summary>Draws people. Each way of looking and dressing is painted once, the first time anyone does, and kept.</summary>
+internal sealed class People(GraphicsDevice device, SpriteBatch batch, Sheet sheet) : IDisposable
+{
+    /// <summary>Pictures kept. Trying on every hat there is makes a lot of them.</summary>
+    private const int Most = 400;
+
+    private static readonly Rectangle WholeFigure = new(0, 0, Figure.Wide, Figure.Tall);
+    private readonly Dictionary<(Looks Looks, Outfit Worn), Texture2D> _painted = [];
+
+    /// <summary>Makes room for more. Only between one frame and the next: nothing about to be drawn can be thrown away.</summary>
+    public void Tidy()
+    {
+        if (_painted.Count > Most) Dispose();
+    }
+
+    /// <param name="where">The top left of the picture, or of the part of it that is drawn.</param>
+    public void Draw(Looks looks, Outfit outfit, int frame, Vector2 where, int facing, Color ink, int scale = 1, Rectangle? part = null) =>
+        batch.Draw(Picture(looks, outfit), where, From(frame, part ?? WholeFigure), ink, 0, Vector2.Zero, scale, facing < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+
+    /// <summary>Lying on their back, around a point.</summary>
+    public void DrawFallen(Looks looks, Outfit outfit, Vector2 middle, int facing, Color ink) =>
+        batch.Draw(Picture(looks, outfit), middle, From(0, WholeFigure), ink, -MathF.PI / 2 * facing, new Vector2(Figure.Wide / 2f, Figure.Tall / 2f), 1, facing < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+
+    /// <summary>A sword or a spear held out some way from a hand, or if it is neither, a fist.</summary>
+    public void DrawWeapon(Item held, Color skin, Vector2 hand, float way, float alpha, int scale = 1)
+    {
+        if (held.AsGear is not (Gear.Sword or Gear.Spear, _) || held.AsGear is not var (gear, grade))
+        {
+            batch.Draw(sheet.Texture, hand, Sheet.White, skin * alpha, way, new Vector2(-1.2f, 1), new Vector2(3.4f, 1.5f) * scale, SpriteEffects.None, 0);
+            return;
+        }
+        var spear = gear == Gear.Spear;
+        // A spear is held partway along, and a sword by its end.
+        var grip = new Vector2(spear ? 6 : -3, 2.5f);
+        batch.Draw(sheet.Texture, hand, Sheet.Blade(spear, false), Color.White * alpha, way, grip, 1.15f * scale, SpriteEffects.None, 0);
+        batch.Draw(sheet.Texture, hand, Sheet.Blade(spear, true), Sheet.ColourOf(grade) * alpha, way, grip, 1.15f * scale, SpriteEffects.None, 0);
+    }
+
+    /// <summary>A weapon carried over the shoulder. Drawn before whoever carries it, so that it is behind them.</summary>
+    /// <param name="where">The top left of their picture.</param>
+    public void DrawShouldered(Item held, Vector2 where, int facing, float alpha, int scale = 1)
+    {
+        if (Weapon.Is(held)) DrawWeapon(held, default, where + new Vector2(Figure.Wide / 2 + facing * 2, 16) * scale, facing < 0 ? -0.5f : MathF.PI + 0.5f, alpha, scale);
+    }
+
+    public void Dispose()
+    {
+        foreach (var picture in _painted.Values) picture.Dispose();
+        _painted.Clear();
+    }
+
+    private static Rectangle From(int frame, Rectangle part) => part with { X = part.X + frame * Figure.Wide };
+
+    private Texture2D Picture(Looks looks, Outfit outfit)
+    {
+        // What is in their hand is drawn apart from them.
+        var key = (looks, outfit with { Held = default });
+        if (_painted.TryGetValue(key, out var picture)) return picture;
+        picture = new Texture2D(device, Figure.Wide * Figure.Frames, Figure.Tall);
+        picture.SetData(Figure.Paint(looks, outfit));
+        return _painted[key] = picture;
+    }
+}

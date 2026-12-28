@@ -34,6 +34,8 @@ public abstract record Ask
     public sealed record Drop(Item Item, int Count) : Ask;
     /// <summary>Pick up whatever is lying beside me.</summary>
     public sealed record PickUp : Ask;
+    /// <summary>This is how I look from now on.</summary>
+    public sealed record Dress(Looks Looks) : Ask;
 }
 
 /// <summary>Something the host says to a guest.</summary>
@@ -67,7 +69,7 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 4;
+    public const int Protocol = 5;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
@@ -99,6 +101,7 @@ public static class Wire
             case Ask.Raise m: w.Write((byte)15); w.Write((byte)m.Kind); break;
             case Ask.Drop m: w.Write((byte)16); w.Write(m.Item.Code); w.Write(m.Count); break;
             case Ask.PickUp: w.Write((byte)17); break;
+            case Ask.Dress m: w.Write((byte)18); w.Write(m.Looks.Code); break;
             default: throw new ArgumentOutOfRangeException(nameof(ask));
         }
     });
@@ -145,6 +148,7 @@ public static class Wire
         15 => new Ask.Raise(One<AttributeKind>(r)),
         16 => new Ask.Drop(Thing(r), r.ReadInt32()),
         17 => new Ask.PickUp(),
+        18 => new Ask.Dress(SavedRealm.ReadLooks(r)),
         _ => throw new InvalidDataException("Nobody asks that."),
     });
 
@@ -253,6 +257,7 @@ public static class Wire
             if (o.Kind is not null) continue;
             w.Write(o.Outfit.Held.Code);
             foreach (var worn in new[] { o.Outfit.Helm, o.Outfit.Mail, o.Outfit.Boots }) w.Write(worn is { } grade ? (byte)(grade + 1) : (byte)0);
+            w.Write(o.Looks.Code);
         }
     }
 
@@ -278,7 +283,7 @@ public static class Wire
             return new Sighting(id, kind == 0 ? null : (BeastKind)(kind - 1), name, where, x, feet, r.ReadSByte() < 0 ? -1 : 1)
             {
                 Health = r.ReadByte() / 255f, Swing = r.ReadByte() / 255f, Grounded = r.ReadBoolean(),
-                Outfit = kind == 0 ? new Outfit(Thing(r), Worn(r), Worn(r), Worn(r)) : default,
+                Outfit = kind == 0 ? new Outfit(Thing(r), Worn(r), Worn(r), Worn(r)) : default, Looks = kind == 0 ? SavedRealm.ReadLooks(r) : default,
             };
         });
         return new Tell.Moment(upto, body, new CurtainState(centre, run, way, heading, held, stamps), health, fallen, others);

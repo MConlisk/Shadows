@@ -31,6 +31,10 @@ Chests keep what you don't want to carry. Two set down side by side become one, 
 
 ![A double chest, open over the house it stands in](docs/storage.png)
 
+Before you set out, decide how you look. Everyone else sees you that way, and you can change it whenever you like:
+
+![Choosing hair, a beard, clothes and their colors for somebody called Hazel](docs/creator.png)
+
 Be a fighter, a warden, a smith or a builder. You learn from hunting and from jobs, and what you put your points into decides
 how much you can carry, and which gear you can use and make:
 
@@ -70,7 +74,7 @@ on your own computer or on a server online.
 | V | in town, talk to whoever is beside you, for work or advice. Talking to them again hands in what you have done |
 | G | in a normal world, be let out of someone else's land |
 | B | show the way home, or to town: the number under each dial says how far to turn it |
-| K | what you are: choose your class, and spend the points each level brings |
+| K | what you are: choose your class and how you look, and spend the points each level brings. L there changes how you look |
 | I | what you carry. Click a thing to put a pile of it down, right click to put down one, Shift and click for all |
 | Z | pick up whatever is lying here |
 | Enter | speak to everyone |

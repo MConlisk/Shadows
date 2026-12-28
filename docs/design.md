@@ -95,7 +95,23 @@ counting. Worlds from before there were modes are normal ones.
 
 ## Who you are
 
-K shows four attributes, and what each does for you now:
+Someone new is asked two things before anything else: what they are, and how they look. Both can wait: Esc puts them off, and K asks again.
+
+![Four classes to choose from, each shown as the person choosing would look](classes.png)
+
+**How you look is another combination.** Nine features, each one digit: skin, hair and its color, beard, headwear, clothes,
+and the colors of the clothes, their trim and your legs. That is almost a billion ways to look, in eight bytes. It changes
+nothing about what you can do, so you can change it as often as you like, and everyone sees it at once.
+
+![Choosing how to look](creator.png)
+
+- The rules know only how many choices each feature has. `Figure`, in the game, keeps a few dozen small pictures and dyes
+  them, so a new hat is one more name and one more picture.
+- Armor is drawn over all of it, in the color of its metal, so that you can see what you are up against.
+- The game remembers how you last chose to look, and starts from that in the next world. Whoever has never chosen wears a
+  hood and cloak, in colors worked out from their name.
+
+After that, K shows four attributes, and what each does for you now:
 
 | | What it is for | Gear it lets you use |
 |---|---|---|
@@ -104,7 +120,7 @@ K shows four attributes, and what each does for you now:
 | Toughness | health, 5 a point | helms, mail |
 | Skill | what you can make | picks, axes, shovels |
 
-And four classes. You choose one, once, when you like:
+And these are the four classes. You choose one, once:
 
 | | Starts with | What nobody else can make |
 |---|---|---|
@@ -330,16 +346,20 @@ instead of being dropped into the wrong hills.
 
 A save holds everyone who has played there, and not only whoever is there now. Someone who only looked in and left is forgotten.
 Saves from every earlier version still open. Whoever played before there were classes gets 50 experience for each job they had done, and chooses
-their class when they come back. In those from before the game had many players, whoever plays on that computer is
+their class when they come back. Whoever played before looks could be chosen wears a hood and cloak until they choose. In those from before the game had many players, whoever plays on that computer is
 the one player they held.
 
 ## Where it stands
 
 Working: finding, shifting, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
-quests, beasts, fighting, benches, tools, weapons, armor, doors and ladders, chests, attributes, classes, a limit to what you can carry, both modes, hosting, joining, talking, saving.
+quests, beasts, fighting, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, both modes, hosting, joining, talking, saving.
 
-Next: building parts that move and work. A back wall with a track on it, and a platform fixed to the track, make an
-elevator. Buttons and detectors go on back walls too, and set off elevators, lights, drawbridges and the like.
+Next: teams. Players who team up set their claim stones next to each other, and the land they hold together is worked out
+from how the stones are arranged and the level of each.
+
+After that: building parts that move and work, which only builders can make. A back wall with a track on it, and a platform
+fixed to the track, make an elevator. Buttons and detectors go on back walls too, and set off elevators, lights,
+drawbridges and the like.
 
 Not started: hunger, peaceful animals, flowing water, falling sand, sound.
 
@@ -358,7 +378,7 @@ These are placeholders until they are chosen properly:
   levels was chosen; the rest carries it on.
 - **What the attributes and classes are.** That strength sets how much you can carry, that attributes decide what you can use and
   make, and that class decides what you can make as well, was chosen. The other three attributes, the four classes, how they grow
-  and every number are guesses. Builders have the least to call their own, and the parts that move could be theirs.
-- **Who else your doors and chests open to.** Only you, for now. Friends who share a stronghold will want more.
+  and every number are guesses. That only builders will make the parts that move was chosen too.
+- **Who else your doors and chests open to.** Only you, for now. Teams will want more.
 - **How much land each quest is worth,** and how many it takes. Now 3 to 12 squares each side a quest, up to 256.
 - **The beasts.** Their kinds, names, strength and homes.

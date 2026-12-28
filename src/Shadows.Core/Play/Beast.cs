@@ -75,5 +75,6 @@ public sealed record Sighting(int Id, BeastKind? Kind, string Name, DimensionId 
     public float Swing { get; init; } = 1;
     public bool Grounded { get; init; } = true;
     public Outfit Outfit { get; init; }
+    public Looks Looks { get; init; }
     public bool IsBundle { get; init; }
 }

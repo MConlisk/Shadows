@@ -119,6 +119,7 @@ public sealed class Guest : IDisposable
     public void Raise(AttributeKind kind) => Say(new Ask.Raise(kind));
     public void Drop(Item item, int count) => Say(new Ask.Drop(item, count));
     public void PickUp() => Say(new Ask.PickUp());
+    public void Dress(Looks looks) => Say(new Ask.Dress(looks));
 
     /// <summary>Asks to see in a chest. It is open once <see cref="Journey.Opened"/> says so.</summary>
     public void Open(Spot at)

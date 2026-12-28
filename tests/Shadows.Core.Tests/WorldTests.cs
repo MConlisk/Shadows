@@ -133,7 +133,7 @@ public class WorldTests
         var back = SavedRealm.Read(new MemoryStream(before));
         Assert.Equal((Mode.Hardcore, 1), (back.Mode, back.Bundles.Count));
         Assert.Empty(back.Chests.Filled);
-        before[3] = (byte)'7';
+        before[3] = (byte)'8';
         Assert.Contains("newer", Assert.Throws<InvalidDataException>(() => SavedRealm.Read(new MemoryStream(before))).Message);
     }
 
@@ -144,15 +144,52 @@ public class WorldTests
         var ash = Any.Enter(realm, "ash");
         ash.Quests.Restore(3, []);
         ash.Journey.Pack.Add(Tile.Stone, 5000);
-        // The same as now, but for its number and the last nine bytes about its one player.
+        // The same as now, but for its number and the last seventeen bytes about its one player.
         var now = Bytes(realm);
-        byte[] before = [.. now[..^17], .. now[^8..]];
+        byte[] before = [.. now[..^25], .. now[^8..]];
         before[3] = (byte)'5';
         var back = SavedRealm.Read(new MemoryStream(before));
         Assert.Equal(Entry.Welcome, back.Join("key of ash", "ash", false, out var again));
         Assert.Equal((CharacterClass.None, 150, 3), (again!.Journey.Character.Class, again.Journey.Character.Experience, again.Journey.Character.Level));
         // Nothing is taken from anyone who had more than they could carry now, but they can take up nothing else.
         Assert.Equal((5000, 0), (again.Journey.Pack[Tile.Stone], again.Journey.RoomFor(Tile.Lamp)));
+    }
+
+    [Fact]
+    public void How_someone_looks_is_kept_and_whoever_never_chose_looks_the_way_their_name_does()
+    {
+        var realm = Any.NewRealm();
+        var ash = Any.Enter(realm, "ash");
+        Assert.Equal(Looks.Of("ash"), ash.Journey.Character.Looks);
+        Any.School(ash.Journey.Character, CharacterClass.Smith, (AttributeKind.Skill, 9));
+        var chosen = Looks.Any(new Random(3));
+        realm.Dress(ash, chosen);
+        var now = Bytes(realm);
+        Assert.Equal(ash.Journey.Character.State, Back(now));
+        // From before anyone could choose: the same, but for its number and the last eight bytes about its one player.
+        byte[] before = [.. now[..^16], .. now[^8..]];
+        before[3] = (byte)'6';
+        Assert.Equal(ash.Journey.Character.State with { Looks = Looks.Of("ash") }, Back(before));
+
+        static CharacterState Back(byte[] save)
+        {
+            SavedRealm.Read(new MemoryStream(save)).Join("key of ash", "ash", false, out var again);
+            return again!.Journey.Character.State;
+        }
+    }
+
+    [Fact]
+    public void Whoever_has_said_what_they_are_is_remembered_even_if_they_did_nothing_else()
+    {
+        var realm = Any.NewRealm();
+        foreach (var who in new[] { CharacterClass.None, CharacterClass.Builder })
+        {
+            var ash = Any.Enter(realm, "ash");
+            realm.Choose(ash, who);
+            realm.Leave(ash);
+            Assert.Equal(who == CharacterClass.None ? 0 : 1, realm.Everybody().Count());
+        }
+        Assert.Equal(CharacterClass.Builder, Any.Enter(realm, "ash").Journey.Character.Class);
     }
 
     [Fact]

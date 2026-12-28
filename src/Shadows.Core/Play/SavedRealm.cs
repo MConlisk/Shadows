@@ -9,9 +9,9 @@ public static class SavedRealm
 {
     /// <summary>"SHW", and after it a digit for the version.</summary>
     private const uint Mark = 0x574853;
-    private const int Version = 6;
+    private const int Version = 7;
     /// <summary>The version that first had each of these. Before stones a claim was a whole dimension, with no spot to put one on.</summary>
-    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6;
+    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6, Appearances = 7;
     /// <summary>What a job done before there was anything to learn from it counts for now.</summary>
     private const int OldJob = 50;
     private const int Most = 1 << 24;
@@ -116,7 +116,8 @@ public static class SavedRealm
                 var health = shared ? r.ReadDouble() : Character.UsualHealth;
                 var pack = ReadPack(r, small: version < Modes);
                 var (finished, quests) = shared ? ReadQuests(r) : (0, []);
-                var state = version >= Characters ? ReadCharacter(r) : new CharacterState(CharacterClass.None, OldJob * Math.Min(finished, Character.ExperienceFor(Character.TopLevel) / OldJob));
+                var state = version >= Characters ? ReadCharacter(r, version >= Appearances) : new CharacterState(CharacterClass.None, OldJob * Math.Min(finished, Character.ExperienceFor(Character.TopLevel) / OldJob));
+                if (version < Appearances) state = state with { Looks = Looks.Of(name) };
                 var character = new Character();
                 Demand(character.TryRestore(state) && health > 0 && health <= character.FullHealth, "A player's health is damaged.");
                 Demand(realm.Recall(new Remembered(key, name, here, x, feet, health, pack, finished, quests, state)), "Two players conflict.");
@@ -172,15 +173,20 @@ public static class SavedRealm
         w.Write((byte)character.Class);
         w.Write(character.Experience);
         foreach (var kind in Character.Attributes) w.Write((byte)character[kind]);
+        w.Write(character.Looks.Code);
     }
 
-    internal static CharacterState ReadCharacter(BinaryReader r)
+    /// <param name="hasLooks">Saves from before people could choose how they look don't say.</param>
+    internal static CharacterState ReadCharacter(BinaryReader r, bool hasLooks = true)
     {
         var state = new CharacterState((CharacterClass)r.ReadByte(), r.ReadInt32());
         foreach (var kind in Character.Attributes) state = state.With(kind, r.ReadByte());
+        if (hasLooks) state = state with { Looks = ReadLooks(r) };
         Demand(new Character().TryRestore(state), "Nobody could be that.");
         return state;
     }
+
+    internal static Looks ReadLooks(BinaryReader r) => Looks.TryRead(r.ReadUInt64(), out var looks) ? looks : throw new InvalidDataException("Nobody could look like that.");
 
     internal static void WriteChest(BinaryWriter w, Chest chest)
     {

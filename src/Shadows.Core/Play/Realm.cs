@@ -179,6 +179,7 @@ public sealed class Realm
             journey = new Journey(clean, Lands, Claims, id, x, Chests);
             foreach (var (item, count) in Gifts) journey.Gain(item, count);
             journey.Character.Learn(Schooling);
+            journey.Character.Dress(Looks.Of(clean));
         }
         traveller = new Traveller(++_lastId, key, journey, quests);
         _known[key] = Remember(traveller);
@@ -200,7 +201,7 @@ public sealed class Realm
     {
         var (id, x) = Arrivals ?? (Town.Dimension, Town.Middle);
         return t.Journey.Here == id && Math.Abs(Land.Between(x, t.Journey.Body.X)) < 100 && t.Quests is { Finished: 0, Taken.Count: 0 }
-            && Claims.Of(t.Name) is null && Gifts.Count == 0 && t.Journey.Pack.Counts.Count == 0 && t.Journey.Character.Experience == 0;
+            && Claims.Of(t.Name) is null && Gifts.Count == 0 && t.Journey.Pack.Counts.Count == 0 && t.Journey.Character is { Experience: 0, Class: CharacterClass.None };
     }
 
     /// <summary>One tick of one player doing what they want.</summary>
@@ -242,6 +243,8 @@ public sealed class Realm
 
     /// <summary>What someone is, once and for all.</summary>
     public void Choose(Traveller t, CharacterClass who) => t.Journey.Character.TryChoose(who);
+
+    public void Dress(Traveller t, Looks looks) => t.Journey.Character.Dress(looks);
 
     /// <summary>Puts one of someone's points into an attribute.</summary>
     public void Raise(Traveller t, AttributeKind kind) => t.Journey.Character.TryRaise(kind);
@@ -341,7 +344,7 @@ public sealed class Realm
                 yield return new Sighting(other.Id, null, other.Name, other.Journey.Here, other.Journey.Body.X, other.Journey.Body.Feet, other.Journey.Body.Facing)
                 {
                     Health = (float)(other.Journey.Health / other.Journey.Character.FullHealth), Swing = (float)other.Journey.Swing, Grounded = other.Journey.Body.Grounded,
-                    Outfit = Outfit.Of(other.Journey),
+                    Outfit = Outfit.Of(other.Journey), Looks = other.Journey.Character.Looks,
                 };
         foreach (var beast in _herd.All)
             if (Near(beast.Dimension, beast.Body))

@@ -303,6 +303,13 @@ public class HostTests(ITestOutputHelper output)
         Assert.Equal(table["ash"].Journey.Character.State, ash.Journey.Character.State);
         Assert.Equal((CharacterClass.Smith, 10, 0), (ash.Journey.Character.Class, ash.Journey.Character[AttributeKind.Skill], ash.Journey.Character.Unspent));
 
+        Assert.Equal(Looks.Of("ash"), Assert.Single(birch.Others, o => o.Name == "ash").Looks);
+        var looks = Looks.Any(new Random(8));
+        ash.Dress(looks);
+        table.Run(30);
+        Assert.Equal((looks, looks), (ash.Journey.Character.Looks, Assert.Single(birch.Others, o => o.Name == "ash").Looks));
+        Assert.Equal(CharacterClass.Smith, ash.Journey.Character.Class);
+
         table["ash"].Journey.Pack.Add(Tile.Gold, 8);
         ash.Drop(Tile.Gold, 5);
         table.Run(30);

@@ -6,6 +6,8 @@ namespace Shadows.Game.Look;
 internal interface IPanel
 {
     bool IsOpen { get; }
+    /// <summary>It fills the screen, and nothing the keys do reaches the world.</summary>
+    bool IsWhole => false;
     void Open(Journey journey);
     void Close();
     void Draw(Journey journey, View view, in Palette p);
