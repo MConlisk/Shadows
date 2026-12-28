@@ -159,6 +159,7 @@ Add `--mode hardcore` and make it `--example 0` to try breaking in.
 | `docs/manual.html` | The manual for players, with the pictures it shows. Its tables are tested against the rules. | yes |
 | `docs/hosting.md` | How to host a world and join one. | no |
 | `docs/design.md` | What the game is meant to be, and why it is built this way. | no |
+| `CLAUDE.md` | The rule book: what Claude reads before it works on the game. | no |
 
 ```
 dotnet test
