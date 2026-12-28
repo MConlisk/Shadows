@@ -290,7 +290,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
             "X  your weapon, or put it away: left click swings it",
             "C  take out your claim stone, then right click to claim land",
             "K  what you are      I  what you carry      P  your team, and who is here",
-            "V  talk, open a chest or press a button      Z  pick up what is lying here",
+            "V  talk, open something or press a button      Z  pick up what is lying here",
             "B  show the way home, or to town",
             "Enter  speak to others      F11  full screen      Esc  leave",
             "H  hide or show this",

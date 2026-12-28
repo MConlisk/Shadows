@@ -11,6 +11,20 @@ public sealed class Circuit
     public List<Spot> Squares { get; } = [];
     /// <summary>Everything but bare wire: each part that shares a square with it.</summary>
     public List<Spot> Parts { get; } = [];
+    /// <summary>Where its power comes from, or null if no generator touches it.</summary>
+    public Mains? Mains { get; internal set; }
+}
+
+/// <summary>
+/// Wires that share their power. A generator feeds every wire that runs through its square or touches it from outside, so
+/// one can feed several that each have a button of their own.
+/// </summary>
+public sealed class Mains
+{
+    internal Mains() { }
+
+    public List<Circuit> Circuits { get; } = [];
+    public List<Spot> Generators { get; } = [];
 }
 
 /// <summary>
@@ -23,17 +37,22 @@ public sealed class Layout
     private readonly DimensionId _id;
     private readonly Dictionary<Spot, Circuit> _circuits = [];
     private readonly Dictionary<Spot, Track> _tracks = [];
-    private readonly List<Spot> _detectors = [];
+    private readonly List<Spot> _detectors = [], _grinders = [];
+    private readonly List<Mains> _mains = [];
+    private readonly HashSet<Spot> _lit = [];
+    private int? _litAt;
 
     internal Layout(EditBook edits, DimensionId id)
     {
         (_edits, _id) = (edits, id);
-        var wired = new HashSet<Spot>();
+        var (wired, generators) = (new HashSet<Spot>(), new List<Spot>());
         // In order, or what is worked out would hang on the order things were put up in.
         foreach (var (x, row, fitting) in edits.FittingsIn(id).OrderBy(f => (f.X, f.Row)))
         {
             if (fitting.HasWire) wired.Add(new Spot(x, row));
             if (fitting.Part.IsDetector()) _detectors.Add(new Spot(x, row));
+            if (fitting.Part.IsGenerator()) generators.Add(new Spot(x, row));
+            if (fitting.Part == Part.Grinder) _grinders.Add(new Spot(x, row));
         }
         foreach (var start in wired)
         {
@@ -44,13 +63,16 @@ public sealed class Layout
             {
                 circuit.Squares.Add(at);
                 if (PartAt(at.X, at.Row) != Part.None) circuit.Parts.Add(at);
-                foreach (var next in new[] { at with { X = Land.Around(at.X - 1) }, at with { X = Land.Around(at.X + 1) }, at with { Row = at.Row - 1 }, at with { Row = at.Row + 1 } })
+                foreach (var next in Beside(at))
                     if (wired.Contains(next) && _circuits.TryAdd(next, circuit)) queue.Enqueue(next);
             }
         }
+        foreach (var at in generators) Connect(at);
     }
 
     internal IReadOnlyList<Spot> Detectors => _detectors;
+    internal IReadOnlyList<Spot> Grinders => _grinders;
+    internal IReadOnlyList<Mains> AllMains => _mains;
 
     /// <summary>The wire in a square and all that joins it.</summary>
     public Circuit? CircuitAt(Spot at) => _circuits.GetValueOrDefault(Track.Folded(at));
@@ -59,18 +81,43 @@ public sealed class Layout
     /// Whether something in a square is set off. Every button on the wire turns it on if it was off and off if it was
     /// on, like the switches at the top and the bottom of a stair. So does the first detector that notices anything.
     /// </summary>
-    public bool IsOn(Spot at)
+    public bool IsOn(Spot at) => CircuitAt(at) is { } circuit && IsOn(circuit);
+
+    private bool IsOn(Circuit circuit)
     {
-        if (CircuitAt(at) is not { } circuit) return false;
         var (on, noticed) = (false, false);
         foreach (var spot in circuit.Parts)
         {
             var fitting = _edits.FittingAt(_id, spot.X, spot.Row);
             if (!fitting.IsOn) continue;
             if (fitting.Part == Part.Button) on = !on;
-            else noticed = true;
+            else if (fitting.Part.IsDetector()) noticed = true;
         }
         return on != noticed;
+    }
+
+    /// <summary>The generators that have anything to do with a square, and all they feed.</summary>
+    public Mains? MainsAt(Spot at) => CircuitAt(at)?.Mains ?? _mains.Find(m => m.Generators.Contains(Track.Folded(at)));
+
+    /// <summary>What is being made on some wires, and what all the lamps on them that are switched on would take.</summary>
+    public (int Made, int Asked) PowerOf(Mains mains) =>
+        (mains.Generators.Sum(g => _edits.FittingAt(_id, g.X, g.Row) is { IsOn: true } running ? running.Part.Power() : 0), mains.Circuits.Sum(c => LampsOn(c).Count()));
+
+    /// <summary>Every lamp on a wire, if it is switched on. With nothing on the wire to switch it, it always is.</summary>
+    internal IEnumerable<Spot> LampsOn(Circuit circuit) =>
+        circuit.Parts.Exists(p => PartAt(p.X, p.Row).IsSwitch()) && !IsOn(circuit) ? [] : circuit.Squares.Where(s => _edits.At(_id, s.X, s.Row) == Tile.Lamp);
+
+    /// <summary>Whether a lamp with a wire behind it is switched on, and there is power enough to come as far as it. Where there isn't, some shine and the rest stay dark.</summary>
+    public bool IsLit(Spot lamp)
+    {
+        // Asked over and over, and nothing about it changes but when something is put up, taken down or set off.
+        if (_litAt != _edits.Changes)
+        {
+            _litAt = _edits.Changes;
+            _lit.Clear();
+            foreach (var mains in _mains) _lit.UnionWith(mains.Circuits.SelectMany(LampsOn).Take(PowerOf(mains).Made));
+        }
+        return _lit.Contains(Track.Folded(lamp));
     }
 
     /// <summary>All the track that runs through a square.</summary>
@@ -84,4 +131,29 @@ public sealed class Layout
     }
 
     internal Part PartAt(int x, int row) => _edits.FittingAt(_id, x, row).Part;
+
+    /// <summary>Joins a generator to every wire that touches it, and so to whatever else feeds any of them.</summary>
+    private void Connect(Spot generator)
+    {
+        Circuit[] fed = [.. Beside(generator).Prepend(generator).Select(CircuitAt).OfType<Circuit>().Distinct()];
+        Mains[] joined = [.. fed.Select(c => c.Mains).OfType<Mains>().Distinct()];
+        var mains = joined.FirstOrDefault();
+        if (mains is null) _mains.Add(mains = new Mains());
+        foreach (var other in joined.Skip(1))
+        {
+            _mains.Remove(other);
+            mains.Generators.AddRange(other.Generators);
+            foreach (var circuit in other.Circuits) Feed(circuit);
+        }
+        mains.Generators.Add(generator);
+        foreach (var circuit in fed) if (circuit.Mains is null) Feed(circuit);
+
+        void Feed(Circuit circuit)
+        {
+            circuit.Mains = mains;
+            mains.Circuits.Add(circuit);
+        }
+    }
+
+    private static Spot[] Beside(Spot at) => [at with { X = Land.Around(at.X - 1) }, at with { X = Land.Around(at.X + 1) }, at with { Row = at.Row - 1 }, at with { Row = at.Row + 1 }];
 }

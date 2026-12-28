@@ -207,7 +207,7 @@ what the next level is for before paying for it.
 | Advanced work bench | work bench, level 3 | 10 | the same in copper, enhanced copper, iron, enhanced iron, and so on through silver, gold and crystal |
 | Weapon bench | work bench | 6 | swords and spears. Level 1 is wood and stone, then one metal a level, with its enhanced kind |
 | Armor bench | work bench | 6 | helms, mail and boots. Level 1 is hide, then one metal a level, with its enhanced kind |
-| Builder's bench | work bench | 3 | ladders, doors, lamps and back walls; then brick, glass, buttons, wire and the wire cutter; then bound brick and [everything that moves](#buildings-that-move) |
+| Builder's bench | work bench | 3 | ladders, doors, lamps and back walls; then brick, glass, buttons, wire and the wire cutter; then bound brick, [everything that moves](#buildings-that-move) and [what powers it](#power) |
 
 - A bench is upgraded where it stands, and keeps its level when it is dug up and moved.
 - You can work at someone else's bench, if they let you in, but not upgrade it on their land unless you are in their team.
@@ -293,7 +293,7 @@ that touches wire is all one wire.
 | Back wall | something to hang the rest on, where there is no cave or room behind. Anyone can make it |
 | Button | sets off its wire when somebody right clicks it |
 | Detector | does the same by itself while there is someone within five squares. A builder can right click it to change what it looks for: anybody, friends, strangers or beasts |
-| Lamp | wired, it is lit only while its wire is on. Without wire it is always lit |
+| Lamp | wired, it is lit while its wire is on and has [power](#power). Without wire it burns by itself, always |
 
 | What moves | On | What it does |
 |---|---|---|
@@ -329,6 +329,49 @@ the building they stand in.
 after you have moved. The host only has to say when something sets off, stops or is held up.
 
 `--yard` starts you in a house with all of it in, and parts to build more.
+
+## Power
+
+Lamps on a wire and elevators need power, and carts need coal. Drawbridges, gates and everything that spins need neither.
+
+| Makes power | How much | Where |
+|---|---|---|
+| Coal burner | 12 | anywhere, with coal in it. One coal lasts two minutes |
+| Water wheel | 6 | in water, or right beside it |
+| Wind generator | 4 | five squares or more above the ground, with nothing solid over it: on a roof |
+| Solar panel | 3 | with nothing over it but glass, in a dimension where the sun is up: Light 7 or less |
+
+| Takes | How much |
+|---|---|
+| Lamp on a wire | 1, while it is switched on |
+| Elevator | 4, while it moves |
+| Cart | one coal for every 100 squares |
+
+**Touching is enough.** A generator powers every wire that runs through its square or past any side of it. Several wires that touch one generator
+share its power and still have a button each, so one burner can light a whole house room by room.
+
+- When there isn't enough, some lamps are lit and the rest stay dark, and an elevator doesn't set off. Whoever pressed the button is told what is missing.
+- **Coal is only burnt when it is needed.** Wind, sun and water come first, and a burner takes on what they can't. Nobody has to turn it off, and it burns nothing
+  while there is nobody in the dimension.
+- A cart pays for its whole way before it sets off, so it never stops half way for want of coal. Called back early, it gets the rest back.
+- Point at wire with the cutter in hand to see how much power there is on it. Right click a generator and it says what it makes, or why it doesn't.
+- A lamp with no wire goes on burning by itself, as all of them did before there was any power. So does one that rides on something.
+
+**A windmill turns a grinder.** Join a grinder by wire to a wall spinner with sails built on it, out in the open. Every block of the sails helps: a windmill with 24 of them
+grinds one load a second. It goes on while you are away.
+
+| Goes in | Comes out |
+|---|---|
+| 1 stone | 1 sand |
+| 4 deepstone | 1 iron |
+| 1 wood | 2 plant fiber |
+| 1 crystal | 3 glow dust |
+
+The list is `Grinding.All`, one line each. A test checks that nothing comes out heavier than it went in, and that nothing can be made back into what it was ground from.
+
+Burners, grinders and carts are opened with a right click like a chest, on the same terms, and take only what they can use. Dug up, they give back what was in them.
+
+Which lamps are lit is worked out by everyone from what is on the walls, so the host only has to say when a generator starts or stops.
 
 ## Echoes: how a build shows in other dimensions
 
@@ -451,7 +494,7 @@ everywhere, and a test holds its fingerprint. If the land must change, `Land.Ver
 instead of being dropped into the wrong hills.
 
 A save holds everyone who has played there, and not only whoever is there now. Someone who only looked in and left is forgotten.
-Saves from every earlier version still open. Whoever played before there were classes gets 50 experience for each job they had done, and chooses
+Saves from every earlier version still open. In those from before there was power, a wired lamp or an elevator waits for its first generator, and a cart for its first coal. Whoever played before there were classes gets 50 experience for each job they had done, and chooses
 their class when they come back. Whoever played before looks could be chosen wears a hood and cloak until they choose. In those from before the game had many players, whoever plays on that computer is
 the one player they held.
 
@@ -459,7 +502,7 @@ the one player they held.
 
 Working: finding, shifting, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
 quests, beasts, fighting, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, four rows to arrange it in, teams, wire, buttons, detectors and
-everything they move, both modes, hosting, joining, talking, saving.
+everything they move, power, windmills that grind, both modes, hosting, joining, talking, saving.
 
 Not started: hunger, peaceful animals, flowing water, falling sand, sound.
 
@@ -485,6 +528,8 @@ These are placeholders until they are chosen properly:
 - **How buildings move.** The wire cutter and who may use it, wire of copper and plant fiber, the two kinds of track and the two of rotator, what each turns, and that some go a quarter round and back while others keep going, were chosen.
   That a platform stops where wire crosses its track, that spinners need their wire to be on and finish the round when it goes off, what a detector can look for and how far, that anyone can make a back wall, how fast it all goes and
   what it costs are guesses.
+- **How power works.** Coal, wind, sun and water for lamps and elevators, fuel for carts, and a grinder turned by the wind were chosen. That a generator only has to
+  touch a wire, how much each makes and takes, that the fuel is coal, that drawbridges and gates need none, and what the grinder makes of what are guesses.
 - **What is to hand.** Four rows of ten, with Shift, Ctrl, Alt and nothing, was chosen. Where new things go by themselves is a guess.
 - **How much land each quest is worth,** and how many it takes. Now 3 to 12 squares each side a quest, up to 256.
 - **The beasts.** Their kinds, names, strength and homes.

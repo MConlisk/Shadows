@@ -27,6 +27,11 @@ internal static class Icons
         }
         if (item.AsPart is { } part)
         {
+            if (part.IsGenerator() || part == Part.Grinder)
+            {
+                DrawEngine(batch, sheet, part, new Vector2(x, y), 0, fade);
+                return;
+            }
             batch.Draw(sheet.Texture, place, Sheet.Of(part, false), Color.White * fade);
             // The eye of a detector is a hole until something looks out of it.
             if (part.IsDetector()) batch.Draw(sheet.Texture, new Rectangle(x + 6, y + 6, 4, 4), Sheet.White, Sheet.LensOf(part) * fade);
@@ -59,6 +64,20 @@ internal static class Icons
         };
         batch.Draw(sheet.Texture, place, from, ink * fade);
         if (tile.IsOre()) batch.Draw(sheet.Texture, place, Sheet.Ore(0), Sheet.OreColour(tile) * fade);
+    }
+
+    /// <summary>Whatever makes power, or grinds, with what goes round on it so far round.</summary>
+    public static void DrawEngine(SpriteBatch batch, Sheet sheet, Part part, Vector2 at, float turn, float fade = 1)
+    {
+        // A water wheel is held from in front, and the others from behind.
+        if (part == Part.WaterWheel) DrawRotor();
+        batch.Draw(sheet.Texture, at, Sheet.Engine(part), Color.White * fade);
+        if (part != Part.WaterWheel) DrawRotor();
+
+        void DrawRotor()
+        {
+            if (Sheet.Rotor(part) is var (from, hub)) batch.Draw(sheet.Texture, at + hub, from, Color.White * fade, turn, new Vector2(from.Width / 2f), 1, SpriteEffects.None, 0);
+        }
     }
 
     /// <summary>Something in its place on the belt, with how many of it there are left. A place that has run out is dim.</summary>

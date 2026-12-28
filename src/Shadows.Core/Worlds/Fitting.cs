@@ -31,6 +31,16 @@ public enum Part : byte
     WallSpinner = 12,
     /// <summary>On a floor or a ceiling. Goes on turning what stands on it or lies beside it: a revolving door.</summary>
     FloorSpinner = 13,
+    /// <summary>Burns the coal that is put in it, and makes more power than anything else does.</summary>
+    Burner = 14,
+    /// <summary>Makes power in the wind, high up and with nothing over it.</summary>
+    WindGenerator = 15,
+    /// <summary>Makes power in the sun, with nothing over it but glass.</summary>
+    SolarPanel = 16,
+    /// <summary>Makes power in water, or beside it.</summary>
+    WaterWheel = 17,
+    /// <summary>Grinds the raw materials that are put in it, for as long as a windmill on its wire goes round.</summary>
+    Grinder = 18,
 }
 
 public static class Parts
@@ -48,6 +58,24 @@ public static class Parts
     /// <summary>A rotator that goes on a floor or a ceiling, and turns things edge on.</summary>
     public static bool IsUnderfoot(this Part p) => p is Part.FloorRotator or Part.FloorSpinner;
 
+    /// <summary>Something to press, or something that watches: what the rest of a wire does as it is told by.</summary>
+    public static bool IsSwitch(this Part p) => p == Part.Button || p.IsDetector();
+
+    /// <summary>Whether this makes power, for every wire that runs through its square or touches it.</summary>
+    public static bool IsGenerator(this Part p) => p is >= Part.Burner and <= Part.WaterWheel;
+
+    /// <summary>How much it makes while it runs. One lamp takes 1.</summary>
+    public static int Power(this Part p) => p switch { Part.Burner => 12, Part.WindGenerator => 4, Part.SolarPanel => 3, Part.WaterWheel => 6, _ => 0 };
+
+    /// <summary>Whether it is ever anything but off.</summary>
+    internal static bool CanBeOn(this Part p) => p.IsSwitch() || p.IsGenerator() || p == Part.Grinder;
+
+    /// <summary>Whether it stands on something solid, and needs no wall.</summary>
+    public static bool Stands(this Part p) => p is Part.GroundTrack or Part.Grinder || p.IsGenerator();
+
+    /// <summary>Whether a wall is enough to hold it up.</summary>
+    public static bool Hangs(this Part p) => p is Part.WindGenerator or Part.WaterWheel || !(p.Stands() || p.IsUnderfoot());
+
     /// <summary>What this is once it is off the wall.</summary>
     public static Part Yield(this Part p) => p.IsDetector() ? Part.Detector : p;
 
@@ -55,13 +83,13 @@ public static class Parts
     public static Part Next(this Part detector) => detector == Part.BeastDetector ? Part.Detector : detector + 1;
 
     /// <summary>Whether this can be carried about, as a thing. A detector is one thing whatever it is set to look for.</summary>
-    public static bool IsThing(this Part p) => p is > Part.None and <= Part.Detector or Part.WallSpinner or Part.FloorSpinner;
+    public static bool IsThing(this Part p) => p is > Part.None and <= Part.Detector or >= Part.WallSpinner and <= Part.Grinder;
 
     /// <summary>Whether nothing but a builder can put this up. Anyone can manage a wall.</summary>
     public static bool IsForBuilders(this Part p) => p != Part.BackWall;
 
     /// <summary>Seconds to take off a wall with bare hands.</summary>
-    public static float DigTime(this Part p) => p switch { Part.Wire => 0.06f, Part.BackWall => 0.2f, _ => 0.4f };
+    public static float DigTime(this Part p) => p switch { Part.Wire => 0.06f, Part.BackWall => 0.2f, Part.Grinder => 0.8f, _ => p.IsGenerator() ? 0.8f : 0.4f };
 }
 
 /// <summary>Everything in one square that isn't what fills it, in one byte: a wall, a part, and a wire in front.</summary>
@@ -74,7 +102,7 @@ public readonly record struct Fitting(byte Code)
     public bool HasWire => (Code & Wired) != 0;
     /// <summary>Someone put a wall up here.</summary>
     public bool HasWall => (Code & Walled) != 0;
-    /// <summary>A button that is pressed in, or a detector that notices something.</summary>
+    /// <summary>A button that is pressed in, a detector that notices something, or a generator or a grinder that is running.</summary>
     public bool IsOn => (Code & On) != 0;
 
     public static Fitting Of(Part part, bool hasWire = false, bool hasWall = false) =>
@@ -89,5 +117,5 @@ public readonly record struct Fitting(byte Code)
     private Fitting Set(int flag, bool on) => new((byte)(on ? Code | flag : Code & ~flag));
 
     /// <summary>Whether a byte from a save or a stranger is anything that could be in a square.</summary>
-    internal bool IsSound => !IsNothing && Enum.IsDefined(Part) && Part is not (Part.Wire or Part.BackWall) && (!IsOn || Part == Part.Button || Part.IsDetector());
+    internal bool IsSound => !IsNothing && Enum.IsDefined(Part) && Part is not (Part.Wire or Part.BackWall) && (!IsOn || Part.CanBeOn());
 }

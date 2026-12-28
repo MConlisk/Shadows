@@ -46,8 +46,8 @@ internal static class Words
         NoticeKind.Found => $"You pick up {(n.A == 1 ? "some of " : "")}{(n.Who == you ? "your" : $"{n.Who}'s")} things{(n.A == 1 ? ", all that you can carry" : "")}.",
         NoticeKind.Spilled => "You can't carry it all. The rest is at your feet: Z picks things up, I shows what you carry.",
         NoticeKind.Levelled => $"You are level {n.A} now, with points to spend. Press K.",
-        NoticeKind.Emptied => n.A == 1 ? "You have what the half that is left has no room for." : "You have what was in the chest.",
-        NoticeKind.Robbed => $"{n.Who} has broken open a chest of yours, and taken what fell out!",
+        NoticeKind.Emptied => n.A == 1 ? "You have what the half that is left has no room for." : "You have what was in it.",
+        NoticeKind.Robbed => $"{n.Who} has broken open something of yours, and taken what was in it!",
         NoticeKind.Unwired => n.A == 1 ? "The wire from that button doesn't run to anything it could set off." : "That button isn't wired to anything. A builder can lay wire, with a wire cutter in hand.",
         NoticeKind.NoRoom => (MachineKind)n.A switch
         {
@@ -55,6 +55,13 @@ internal static class Words
             MachineKind.Vane => "There isn't room for what is on that wire to go round. It needs as much on the other side.",
             _ => "There isn't room for what is on that wire to swing, up or down.",
         },
+        NoticeKind.NoPower => n.A switch
+        {
+            0 => $"There is no power for it. A generator has to touch its wire: a {Of(Part.Burner)}, {Of(Part.WindGenerator)}, {Of(Part.SolarPanel)} or {Of(Part.WaterWheel)}.",
+            1 => "There is no power for it. Nothing that is wired to it can run: a burner needs coal, and the others need wind, sun or water.",
+            _ => $"There isn't power enough. All that is wired to it can make {n.B}, a lamp takes 1, and an elevator needs {Upkeep.Lift} to spare.",
+        },
+        NoticeKind.NoFuel => $"The cart hasn't the coal to come. It needs {n.A} more: right click the cart to put it in.",
         NoticeKind.Noticing => (Part)n.A switch
         {
             Part.FriendDetector => "It looks for you and your team now, and nobody else.",
@@ -88,6 +95,10 @@ internal static class Words
         Part.FloorRotator => "floor rotator",
         Part.WallSpinner => "wall spinner",
         Part.FloorSpinner => "floor spinner",
+        Part.Burner => "coal burner",
+        Part.WindGenerator => "wind generator",
+        Part.SolarPanel => "solar panel",
+        Part.WaterWheel => "water wheel",
         _ when part.IsDetector() => "detector",
         _ => part.ToString().ToLowerInvariant(),
     };
@@ -232,6 +243,11 @@ internal static class Words
                 Part.WallSpinner => "keeps what is on it going round: a windmill",
                 Part.FloorSpinner => "keeps what is on it going round: a revolving door",
                 Part.Button => "on a wall: sets off whatever its wire runs to",
+                Part.Burner => $"makes {part.Power()} power from coal, for lamps and elevators",
+                Part.WindGenerator => $"makes {part.Power()} power from the wind, {Upkeep.Windy} squares up or more",
+                Part.SolarPanel => $"makes {part.Power()} power wherever the sun shines on it",
+                Part.WaterWheel => $"makes {part.Power()} power in water, or beside it",
+                Part.Grinder => "grinds stone and more, for as long as a windmill turns it",
                 _ => "sets off its wire by itself when anybody comes near",
             };
         if (item.AsTile is { } tile)
@@ -244,7 +260,8 @@ internal static class Words
                 Tile.BoundBrick => $"takes {tile.DigTime() / Tile.Stone.DigTime():0.#} times as long as stone to break",
                 Tile.Glass => "lets the light in",
                 Tile.Platform => "runs on wall track, with whatever is built on it",
-                Tile.Cart => "runs on ground track, with whatever is built on it",
+                Tile.Cart => "runs on ground track and on coal, with whatever is built on it",
+                Tile.Coal => "for the better metals, for burners and for carts",
                 Tile.Chest => $"keeps {Chest.PlacesEach} piles of {Chest.Pile}. Two side by side become one",
                 _ => tile.Bench()?.Station switch
                 {
@@ -252,7 +269,7 @@ internal static class Words
                     Station.AdvancedBench => "metal tools",
                     Station.WeaponBench => "swords and spears",
                     Station.ArmorBench => "helms, mail and boots",
-                    Station.BuilderBench => "bricks, glass, doors, lamps, and what buildings move by",
+                    Station.BuilderBench => "bricks, glass, lamps, power, and what buildings move by",
                     _ => "",
                 },
             };
@@ -281,7 +298,12 @@ internal static class Words
         { AsPart: Part.WallTrack } => "It goes on a wall, up and down or along. Set a platform on it, and wire it wherever that should stop.",
         { AsPart: Part.GroundTrack } => "It goes over the ground, steps and all. Set a cart on it, and wire it wherever that should stop.",
         { AsTile: Tile.Platform } => "Right click wall track with it. More beside it makes it wider, and what you build on it goes along. Hold S to build past it.",
-        { AsTile: Tile.Cart } => "Right click ground track with it. More beside it makes it longer, and what you build on it goes along. Hold S to build past it.",
+        { AsTile: Tile.Cart } => "Right click ground track with it, and then the cart to put coal in. What you build on it goes along. Hold S to build past it.",
+        { AsPart: Part.Burner } => "Stand it against a wire and right click it to put coal in. It powers the lamps and elevators on every wire that touches it.",
+        { AsPart: Part.WindGenerator } => $"It wants open sky over it, and to be {Upkeep.Windy} squares off the ground. On a roof is best. It powers every wire that touches it.",
+        { AsPart: Part.SolarPanel } => "It wants the sun, with nothing over it but glass. It powers every wire that touches it.",
+        { AsPart: Part.WaterWheel } => "It goes in water or beside it. It powers every wire that touches it.",
+        { AsPart: Part.Grinder } => "Run a wire from it to a windmill: a wall spinner in the open, with sails built on it. Then right click it to put stone in.",
         { AsPart: Part.WallRotator } => "On a wall, it swings what you build on it a quarter round, and back. Hold S to build past it.",
         { AsPart: Part.FloorRotator } => "It goes on a floor or a ceiling. What you build on it turns like a door, and beside it like a hatch.",
         { AsPart: Part.WallSpinner } => $"On a wall, what you build on it goes round while its wire is on. Keep the whole circle clear, {Machine.WheelReach} squares out at most.",
@@ -300,6 +322,7 @@ internal static class Words
         { AsPart: Part.WallTrack or Part.GroundTrack } when isHeld => "Track has two ends. It can't fork, or run into itself.",
         { AsPart: Part.GroundTrack } => "Ground track has to lie on something solid.",
         { AsPart: Part.FloorRotator or Part.FloorSpinner } => isHeld ? null : $"A {Of(item)} goes on a floor or a ceiling.",
+        { AsPart: { } part } when part.Stands() => isHeld ? null : $"A {Of(part)} has to stand on something solid{(part.Hangs() ? ", or hang on a wall" : "")}.",
         { AsPart: { } part } => isHeld ? null : $"{(part.IsTrack() ? "Wall track" : $"A {Of(part)}")} needs a wall to hang on. Put a back wall there first.",
         { AsTile: Tile.Platform } => "A platform goes on wall track, or beside another platform.",
         { AsTile: Tile.Cart } => "A cart goes on ground track. More of it goes beside it, with track under that too.",
@@ -308,16 +331,73 @@ internal static class Words
 
     public static string InFront(Part part) => $"Nothing can go in front of {(part.IsTrack() ? Of(part) : $"a {Of(part)}")}. Dig that up first.";
 
+    /// <summary>What a generator is doing, or what keeps it from doing anything.</summary>
+    /// <param name="power">What is made and asked for on the wires it touches. Null if it touches none.</param>
+    public static string Running(Part part, bool isOn, Idle idle, (int Made, int Asked)? power) => idle switch
+    {
+        Idle.Covered => part == Part.SolarPanel ? "Something over it keeps the sun off." : "Something over it keeps the wind off.",
+        Idle.TooLow => $"There is no wind so near the ground. It has to be {Upkeep.Windy} squares up.",
+        Idle.TooDark => $"The sun never comes up here. It does where Light is {Upkeep.LastDay} or less.",
+        Idle.Dry => "There is no water to turn it. It has to be in some, or right beside it.",
+        Idle.Still => "Nothing is turning it. It needs a windmill on its wire: a wall spinner with sails, going round in the open.",
+        _ when power is null => $"It has all it needs here, but it touches no wire. It would make {part.Power()}.",
+        _ when !isOn => $"It has all it needs here. It makes {part.Power()}, for every wire that touches it.",
+        _ => $"It makes {part.Power()}. {Balance(power.Value.Made, power.Value.Asked)}",
+    };
+
+    /// <summary>How things stand with the power on some wires.</summary>
+    public static string Balance(int made, int asked) => $"On these wires there is {made} power, and the lamps that are on take {asked}.";
+
+    /// <summary>What has been opened.</summary>
+    public static string Of(Chest chest) => chest.Kind switch
+    {
+        StoreKind.Burner => Of(Part.Burner),
+        StoreKind.Grinder => Of(Part.Grinder),
+        StoreKind.Cart => "coal for the cart",
+        _ => chest.IsDouble ? "double chest" : "chest",
+    };
+
+    /// <summary>What something that has things put in it is doing with them, and whether it is. A chest does nothing.</summary>
+    public static (string Words, bool IsRunning)? Doing(Chest chest, Journey journey)
+    {
+        var at = new Spot(chest.X, chest.Row);
+        var isOn = journey.FittingAt(at).IsOn;
+        switch (chest.Kind)
+        {
+            case StoreKind.Burner:
+                var power = journey.PowerAt(at);
+                return (isOn && power is var (made, asked) ? $"It is burning. {Balance(made, asked)}"
+                    : chest.Holds.Count == 0 ? $"It has no coal. One lasts {Upkeep.CoalTime / 60} minutes, and makes {Part.Burner.Power()} power."
+                    : power is null ? "It touches no wire." : "It is ready, and burns when it is needed.", isOn);
+            case StoreKind.Grinder:
+                var idle = journey.WhyIdle(at, Part.Grinder);
+                var raw = Grinding.All.Where(g => chest.Holds.GetValueOrDefault(g.Raw) >= g.Takes).ToArray();
+                return (isOn ? "It is grinding." : idle != Idle.None ? Running(Part.Grinder, isOn, idle, null)
+                    : raw.Length == 0 ? "It turns, with nothing in it to grind." : raw.All(g => chest.RoomFor(g.Makes) < g.Count) ? "It has no room left for what it makes." : "It is turning.", isOn);
+            case StoreKind.Cart:
+                return ($"One coal takes it {Upkeep.CoalWay} squares.", false);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Why something won't go in.</summary>
+    public static string Refuses(StoreKind kind) => kind == StoreKind.Grinder
+        ? $"It grinds only {string.Join(", ", Grinding.All.SkipLast(1).Select(g => Of(g.Raw)))} and {Of(Grinding.All[^1].Raw)}." : "It takes only coal.";
+
+    /// <summary>What comes of grinding something.</summary>
+    public static string Ground(Grinding g) => $"{Some(g.Raw, g.Takes)} makes {Some(g.Makes, g.Count)}";
+
     /// <summary>Why a button does nothing.</summary>
     public static string Unanswered(Stronghold land) => $"This is {Whose(land)} land, and nothing on it answers to you.";
 
-    /// <summary>Who can get at what is in a chest.</summary>
+    /// <summary>Who can get at what is in a chest, or in anything else.</summary>
     public static string Keeping(Stronghold? land, Mode mode, bool hasTeam) => land is null ? "This is wild land, so anyone can open it."
         : mode == Mode.Hardcore ? $"It opens only to you{(hasTeam ? " and your team" : "")}, but anyone can break it." : $"Nobody {(hasTeam ? "outside your team" : "else")} can open it or break it.";
 
-    /// <summary>Why a chest won't open.</summary>
+    /// <summary>Why a chest won't open, or anything else that has things in it.</summary>
     public static string Shut(Stronghold land, Mode mode) =>
-        $"This is {Whose(land)} land, and chests here open to nobody else.{(mode == Mode.Hardcore ? " You could break it." : "")}";
+        $"This is {Whose(land)} land, and nothing on it opens to anybody else.{(mode == Mode.Hardcore ? " You could break it." : "")}";
 
     /// <summary>Everyone who has a stone in it, while that is short enough to say.</summary>
     public static string Whose(Stronghold land) => land.Claims.Count switch
@@ -390,6 +470,9 @@ internal static class Words
         "Two claim stones side by side hold as much as both. Press P and find somebody to team up with. Set yours to the east of theirs and the land grows east, to the west and it grows west.",
         "Dig up grass and you'll find tough stems in it. Wind copper round those and that's wire. It takes a builder to lay it, and a builder to see it.",
         "A builder can hang a platform on a track and ride it, swing a bridge down and turn a gate edge on. Wire them all to one button, or to something that watches for you.",
+        "Wire carries nothing by itself. Stand a burner against it and feed it coal, or put wind, sun or water to work. A lamp takes a little of it, and an elevator a lot.",
+        "Hang sails on a wall spinner, out where the wind is, and wire a grinder to it. Stone comes out as sand, and there's iron in deepstone if you've enough of it.",
+        "A cart goes nowhere on an empty belly. Put coal in it, and it's a hundred squares for every lump.",
         "What you build throws echoes. One click away it's all still there, two and it's half a cave, and by five there's nothing. Follow an echo and you'll find who built it.",
         "Anyone you can see through is standing in another dimension. The fainter they are, the more clicks away.",
         "Armor wants hide, and tuskers and hounds have it. Shell comes from skitters and husks. Whatever you carry, you're wearing the best of it you're able to.",

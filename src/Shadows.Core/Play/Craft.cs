@@ -9,7 +9,7 @@ public sealed record Recipe(Station At, int Level, Item Makes, int Count, IReadO
 {
     /// <summary>How much skill it asks of whoever makes it.</summary>
     public int Skill => Makes == Item.Cutter ? Grade.Copper.Asks() : Makes.AsGear is var (_, grade) ? grade.Asks()
-        : Makes.AsPart is Part.Wire or Part.Button ? Grade.Copper.Asks() : IsWorking ? Grade.Iron.Asks()
+        : Makes.AsPart is Part.Wire or Part.Button or Part.Burner ? Grade.Copper.Asks() : IsWorking ? Grade.Iron.Asks()
         : Makes.AsTile switch { Tile.Glass => Grade.Copper.Asks(), Tile.BoundBrick => Grade.Iron.Asks(), _ => 0 };
 
     /// <summary>It is for buildings that work, which are a builder's business from beginning to end.</summary>
@@ -131,6 +131,11 @@ public static class Craft
         new(Station.BuilderBench, 3, Part.FloorRotator, 1, [(Tile.Iron, 4), (Tile.Copper, 2)]),
         new(Station.BuilderBench, 3, Part.WallSpinner, 1, [(Tile.Iron, 4), (Tile.Copper, 4)]),
         new(Station.BuilderBench, 3, Part.FloorSpinner, 1, [(Tile.Iron, 4), (Tile.Copper, 4)]),
+        new(Station.BuilderBench, 2, Part.Burner, 1, [(Tile.Stone, 12), (Tile.Copper, 4)]),
+        new(Station.BuilderBench, 3, Part.WindGenerator, 1, [(Tile.Wood, 6), (Tile.Iron, 2), (Tile.Copper, 4)]),
+        new(Station.BuilderBench, 3, Part.SolarPanel, 1, [(Tile.Glass, 4), (Tile.Silver, 2), (Tile.Copper, 2)]),
+        new(Station.BuilderBench, 3, Part.WaterWheel, 1, [(Tile.Wood, 10), (Tile.Iron, 2), (Tile.Copper, 4)]),
+        new(Station.BuilderBench, 3, Part.Grinder, 1, [(Tile.Stone, 12), (Tile.Iron, 4)]),
     ];
 
     private static IEnumerable<Recipe> OfGear(Station station)

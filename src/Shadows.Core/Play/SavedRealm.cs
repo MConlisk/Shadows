@@ -9,9 +9,9 @@ public static class SavedRealm
 {
     /// <summary>"SHW", and after it a digit for the version. After the ninth come whatever characters follow.</summary>
     private const uint Mark = 0x574853;
-    private const int Version = 10;
+    private const int Version = 11;
     /// <summary>The version that first had each of these. Before stones a claim was a whole dimension, with no spot to put one on.</summary>
-    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6, Appearances = 7, Teams = 8, Machines = 9, Belts = 10;
+    private const int Stones = 2, ManyPlayers = 3, Modes = 4, Chests = 5, Characters = 6, Appearances = 7, Teams = 8, Machines = 9, Belts = 10, Stores = 11;
     /// <summary>What a job done before there was anything to learn from it counts for now.</summary>
     private const int OldJob = 50;
     private const int Most = 1 << 24;
@@ -144,15 +144,21 @@ public static class SavedRealm
             }
             for (var n = version >= Chests ? Count(r) : 0; n > 0; n--)
             {
-                var chest = ReadChest(r);
+                var chest = ReadChest(r, version >= Stores);
                 if (!chest.IsDouble && realm.Lands.CarriedAt(chest.Dimension, new Spot(chest.X, chest.Row)) is var (machine, off))
                 {
-                    Demand(machine.Pieces[off] == Tile.Chest && realm.Chests.Restore(chest, machine.Number, off), "There is no chest where one was filled.");
+                    var rides = chest.Kind switch { StoreKind.Chest => machine.Pieces[off] == Tile.Chest, StoreKind.Cart => machine.Kind == MachineKind.Cart && off == Machine.First, _ => false };
+                    Demand(rides && realm.Chests.Restore(chest, machine.Number, off), "There is no chest where one was filled.");
                     continue;
                 }
-                var stands = chest.IsDouble
-                    ? edits.At(chest.Dimension, chest.X, chest.Row) == Tile.ChestWest && edits.At(chest.Dimension, chest.X + 1, chest.Row) == Tile.ChestEast
-                    : edits.At(chest.Dimension, chest.X, chest.Row) == Tile.Chest;
+                var stands = chest.Kind switch
+                {
+                    StoreKind.Burner => edits.FittingAt(chest.Dimension, chest.X, chest.Row).Part == Part.Burner,
+                    StoreKind.Grinder => edits.FittingAt(chest.Dimension, chest.X, chest.Row).Part == Part.Grinder,
+                    StoreKind.Cart => false,
+                    _ when chest.IsDouble => edits.At(chest.Dimension, chest.X, chest.Row) == Tile.ChestWest && edits.At(chest.Dimension, chest.X + 1, chest.Row) == Tile.ChestEast,
+                    _ => edits.At(chest.Dimension, chest.X, chest.Row) == Tile.Chest,
+                };
                 Demand(stands && realm.Chests.Restore(chest), "There is no chest where one was filled.");
             }
             for (var n = version >= Teams ? Count(r) : 0; n > 0; n--)
@@ -232,11 +238,16 @@ public static class SavedRealm
         w.Write(chest.X);
         w.Write(chest.Row);
         w.Write(chest.IsDouble);
+        w.Write((byte)chest.Kind);
         WritePack(w, chest.List);
     }
 
-    internal static Chest ReadChest(BinaryReader r) =>
-        Chest.From(Id(r), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), ReadPack(r)) ?? throw new InvalidDataException("No chest could hold that.");
+    /// <param name="hasKind">Before there were burners and grinders there was nothing but chests, and nothing was said about it.</param>
+    internal static Chest ReadChest(BinaryReader r, bool hasKind = true)
+    {
+        var (id, x, row, isDouble, kind) = (Id(r), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), hasKind ? (StoreKind)r.ReadByte() : StoreKind.Chest);
+        return Chest.From(id, x, row, isDouble, ReadPack(r), kind) ?? throw new InvalidDataException("No chest could hold that.");
+    }
 
     internal static void WriteMachine(BinaryWriter w, Machine machine, Motion motion)
     {

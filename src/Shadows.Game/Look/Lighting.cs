@@ -49,6 +49,7 @@ internal sealed class Lighting(GraphicsDevice device) : IDisposable
                 _keep[at] = tile.IsDark() ? ThroughRock : tile == Tile.Water ? ThroughWater : ThroughAir;
                 if ((row < column.Surface && !column.IsIndoors(row)) || (row < sky && row < column.Surface + 24)) _light[at] = row < column.Surface ? sun : sun * MathF.Pow(0.96f, row - column.Surface);
                 if (GlowOf(tile) is { } glow && (tile != Tile.Lamp || journey.IsLit(new Spot(x, row)))) _light[at] = Light.Max(_light[at], glow);
+                if (column.FittingAt(row) is { Part: Part.Burner, IsOn: true } && tile.IsOpen()) _light[at] = Light.Max(_light[at], LanternAt(0.85f));
             }
         }
         foreach (var (x, row) in shades)

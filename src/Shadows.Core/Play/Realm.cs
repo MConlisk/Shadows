@@ -69,6 +69,10 @@ public enum NoticeKind : byte
     Noticing,
     /// <summary>You pressed a button, and what it should turn hasn't the room to. A: which <see cref="MachineKind"/> it is.</summary>
     NoRoom,
+    /// <summary>You pressed a button, and there isn't the power for what it sets off. A: 0 if no generator is wired to it, 1 if none of them can run, 2 if they can't make enough. B: how much they can.</summary>
+    NoPower,
+    /// <summary>You pressed a button, and a cart hasn't the coal to come. A: how much more it needs.</summary>
+    NoFuel,
 }
 
 /// <summary>How someone stands with you.</summary>
@@ -139,6 +143,7 @@ public sealed class Realm
     private readonly List<Bundle> _bundles = [];
     private readonly Herd _herd;
     private readonly Machinery _machinery;
+    private readonly Engines _engines;
     private int _lastId, _lastBundle, _comings;
 
     public Realm(ulong seed = Universe, EditBook? edits = null, ClaimBook? claims = null, int roomy = Lands.Roomy, Random? random = null, Mode mode = Mode.Normal)
@@ -147,7 +152,8 @@ public sealed class Realm
         Claims.Mode = mode;
         Lands = new Lands(new Land(seed), Edits, Claims, roomy);
         _herd = new Herd(Lands, Claims, random ?? new Random());
-        _machinery = new Machinery(Lands, Claims);
+        _engines = new Engines(Lands, Chests);
+        _machinery = new Machinery(Lands, Claims, _engines);
     }
 
     public ulong Seed { get; }
@@ -292,6 +298,7 @@ public sealed class Realm
             if (t.Journey.Fallen > 0) Fall(t);
         _machinery.Signal(_journeys, _herd.All);
         if (_machinery.IsRunning) _machinery.Step([.. _journeys.Select(j => j.AsPassenger), .. _herd.All.Select(b => new Passenger(b.Body, b.Dimension, (x, row) => Lands.At(b.Dimension, x)[row]))], dt);
+        _engines.Step(_journeys.Select(j => j.Here), dt);
     }
 
     /// <summary>What someone is, once and for all.</summary>
@@ -351,7 +358,14 @@ public sealed class Realm
         if (t.Journey.TryUpgrade(station) is { } level) Told?.Invoke(t, new(NoticeKind.Upgraded, A: (int)station, B: level));
     }
 
-    /// <summary>Opens the chest at a spot for someone, or with no spot, shuts the one they have open.</summary>
+    /// <summary>Puts something in whatever stands at a spot to keep it in, for a world that is made ready before anybody comes.</summary>
+    public void Stock(DimensionId id, Spot at, Item item, int count)
+    {
+        if (Chests.Of(Lands, id, at) is not { } store || !store.Takes(item)) throw new ArgumentException($"There is nothing at {at} that would keep {item}.", nameof(at));
+        store.Add(item, count);
+    }
+
+    /// <summary>Opens the chest at a spot for someone, or whatever else has things put in it, or with no spot, shuts the one they have open.</summary>
     public void Open(Traveller t, Spot? at) => t.Journey.Open(at);
 
     /// <summary>Presses a button for someone, or has a detector look for something else.</summary>

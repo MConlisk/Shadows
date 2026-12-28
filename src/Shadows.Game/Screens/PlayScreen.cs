@@ -139,7 +139,7 @@ internal sealed class PlayScreen : IScreen
             },
             Talk = _talking is { } trade ? Conversation(trade, guest, lands.Town) : null,
             Said = [.. _said.TakeLast(12).Select(s => (s.Who, s.Words, _draft is not null ? 1f : (float)Math.Clamp(SaidTime - (_time - s.At), 0, 1))).Where(s => s.Item3 > 0)],
-            Draft = _draft, Message = claim is var (outcome, land) ? Words.Foreseen(outcome, land, guest.Named) : _message, Waiting = guest.Company.FirstOrDefault(p => p.Bond == Bond.AskedYou && !(p.HasTeam && journey.Team.Count > 0)).Name, FelledBy = _felledBy, Help = _help,
+            Draft = _draft, Message = claim is var (outcome, land) ? Words.Foreseen(outcome, land, guest.Named) : _message ?? AboutWire(journey, aim), Waiting = guest.Company.FirstOrDefault(p => p.Bond == Bond.AskedYou && !(p.HasTeam && journey.Team.Count > 0)).Name, FelledBy = _felledBy, Help = _help,
             Speed = _showSpeed ? $"{1 / _frameTime:0} frames a second. Column {journey.Body.Column}, row {journey.Body.Feet:0}. Put right {guest.Corrections} times." : null,
         }, Stage.Scene.PaletteOf, dt);
     }
@@ -181,7 +181,7 @@ internal sealed class PlayScreen : IScreen
         else guest.PutIn(item, count);
     }
 
-    /// <summary>Opens a chest, presses a button or sets a detector that was clicked on, or says why it won't.</summary>
+    /// <summary>Opens a chest, presses a button or sets a detector that was clicked on, or says why it won't. A generator says how it is doing.</summary>
     private void TryUse(Guest guest, Journey journey, Spot spot)
     {
         if (!Near(journey, spot) || journey.Fallen > 0) return;
@@ -192,7 +192,8 @@ internal sealed class PlayScreen : IScreen
             guest.Open(spot);
         }
         else if (journey.CanWork(spot)) guest.Work(spot);
-        else if (journey.TileAt(spot.X, spot.Row).IsChest() && land is not null) Say(Words.Shut(land, guest.Mode));
+        else if (journey.StoreAt(spot) is not null && land is not null) Say(Words.Shut(land, guest.Mode));
+        else if (part.IsGenerator()) Say(Running(journey, spot, part));
         else if (part != Part.Button && !part.IsDetector()) return;
         else if (land is not null && !journey.IsTheirs(land)) Say(Words.Unanswered(land));
         else if (part.IsDetector() && !journey.Character.IsBuilder) Say("Only a builder can change what a detector looks for.");
@@ -204,15 +205,18 @@ internal sealed class PlayScreen : IScreen
         var (column, fitting) = (journey.ColumnAt(spot.X), journey.FittingAt(spot));
         if (item == Item.Cutter) return fitting.HasWire ? null : Words.WhyNot(item, journey.Has(Part.Wire) > 0);
         if (journey.Has(item) == 0 || !column[spot.Row].IsOpen() || (item.AsTile is not null && journey.Body.Covers(spot))) return null;
-        // It is there now, or something else that can be seen is.
-        if (fitting.Part != Part.None) return item.AsTile is null ? null : Words.InFront(fitting.Part);
-        return Words.WhyNot(item, item.AsPart switch
-        {
-            Part.GroundTrack => column[spot.Row + 1].IsSolid(),
-            Part.FloorRotator or Part.FloorSpinner => column[spot.Row + 1].IsSolid() || column[spot.Row - 1].IsSolid(),
-            _ => column.HasWall(spot.Row),
-        });
+        // It is there now, or something else that can be seen is. A generator that will never run where it is says so at once.
+        if (fitting.Part.IsGenerator() && journey.StoreAt(spot) is null) return Running(journey, spot, fitting.Part);
+        if (fitting.Part != Part.None) return item.AsTile is null || journey.StoreAt(spot) is not null || journey.CanWork(spot) ? null : Words.InFront(fitting.Part);
+        var (isOnFloor, isUnderRoof) = (column[spot.Row + 1].IsSolid(), column[spot.Row - 1].IsSolid());
+        return Words.WhyNot(item, item.AsPart is not { } part || (part.Hangs() && column.HasWall(spot.Row)) || (part.Stands() && isOnFloor) || (part.IsUnderfoot() && (isOnFloor || isUnderRoof)));
     }
+
+    private static string Running(Journey journey, Spot spot, Part part) => Words.Running(part, journey.FittingAt(spot).IsOn, journey.WhyIdle(spot, part), journey.PowerAt(spot));
+
+    /// <summary>What there is to know about the wire somebody with a wire cutter in hand is pointing at.</summary>
+    private static string? AboutWire(Journey journey, Spot? aim) =>
+        journey.IsWiring && aim is { } spot && journey.FittingAt(spot).HasWire && journey.PowerAt(spot) is var (made, asked) ? Words.Balance(made, asked) : null;
 
     /// <summary>Asks for whatever was chosen in the panel that is open.</summary>
     private void Choose(Guest guest, Journey journey, IPanel panel)

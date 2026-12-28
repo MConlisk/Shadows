@@ -74,7 +74,7 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         for (var x = left; x < left + wide; x++) DrawColumn(sights, view, x, top, tall);
         // Wider than its square, so the squares either side have to be there first.
         foreach (var (x, row, bench) in _benches) _blocks.Draw(bench, 0, 0, default, MiddleOf(view, x, row), new Pose());
-        _works.DrawParts(journey, view, left, top, wide, tall);
+        _works.DrawParts(journey, view, left, top, wide, tall, time);
         _works.DrawMachines(journey, view, PaletteOf, IsStoodIn);
         foreach (var (who, x, clarity) in villagers)
             DrawPerson(view, x, who.Row, body.X < x ? -1 : 1, 0, LooksOf(who.Trade), clarity);
@@ -100,7 +100,7 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
             var ground = journey.ColumnAt(left + n).Surface * U - view.Corner.Y;
             if (p.HazeDepth > 0) batch.Draw(sheet.Texture, new Rectangle((left + n) * U - view.Corner.X, ground - 260, U, 260), Sheet.Fade, p.Haze * (p.HazeDepth * 0.7f));
         }
-        _works.DrawGlow(journey, view, left, top, wide, tall);
+        _works.DrawGlow(journey, view, left, top, wide, tall, time);
         for (var x = left; x < left + wide; x++) DrawBorder(sights, view, x);
         var (heaps, canPickUp) = (new List<Sighting>(), false);
         foreach (var (who, clarity) in others)

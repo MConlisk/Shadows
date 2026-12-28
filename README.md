@@ -41,6 +41,8 @@ strangers. The wire that joins them shows only to a builder with a wire cutter i
 
 ![A drawbridge on its way up, a windmill going round, an elevator, and the wire that joins it all](docs/works.png)
 
+Coal, wind, sun and water power the lamps and elevators, carts run on coal, and a windmill grinds stone into sand.
+
 Four rows of ten things are always at your fingertips, arranged however you like: one for building, say, one for fighting and one
 for machines:
 
@@ -87,9 +89,10 @@ on your own computer or on a server online.
 | T | make things, at whatever benches are near. U upgrades a bench, Tab goes to the next one, Shift makes five |
 | X | take out your weapon, or put it away. With it in hand, left click swings it |
 | C, then right click | set down your claim stone: the land around it is yours. Dig it up to move it. Set beside a teammate's, it adds to theirs |
-| Right click on a chest, or V beside one | open it. Click a thing to move a pile of it across, right click to move one, Shift and click to move them all |
+| Right click on a chest, or V beside one | open it, or a coal burner, a grinder or a cart, to put in what it runs on. Click a thing to move a pile of it across, right click to move one, Shift and click to move them all |
 | Right click on a button, or V near one | press it. A builder can right click a detector to change what it looks for |
-| Left click and right click, with a wire cutter in hand | lay wire, take it up |
+| Left click and right click, with a wire cutter in hand | lay wire, take it up. Point at wire to see how much power is on it |
+| Right click on a generator | see how much power it makes, or why it doesn't |
 | S, held while building | keep a block from joining whatever moves beside it |
 | V | in town, talk to whoever is beside you, for work or advice. Talking to them again hands in what you have done |
 | G | in a normal world, be let out of someone else's land |

@@ -118,7 +118,7 @@ public readonly record struct Item : IComparable<Item>
             Tile.Platform or Tile.Cart => 3,
             _ => tile.IsBench() ? 20 : 4,
         },
-        { AsPart: { } part } => part.IsRotator() ? 8 : 1,
+        { AsPart: { } part } => part.IsRotator() || part.IsGenerator() || part == Part.Grinder ? 8 : 1,
         _ => 1,
     };
 

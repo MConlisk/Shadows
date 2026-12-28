@@ -25,6 +25,9 @@ public sealed class EditBook
 
     public IReadOnlyCollection<DimensionId> Touched => _pages.Keys;
 
+    /// <summary>Goes up whenever anything here does.</summary>
+    internal int Changes { get; private set; }
+
     public int CountIn(DimensionId id) => _pages.TryGetValue(id, out var page) ? page.Tiles.Values.Sum(c => c.Count) : 0;
 
     public void Record(DimensionId id, int x, int row, Tile tile)
@@ -51,6 +54,7 @@ public sealed class EditBook
     internal void Drop(DimensionId id)
     {
         if (!_pages.Remove(id)) return;
+        Changes++;
         foreach (var here in _byStretch.Values) here.Remove(id);
     }
 
@@ -88,6 +92,8 @@ public sealed class EditBook
 
     private Page Open(DimensionId id, int x)
     {
+        // Whoever asks for a page is about to write on it.
+        Changes++;
         if (!_pages.TryGetValue(id, out var page)) _pages[id] = page = new Page();
         if (!_byStretch.TryGetValue(x / Stretch, out var here)) _byStretch[x / Stretch] = here = [];
         here.Add(id);

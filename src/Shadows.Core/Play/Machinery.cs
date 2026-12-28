@@ -14,7 +14,8 @@ internal readonly record struct Passenger(Body Body, DimensionId Dimension, Func
 /// Two rules hold wherever a machine goes: it never comes to be in a square that is filled, and it never moves anyone to
 /// where they don't fit. Whatever would break either of them stops it instead.
 /// </summary>
-internal sealed class Machinery(Lands lands, ClaimBook claims)
+/// <param name="engines">What an elevator and a cart run on. A guest has none, and never sets anything off.</param>
+internal sealed class Machinery(Lands lands, ClaimBook claims, Engines? engines = null)
 {
     /// <summary>In squares a second, and how much faster it gets in each.</summary>
     private const double PlatformTop = 8, CartTop = 13, Gathering = 14, Slowest = 0.6;
@@ -97,7 +98,7 @@ internal sealed class Machinery(Lands lands, ClaimBook claims)
         Journey[] afoot = [.. people.Where(p => p.Fallen <= 0)];
         foreach (var id in afoot.Select(p => p.Here).Concat(_noticing).Distinct().ToArray())
         {
-            var (layout, any) = (lands.LayoutOf(id), false);
+            var (layout, any, isNews) = (lands.LayoutOf(id), false, false);
             foreach (var at in layout.Detectors)
             {
                 var fitting = lands.At(id, at.X).FittingAt(at.Row);
@@ -105,8 +106,10 @@ internal sealed class Machinery(Lands lands, ClaimBook claims)
                 any |= notices;
                 if (notices == fitting.IsOn) continue;
                 lands.Fit(id, at.X, at.Row, fitting.Switch(notices));
+                isNews = true;
                 if (notices && layout.CircuitAt(at) is { } circuit) Call(id, circuit, sendsOn: false);
             }
+            if (isNews) engines?.Tend(id);
             if (any) _noticing.Add(id);
             else _noticing.Remove(id);
         }
@@ -129,9 +132,12 @@ internal sealed class Machinery(Lands lands, ClaimBook claims)
         lands.Fit(id, button.X, button.Row, fitting.Switch(!fitting.IsOn));
         var layout = lands.LayoutOf(id);
         if (layout.CircuitAt(button) is not { } circuit) return new(NoticeKind.Unwired, A: 0);
-        Call(id, circuit, sendsOn: true);
+        var why = Call(id, circuit, sendsOn: true);
+        engines?.Tend(id);
+        if (why is not null) return why;
         if (!circuit.Parts.Any(s => lands.At(id, s.X).FittingAt(s.Row).Part is var part && (part.IsTrack() || part.IsRotator())) && !circuit.Squares.Any(s => lands.At(id, s.X)[s.Row] == Tile.Lamp)) return new(NoticeKind.Unwired, A: 1);
         if (!layout.IsOn(button)) return null;
+        if (engines?.WhyDark(id, circuit) is { } dark) return dark;
         foreach (var machine in lands.Machines.In(id))
             if (!machine.RunsOnTrack && machine is { IsSettled: true, Motion.IsTurned: false } && layout.CircuitAt(machine.Motion.At) == circuit && WayFor(machine) == 0) return new(NoticeKind.NoRoom, A: (int)machine.Kind);
         return null;
@@ -145,9 +151,10 @@ internal sealed class Machinery(Lands lands, ClaimBook claims)
         bool IsNear(Body body) => Math.Abs(Land.Between(at.X + 0.5, body.X)) <= Notices && Math.Abs(at.Row + 0.5 - body.Waist) <= Notices;
     }
 
-    private void Call(DimensionId id, Circuit circuit, bool sendsOn)
+    /// <summary>Returns why something that was called isn't coming, if there is anything it lacks.</summary>
+    private Notice? Call(DimensionId id, Circuit circuit, bool sendsOn)
     {
-        var layout = lands.LayoutOf(id);
+        var (layout, why) = (lands.LayoutOf(id), (Notice?)null);
         foreach (var machine in lands.Machines.In(id))
         {
             if (!machine.RunsOnTrack || layout.TrackThrough(machine.Motion.At) is not { } track) continue;
@@ -168,12 +175,18 @@ internal sealed class Machinery(Lands lands, ClaimBook claims)
                 if (ahead.Length + behind.Length == 0) continue;
                 to = (ahead.Length > 0 ? ahead : behind).MinBy(s => Math.Abs(s - here));
             }
-            Send(machine, track, to);
+            if (Lacks(machine, track, Math.Abs(to - here) - (motion.Goal is { } was ? Math.Abs(track.PlaceOf(was) - here) : 0)) is { } lacks) why ??= lacks;
+            else Send(machine, track, to);
 
             // A cart too wide to stop right where a wire is stops as near as it can.
             int[] Stops(Func<Spot, bool> isOne) => [.. Enumerable.Range(0, track.Length).Where(n => isOne(track[n])).Select(n => Math.Clamp(n, first, Math.Max(first, last))).Distinct()];
         }
+        return why;
     }
+
+    /// <summary>What keeps something from setting off, if anything does. A cart pays for its way before it goes, so that it never stops half way for want of coal.</summary>
+    /// <param name="further">Squares more than it is on its way to go already.</param>
+    private Notice? Lacks(Machine machine, Track track, int further) => machine.Kind == MachineKind.Cart ? engines?.Stoke(machine, further) : engines?.WhyNoLift(machine, track);
 
     /// <summary>How far along a track something can go either way. Every column of a cart has to have track under it.</summary>
     private static (int First, int Last) EndsFor(Machine machine, Track track) =>

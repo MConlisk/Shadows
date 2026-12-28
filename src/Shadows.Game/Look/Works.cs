@@ -25,6 +25,7 @@ internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks)
     private readonly List<Carried> _carried = [];
     private readonly Dictionary<Circuit, bool> _live = [];
     private readonly HashSet<DimensionId> _inSight = [];
+    private readonly List<(int X, int Y, Fitting Fitting)> _engines = [];
 
     /// <summary>Works out where every block of every machine is that could be in sight.</summary>
     public IReadOnlyList<Carried> Find(Journey journey, Lands lands, int left, int wide)
@@ -63,8 +64,9 @@ internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks)
     }
 
     /// <summary>Everything on the walls and the ground but the walls themselves, which are drawn with the land.</summary>
-    public void DrawParts(Journey journey, View view, int left, int top, int wide, int tall)
+    public void DrawParts(Journey journey, View view, int left, int top, int wide, int tall, double time)
     {
+        _engines.Clear();
         for (var x = left; x < left + wide; x++)
         {
             var column = journey.ColumnAt(x);
@@ -90,11 +92,28 @@ internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks)
                         var hangs = !column[row + 1].IsSolid() && column[row - 1].IsSolid();
                         batch.Draw(sheet.Texture, new Vector2(px, py), Sheet.Of(fitting.Part, false), Color.White, 0, Vector2.Zero, 1, hangs ? SpriteEffects.FlipVertically : SpriteEffects.None, 0);
                         break;
+                    case Part.Grinder:
+                    case var generator when generator.IsGenerator():
+                        // Wider than its square, so whatever is on either side has to be there first.
+                        _engines.Add((px, py, fitting));
+                        break;
                     default:
                         batch.Draw(sheet.Texture, new Vector2(px, py), Sheet.Of(fitting.Part, fitting.IsOn), Color.White);
                         if (fitting.Part.IsDetector()) Box(px + 3, py + 3, 2, 2, Blocks.Dim(Sheet.LensOf(fitting.Part), fitting.IsOn ? 1 : 0.5f));
                         break;
                 }
+            }
+        }
+        foreach (var (px, py, fitting) in _engines)
+        {
+            var turn = !fitting.IsOn ? 0 : (float)(time * fitting.Part switch { Part.WindGenerator => 5, Part.WaterWheel => 1.6, _ => 3 } % Math.Tau);
+            Icons.DrawEngine(batch, sheet, fitting.Part, new Vector2(px - U / 2, py - U), turn);
+            if (fitting is not { Part: Part.Burner, IsOn: true }) continue;
+            for (var n = 0; n < 4; n++)
+            {
+                var rise = (float)((time * 0.45 + n * 0.25) % 1);
+                var size = 2 + (int)(rise * 3);
+                Box(px + 8 - size / 2 + (int)MathF.Round(MathF.Sin((float)time * 1.3f + n * 1.7f) * 2 * rise), py - U - size - (int)(rise * 16), size, size, new Color(150, 150, 162) * (0.55f * (1 - rise)));
             }
         }
     }
@@ -124,14 +143,24 @@ internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks)
                 batch.Draw(sheet.Texture, new Vector2((float)(piece.Middle.X * U - 2 - view.Corner.X), (float)(piece.Middle.Row * U - 2 - view.Corner.Y)), Sheet.Pin, Color.White);
     }
 
-    /// <summary>What a button or a detector shows in the dark while it is doing something.</summary>
-    public void DrawGlow(Journey journey, View view, int left, int top, int wide, int tall)
+    /// <summary>What a button or a detector shows in the dark while it is doing something, and the fire in a burner.</summary>
+    public void DrawGlow(Journey journey, View view, int left, int top, int wide, int tall, double time)
     {
         for (var x = left; x < left + wide; x++)
         {
             var column = journey.ColumnAt(x);
             for (var row = Math.Max(0, top); row < top + tall; row++)
-                if (column.FittingAt(row) is { IsOn: true } on && column[row].IsOpen()) Box(x * U + 3 - view.Corner.X, row * U + 3 - view.Corner.Y, 2, 2, Sheet.LensOf(on.Part));
+            {
+                if (column.FittingAt(row) is not { IsOn: true } on || !column[row].IsOpen()) continue;
+                var (px, py) = (x * U - view.Corner.X, row * U - view.Corner.Y);
+                if (on.Part.IsSwitch()) Box(px + 3, py + 3, 2, 2, Sheet.LensOf(on.Part));
+                else if (on.Part == Part.SolarPanel) Box(px + 3, py + 4, 2, 1, Sheet.LensOf(Part.Button));
+                else if (on.Part == Part.Burner)
+                {
+                    Box(px, py + 1, 4, 3, new Color(236, 112, 44));
+                    for (var n = 0; n < 4; n++) Box(px + n, py + 4 - (1 + (int)(Noise.Unit(17, n, (int)(time * 9)) * 2.99f)), 1, 2, new Color(255, 206, 96));
+                }
+            }
         }
     }
 

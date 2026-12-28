@@ -47,6 +47,7 @@ internal static class Beginnings
     // # stone, = wood, d dirt, t turf, g glass, H ladder, L lamp, ~ water, . cleared, A a builder's bench, [] a double chest.
     private static readonly string[] Yard =
     [
+        "                                                              ",
         "    =====================                                     ",
         "  =========================                                   ",
         "  #..........L.......L....#                                   ",
@@ -58,7 +59,7 @@ internal static class Beginnings
         "..#.......................#....................               ",
         "..g.......................#....................               ",
         "..g.............L..............................               ",
-        "..#............................................               ",
+        "..#.................................L..........               ",
         "..#............................................               ",
         "..#............................................               ",
         "  ####...#######...########.......ttttttttttttt               ",
@@ -75,33 +76,34 @@ internal static class Beginnings
         "  ##########################################################  ",
     ];
 
-    // What goes on its walls. | and _ track, w wire, b a button, e an eye for anyone and f one for friends, r and o rotators, m and v spinners, all of them wired, and T and U track with wire over it. A comma is a wall put up, W is one with wire on it and B one with a button.
+    // What goes on its walls. | and _ track, w wire, b a button, e an eye for anyone and f one for friends, r and o rotators, m and v spinners, all of them wired, and T and U track with wire over it. A comma is a wall put up, W is one with wire on it, B one with a button and G one with a grinder. P is a wind generator, S a solar panel, q a water wheel and F a coal burner, against the wire and not on it.
     private static readonly string[] YardWorks =
     [
-        "                                                              ",
-        "                                                              ",
-        "                                                              ",
-        "                                                              ",
-        "                                                              ",
-        "          b                                                   ",
-        "          w                                                   ",
-        "       Twww                               m                   ",
-        "       |                                  W                   ",
-        "       |                                  W                   ",
-        "       |    wwwwwwwww                     W                   ",
-        "       |    w       w    f          ,     W                   ",
+        "                 P     S                                      ",
+        "                 w     w                                      ",
+        "                 w     w                                      ",
+        "             wwwwwwwww w                                      ",
+        "                       w                                      ",
+        "                       w                                      ",
+        "          b            w                                      ",
+        "          w            w                                      ",
+        "       Twww            w                  m                   ",
+        "       |               w                  W                   ",
+        "       |               w                  W                   ",
+        "       |    wwwwwwwwwwww                  W                   ",
+        "       |    w       w    f          W     W                   ",
         "       |  b b b     b  b w          B     B                   ",
-        "       |  w   w        w wo         W     ,                   ",
+        "       |  w   w        w wo         W     WWG                 ",
         "       Twww   wwo      w   r        w                         ",
         "       |        w      wwwww        w                         ",
         "       |        w          w        w                         ",
-        "       |        w          w        w                         ",
+        "       |        w          w  q     w                         ",
         "       |        w          wwwwwwwwww                         ",
         "       |    e   w                                     b       ",
         "       |    w   w        b                            w       ",
         "       |    w   b        w                            w       ",
         "       |  b w            w                  __________U__     ",
-        "       |  w v          __U__________________                  ",
+        "       | Fw v          __U__________________                  ",
         "       Twww                                                   ",
         "                                                              ",
     ];
@@ -110,7 +112,7 @@ internal static class Beginnings
     private static readonly (Item, int)[] Parts =
     [
         (Tile.BuilderBench3, 1), (Item.Cutter, 1), (Part.Wire, 60), (Part.BackWall, 40), (Part.WallTrack, 24), (Part.GroundTrack, 24), (Tile.Platform, 6), (Tile.Cart, 6), (Part.WallRotator, 2), (Part.FloorRotator, 2), (Part.WallSpinner, 2), (Part.FloorSpinner, 2),
-        (Part.Button, 6), (Part.Detector, 4), (Tile.Lamp, 8), (Tile.Ladder, 8), (Tile.Wood, 60), (Tile.Stone, 20), (Tile.Glass, 10), (Tile.Door, 6),
+        (Part.Button, 6), (Part.Detector, 4), (Part.Burner, 1), (Part.WindGenerator, 1), (Part.SolarPanel, 1), (Part.WaterWheel, 1), (Part.Grinder, 1), (Tile.Coal, 20), (Tile.Lamp, 8), (Tile.Ladder, 8), (Tile.Wood, 50), (Tile.Stone, 20), (Tile.Glass, 10), (Tile.Door, 6),
     ];
 
     /// <summary>Somewhere in particular, with plenty to build with.</summary>
@@ -139,7 +141,8 @@ internal static class Beginnings
 
     /// <summary>
     /// A house with everything in it that a builder can make move: an elevator, a drawbridge, a gate that knows its friends, a
-    /// hatch, a cart, a windmill and a revolving door. Nobody has claimed it, so it does as anybody says.
+    /// hatch, a cart, a revolving door, and a windmill with a grinder to turn. There is one of every kind of generator to run
+    /// it all. Nobody has claimed it, so it does as anybody says.
     /// </summary>
     public static Realm Works(DimensionId home, Mode mode)
     {
@@ -157,8 +160,9 @@ internal static class Beginnings
         foreach (var (at, c) in Squares(YardWorks))
             lands.Fit(home, at.X, at.Row, Fitting.Of(c switch
             {
-                '|' or 'T' => Part.WallTrack, '_' or 'U' => Part.GroundTrack, 'b' or 'B' => Part.Button, 'e' => Part.Detector, 'f' => Part.FriendDetector, 'r' => Part.WallRotator, 'o' => Part.FloorRotator, 'm' => Part.WallSpinner, 'v' => Part.FloorSpinner, _ => Part.None,
-            }, hasWire: c is not ('|' or '_' or ','), hasWall: c is ',' or 'W' or 'B' or 'r' or 'm'));
+                '|' or 'T' => Part.WallTrack, '_' or 'U' => Part.GroundTrack, 'b' or 'B' => Part.Button, 'e' => Part.Detector, 'f' => Part.FriendDetector, 'r' => Part.WallRotator, 'o' => Part.FloorRotator, 'm' => Part.WallSpinner, 'v' => Part.FloorSpinner, 'G' => Part.Grinder,
+                'P' => Part.WindGenerator, 'S' => Part.SolarPanel, 'q' => Part.WaterWheel, 'F' => Part.Burner, _ => Part.None,
+            }, hasWire: c is not ('|' or '_' or ',' or 'P' or 'S' or 'q' or 'F'), hasWall: c is ',' or 'W' or 'B' or 'G' or 'r' or 'm'));
 
         Set(MachineKind.Platform, 'T', 1, [(0, 0, Tile.Platform), (-1, 0, Tile.Platform), (1, 0, Tile.Platform), (-1, -1, Tile.Lamp)]);
         Set(MachineKind.Cart, 'U', 1, [(0, 0, Tile.Cart), (-1, 0, Tile.Cart), (1, 0, Tile.Cart), (-1, -1, Tile.Chest), (1, -1, Tile.Lamp)]);
@@ -169,13 +173,19 @@ internal static class Beginnings
         (int Dx, int Dy)[] sail = [(0, -1), (0, -2), (0, -3), (1, -2), (1, -3)];
         Set(MachineKind.Wheel, 'm', 0, [(0, 0, Tile.Wood), .. sail.SelectMany(s => new[] { s, (-s.Dy, s.Dx), (-s.Dx, -s.Dy), (s.Dy, -s.Dx) }).Select(s => (s.Item1, s.Item2, Tile.Wood))]);
         Set(MachineKind.Vane, 'v', 0, [.. from up in Enumerable.Range(1, 3) from dx in new[] { -1, 0, 1 } select (dx, -up, dx == 0 ? Tile.Wood : Tile.Glass)], isUpright: true);
+        realm.Stock(home, Marked('F'), Tile.Coal, 10);
+        realm.Stock(home, Marked('U', 1), Tile.Coal, 10);
+        realm.Stock(home, Marked('G'), Tile.Stone, 60);
+        realm.Stock(home, Marked('G'), Tile.Deepstone, 20);
         return realm;
+
+        Spot Marked(char c, int nth = 0) => Squares(YardWorks).Where(s => s.C == c).ElementAt(nth).At;
 
         IEnumerable<(Spot At, char C)> Squares(string[] plan) =>
             from row in Enumerable.Range(0, plan.Length) from c in Enumerable.Range(0, plan[row].Length) where plan[row][c] != ' ' select (new Spot(x + c, floor - level + row), plan[row][c]);
 
         void Set(MachineKind kind, char on, int nth, (int Dx, int Dy, Tile Tile)[] pieces, bool isUpright = false) =>
-            lands.Build(kind, home, Squares(YardWorks).Where(s => s.C == on).ElementAt(nth).At, [.. pieces.Select(p => ((p.Dx, p.Dy), p.Tile))], isUpright);
+            lands.Build(kind, home, Marked(on, nth), [.. pieces.Select(p => ((p.Dx, p.Dy), p.Tile))], isUpright);
     }
 
     /// <summary>Where there is most room to build without moving a hill, and how high the ground is there.</summary>

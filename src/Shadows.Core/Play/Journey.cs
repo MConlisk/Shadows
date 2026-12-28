@@ -91,8 +91,14 @@ public sealed class Journey
 
     public Fitting FittingAt(Spot spot) => ColumnAt(spot.X).FittingAt(spot.Row);
 
-    /// <summary>A lamp with a wire behind it shines when the wire says so. Any other always does.</summary>
-    public bool IsLit(Spot lamp) => ColumnAt(lamp.X) is var column && (!column.FittingAt(lamp.Row).HasWire || column.IsCarried(lamp.Row) || _lands.LayoutOf(column.Dimension).IsOn(lamp));
+    /// <summary>A lamp with a wire behind it shines when the wire says so, if there is power for it. Any other always does.</summary>
+    public bool IsLit(Spot lamp) => ColumnAt(lamp.X) is var column && (!column.FittingAt(lamp.Row).HasWire || column.IsCarried(lamp.Row) || _lands.LayoutOf(column.Dimension).IsLit(lamp));
+
+    /// <summary>What is being made on the wires that a square has to do with, and what the lamps on them would take. Null if no generator is wired to it.</summary>
+    public (int Made, int Asked)? PowerAt(Spot at) => _lands.LayoutOf(Curtain.At(at.X)) is var layout && layout.MainsAt(at) is { } mains ? layout.PowerOf(mains) : null;
+
+    /// <summary>Why a generator or a grinder doesn't run where it is, or wouldn't if it were put there.</summary>
+    public Idle WhyIdle(Spot at, Part part) => Engines.WhyIdle(_lands, Curtain.At(at.X), at, part);
 
     /// <summary>They have a wire cutter in hand, so what they see and touch is wire.</summary>
     public bool IsWiring => Held == Item.Cutter;
@@ -292,12 +298,7 @@ public sealed class Journey
             var layout = _lands.LayoutOf(id);
             if (!Track.CanGoOn(layout.PartAt, spot, part) || Track.Beside(part, spot).Any(s => layout.PartAt(s.X, s.Row) == part && Machinery.IsBusy(_lands, id, s))) return false;
         }
-        return part switch
-        {
-            Part.GroundTrack => IsFirm(spot with { Row = spot.Row + 1 }),
-            Part.FloorRotator or Part.FloorSpinner => IsFirm(spot with { Row = spot.Row + 1 }) || IsFirm(spot with { Row = spot.Row - 1 }),
-            _ => column.HasWall(spot.Row),
-        };
+        return (part.Hangs() && column.HasWall(spot.Row)) || ((part.Stands() || part.IsUnderfoot()) && IsFirm(spot with { Row = spot.Row + 1 })) || (part.IsUnderfoot() && IsFirm(spot with { Row = spot.Row - 1 }));
 
         // Not something that may be gone in a moment.
         bool IsFirm(Spot s) => ColumnAt(s.X) is var c && c[s.Row].IsSolid() && !c.IsCarried(s.Row);
@@ -426,13 +427,16 @@ public sealed class Journey
         return level + 1;
     }
 
+    /// <summary>What there is in a square to put things in, if anything.</summary>
+    public StoreKind? StoreAt(Spot spot) => ChestBook.KindAt(ColumnAt(spot.X), spot.Row);
+
     /// <summary>A chest, like a door, opens to whoever may build there. Anyone else has to break it.</summary>
-    public bool CanOpen(Spot spot) => Fallen <= 0 && Near(spot) && TileAt(spot.X, spot.Row).IsChest() && Allows(_claims.MayBuild, spot);
+    public bool CanOpen(Spot spot) => Fallen <= 0 && Near(spot) && StoreAt(spot) is not null && Allows(_claims.MayBuild, spot);
 
     /// <summary>Whose land a chest is on, if either half of it is on anybody's.</summary>
     public Stronghold? LandOf(Chest chest) => _claims.At(chest.Dimension, chest.X) ?? (chest.IsDouble ? _claims.At(chest.Dimension, chest.X + 1) : null);
 
-    /// <summary>The nearest chest they could open, or button they could press.</summary>
+    /// <summary>The nearest chest they could open, or button they could press. Whatever only wants coal comes last: it is always close to the button that is wanted far more often.</summary>
     public Spot? UsefulNear()
     {
         var (x, row, reach) = (Body.Column, (int)Math.Floor(Body.Waist), (int)Math.Ceiling(ArmsLength));
@@ -440,23 +444,20 @@ public sealed class Journey
                     from up in Enumerable.Range(-reach, 2 * reach + 1)
                     orderby off * off + up * up
                     select new Spot(x + off, row + up);
-        foreach (var spot in spots) if (CanOpen(spot) || (CanWork(spot) && FittingAt(spot).Part == Part.Button)) return spot;
-        return null;
+        Spot? last = null;
+        foreach (var spot in spots)
+            if (CanOpen(spot) && StoreAt(spot) is StoreKind.Cart or StoreKind.Burner) last ??= spot;
+            else if (CanOpen(spot) || (CanWork(spot) && FittingAt(spot).Part == Part.Button)) return spot;
+        return last;
     }
 
     /// <summary>Opens the chest at a spot, or with none, shuts the one that is open.</summary>
-    internal void Open(Spot? at) => Opened = at is { } spot && CanOpen(spot) ? ChestAt(spot) : null;
-
-    private Chest ChestAt(Spot spot)
-    {
-        var id = Curtain.At(spot.X);
-        return CarriedAt(id, spot) is var (machine, off) ? _chests.On(machine, off, spot) : _chests.At(id, spot.X, spot.Row, TileAt(spot.X, spot.Row));
-    }
+    internal void Open(Spot? at) => Opened = at is { } spot && CanOpen(spot) ? _chests.Of(_lands, Curtain.At(spot.X), spot) : null;
 
     /// <summary>Puts so many of something into the open chest, or as many as they have and it has room for.</summary>
     internal void PutIn(Item item, int count)
     {
-        if (Opened is not { } chest || !IsStillOpen(chest)) return;
+        if (Opened is not { } chest || !IsStillOpen(chest) || !chest.Takes(item)) return;
         count = Math.Min(count, Math.Min(Pack[item], chest.RoomFor(item)));
         if (count > 0 && Pack.TryTake(item, count)) chest.Add(item, count);
     }
@@ -560,6 +561,7 @@ public sealed class Journey
         var (id, fitting) = (Curtain.At(spot.X), FittingAt(spot));
         if (layer == Layer.Part && fitting.Part.IsRotator() && MachineAt(id, spot) is { } machine)
             while (machine.Pieces.Count > 0) TakeOff(spot, machine, machine.Pieces.Keys.Order().First());
+        if (layer == Layer.Part && fitting.Part is Part.Burner or Part.Grinder) Gain(_chests.Break(id, spot), spot, false);
         Gain(layer switch { Layer.Wire => Part.Wire, Layer.Wall => Part.BackWall, _ => fitting.Part.Yield() });
         Fit(spot, layer switch { Layer.Wire => fitting.Wire(false), Layer.Wall => fitting.Wall(false), _ => fitting.With(Part.None) });
     }
@@ -570,7 +572,7 @@ public sealed class Journey
         foreach (var (piece, tile) in _lands.Detach(machine, off))
         {
             Gain(tile.Yield());
-            if (tile.IsChest()) Gain(_chests.BreakOff(machine.Number, piece), spot, false);
+            if (tile.IsChest() || (tile == Tile.Cart && piece == Machine.First)) Gain(_chests.BreakOff(machine.Number, piece), spot, false);
         }
     }
 

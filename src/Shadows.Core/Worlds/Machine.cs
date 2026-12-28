@@ -55,6 +55,8 @@ public sealed class Machine
     public const int Most = 80;
     /// <summary>How far out from the middle of a wheel anything can be. All of the circle it goes round in has to be kept clear.</summary>
     public const int WheelReach = 10;
+    /// <summary>The block that anything on track was built on. It goes with the last of the others, or takes them all with it.</summary>
+    internal static readonly (int Dx, int Dy) First = (0, 0);
 
     private readonly Dictionary<(int Dx, int Dy), Tile> _pieces;
 

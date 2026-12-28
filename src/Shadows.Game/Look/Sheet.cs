@@ -22,6 +22,7 @@ internal sealed class Sheet : IDisposable
         PaintBeasts();
         PaintThings();
         PaintParts();
+        PaintEngines();
         for (var y = 0; y < 64; y++) Set(200, 160 + y, Color.White * (y / 63f));
         for (var y = 0; y < 8; y++) for (var x = 0; x < 8; x++) Set(208 + x, 160 + y, Color.White);
         for (var y = 0; y < 24; y++)
@@ -70,6 +71,18 @@ internal sealed class Sheet : IDisposable
         Part.Button => Cell(isOn ? 9 : 8, 7),
         Part.BackWall => Cell(11, 7),
         _ => Cell(10, 7),
+    };
+
+    /// <summary>Whatever makes power, or takes it from the wind. It stands on one square, and is as wide and as tall as two.</summary>
+    public static Rectangle Engine(Part part) => new(64 + (part - Part.Burner) * 16, 144, 16, 16);
+
+    /// <summary>What goes round on one of those, if anything does, and where the middle of it is.</summary>
+    public static (Rectangle From, Vector2 Hub)? Rotor(Part part) => part switch
+    {
+        Part.WindGenerator => (new(144, 144, 16, 16), new(8, 7)),
+        Part.WaterWheel => (new(160, 144, 16, 16), new(8, 8)),
+        Part.Grinder => (new(176, 144, 16, 16), new(8, 9)),
+        _ => null,
     };
 
     /// <summary>What shines in a button that is in, and in the eye of a detector: gold for anyone, green for friends, red for strangers, violet for beasts.</summary>
@@ -390,6 +403,42 @@ internal sealed class Sheet : IDisposable
                 var isEnd = x is 12 or 13 && y is > 9 and < 15 && x == 12 + y / 13;
                 if (out2 is > 2.9f and < 6.9f || isEnd) Set(Of(Part.Wire, false).X + x, Of(Part.Wire, false).Y + y, isEnd ? new Color(222, 124, 62) : out2 is < 3.5f or > 6.3f ? new Color(120, 58, 34) : ((x - y + 32) % 3) switch { 0 => new Color(255, 178, 118), 1 => new Color(222, 124, 62), _ => new Color(160, 80, 42) });
             }
+    }
+
+    /// <summary>A coal burner, a wind generator, a solar panel, a water wheel and a grinder, and apart from them whatever goes round.</summary>
+    private void PaintEngines()
+    {
+        string[][] engines =
+        [
+            ["..........ksSk", "..........kSSk", "..........ksSk", "..........kSSk", ".kkkkkkkkkkkkkk", ".kssssssssssssk", ".kSSSSSSSSSSSSk", ".kCCcCCCcCCCcCk", ".kckkkkkkcccccc", ".kCkeeeekCCyyCk", ".kckeeeekccyyck", ".kCkeeeekCCCcCk", ".kckkkkkkcccccc", ".kCCcCCCcCCCcCk", ".kkkkkkkkkkkkkk", ".kk..........kk"],
+            ["", "", "", "", "", "", "......kSSk", "......kSSk", "......ksSk", ".......sS", ".......sS", ".......sS", ".......sS", "......ssSS", "......ssSS", "....kkkkkkkk"],
+            ["", "", "", "....kkkkkkkkkkkk", "...kNnkNnnkNnnk", "...knnknnnknnnk", "..kkkkkkkkkkkk", "..kNnnkNnnkNnk", "..knnnknnnknnk", ".kkkkkkkkkkkk", ".kNnkNnnkNnnk", ".kkkkkkkkkkkk", ".......sS", ".......sS", "......ssSS", "....kkkkkkkk"],
+            ["", "", "", "", "", "", "......kyyk", "......yyyy", "......yyyy", "......kyyk", "......dBbd", "......dBbd", "......dBbd", "......dBbd", ".....dBBbbd", "...dddddddddd"],
+            ["", ".dddddddddddddd", ".dBBBBBBBBBBBBd", "..dBbbbbbbbbBd", "...dBbbbbbbBd", "...kkkkkkkkkk", "..kssssssssssk", "..ksSSSSSSSSSk", "..kSSSSSSSSSSk", "..kSSSSSSSSSSk", "..kSSSSSSSSSSk", "..kSSSSSSSSSSk", "..kkkkkkkkkkkk", "..dBBbbbbbbBBd", "..dd........dd", "..dd........dd"],
+        ];
+        for (var n = 0; n < engines.Length; n++)
+            for (var y = 0; y < engines[n].Length; y++)
+                for (var x = 0; x < engines[n][y].Length; x++)
+                    if (engines[n][y][x] is not '.' and var mark)
+                        Set(Engine((Part)((int)Part.Burner + n)).X + x, Engine((Part)((int)Part.Burner + n)).Y + y, mark switch
+                        {
+                            's' => new Color(196, 202, 214), 'S' => new Color(134, 140, 158), 'k' => new Color(58, 60, 76), 'y' => new Color(240, 200, 104), 'e' => new Color(28, 24, 30),
+                            'B' => new Color(196, 146, 92), 'b' => new Color(164, 116, 70), 'd' => new Color(104, 70, 42), 'C' => new Color(196, 112, 88), 'c' => new Color(142, 82, 70),
+                            'N' => new Color(142, 186, 246), _ => new Color(56, 88, 164),
+                        });
+
+        Round(Part.WindGenerator, (r, a) => r < 1.8f ? new Color(240, 200, 104) : r < 7.6f && Off(a, 3) * r < 1.1f - r * 0.06f ? r > 6.2f ? new Color(236, 104, 88) : new Color(236, 240, 246) : null);
+        Round(Part.WaterWheel, (r, a) => r is > 4.6f and < 6.1f ? new Color(164, 116, 70) : r < 6.1f && Off(a, 4) * r < 0.8f ? new Color(196, 146, 92) : r is >= 6.1f and < 8 && Off(a, 8) * r < 1.1f ? new Color(120, 82, 50) : null);
+        Round(Part.Grinder, (r, a) => r < 1.2f ? new Color(240, 200, 104) : r < 4.3f ? Off(a, 5) * r < 0.6f ? new Color(96, 98, 112) : new Color(208, 206, 198) : null);
+
+        // How far round something is from the nearest of so many spokes.
+        static float Off(float a, int spokes) => MathF.Abs(MathF.IEEERemainder(a, MathF.Tau / spokes));
+
+        void Round(Part part, Func<float, float, Color?> at)
+        {
+            var place = Rotor(part)!.Value.From;
+            for (var y = 0; y < 16; y++) for (var x = 0; x < 16; x++) if (at(MathF.Sqrt((x - 7.5f) * (x - 7.5f) + (y - 7.5f) * (y - 7.5f)), MathF.Atan2(x - 7.5f, 7.5f - y)) is { } c) Set(place.X + x, place.Y + y, c);
+        }
     }
 
     private void PaintBeasts()

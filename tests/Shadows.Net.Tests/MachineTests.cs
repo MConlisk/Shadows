@@ -8,7 +8,10 @@ public class MachineTests
 {
     private const int West = -8, Wide = 24, High = 18;
 
-    /// <summary>A room in the rock with a platform in it that a button at the bottom or the top calls, and a cart along its floor.</summary>
+    /// <summary>
+    /// A room in the rock with a platform in it that a button at the bottom or the top calls, and a cart along its floor. The
+    /// button at the top works two lamps as well, and there is a burner on the wire of each.
+    /// </summary>
     private static int Furnish(Realm realm)
     {
         var (lands, id) = (realm.Lands, Table.Middle);
@@ -30,6 +33,17 @@ public class MachineTests
         // A wheel that the button under it sets going.
         for (var up = 3; up <= 13; up++) Fit(9, up, up == 13 ? Part.WallSpinner : up == 3 ? Part.Button : Part.None, true);
         for (var n = 0; n < 3; n++) lands.Join(id, new Joint(n == 0 ? null : lands.Machines.All.Last(), MachineKind.Wheel, new Spot(9, floor - 13), false, (n, 0)), Tile.Wood);
+        foreach (var (x, up) in new[] { (3, 12), (4, 12) })
+        {
+            lands.Change(id, x, floor - up, Tile.Lamp);
+            Fit(x, up, Part.None, true);
+        }
+        foreach (var (x, up) in new[] { (3, 0), (4, 11) })
+        {
+            Fit(x, up, Part.Burner, false);
+            realm.Chests.In(id, new Spot(x, floor - up), StoreKind.Burner).Add(Tile.Coal, 90);
+        }
+        realm.Chests.On(lands.Machines.All.Single(m => m.Kind == MachineKind.Cart), (0, 0), new Spot(6, floor)).Add(Tile.Coal, 90);
         return floor;
 
         void Fit(int x, int up, Part part, bool wire) => lands.Fit(id, x, floor - up, default(Fitting).With(part).Wire(wire));
@@ -136,10 +150,42 @@ public class MachineTests
                 var (here, there) = (lands.At(Table.Middle, x), guest.Lands.At(Table.Middle, x));
                 for (var row = floor - High; row <= floor + 1; row++) Assert.Equal((x, row, here[row], here.FittingAt(row)), (x, row, there[row], there.FittingAt(row)));
             }
+            foreach (var x in new[] { 3, 4 }) Assert.Equal(table[guest.Named].Journey.IsLit(new Spot(x, floor - 12)), guest.Journey!.IsLit(new Spot(x, floor - 12)));
             Assert.Equal(table[guest.Named].Journey.Body.State, guest.Journey!.Body.State);
         }
 
         static (int, MachineKind, Motion) Still(Machine m) => (m.Number, m.Kind, m is { Spins: true, IsSettled: false } ? m.Motion with { Progress = 0 } : m.Motion);
+    }
+
+    [Fact]
+    public void Whoever_has_a_grinder_open_sees_what_is_in_it_being_ground_and_everyone_sees_it_run()
+    {
+        using var table = new Table();
+        var (lands, id) = (table.Realm.Lands, Table.Middle);
+        var hub = new Spot(0, Enumerable.Range(-6, 13).Min(x => lands.At(id, x).Surface) - 10);
+        for (var up = 0; up <= 6; up++) lands.Fit(id, 0, hub.Row + up, Fitting.Of(up switch { 0 => Part.WallSpinner, 5 => Part.Button, 6 => Part.Grinder, _ => Part.None }, hasWire: true, hasWall: true));
+        lands.Build(MachineKind.Wheel, id, hub, [.. from dx in Enumerable.Range(-3, 7) select ((dx, 0), Tile.Wood)]);
+        for (var x = -3; x <= 3; x++) lands.Change(id, x, hub.Row + 7, Tile.Brick);
+        var (ash, birch) = (table.SeatOwner("ash"), table.Seat("birch", () => 5));
+        table.Run(30);
+        Stand(table["ash"], 0.5, hub.Row + 7);
+        Stand(table["birch"], 2.5, hub.Row + 7);
+        table["birch"].Journey.Pack.Add(Tile.Stone, 20);
+        table.Run(30);
+        birch.Open(new Spot(0, hub.Row + 6));
+        table.Run(20);
+        birch.PutIn(Tile.Stone, 20);
+        table.Run(20);
+        Assert.Equal((StoreKind.Grinder, 20), (birch.Journey!.Opened!.Kind, birch.Journey.Opened.Holds[Tile.Stone]));
+        ash.Work(new Spot(0, hub.Row + 5));
+        table.Run(60 * 9);
+        var holds = birch.Journey.Opened!.Holds;
+        Assert.InRange(holds[Tile.Sand], 1, 3);
+        Assert.Equal(20, holds[Tile.Sand] + holds[Tile.Stone]);
+        Assert.All(new[] { ash, birch }, g => Assert.True(g.Journey!.FittingAt(new Spot(0, hub.Row + 6)).IsOn && g.Journey.WhyIdle(new Spot(0, hub.Row + 6), Part.Grinder) == Idle.None));
+        ash.Work(new Spot(0, hub.Row + 5));
+        table.Run(60 * 6);
+        Assert.All(new[] { ash, birch }, g => Assert.False(g.Journey!.FittingAt(new Spot(0, hub.Row + 6)).IsOn));
     }
 
     [Fact]

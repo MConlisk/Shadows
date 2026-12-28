@@ -177,7 +177,7 @@ public class WorldTests
         var back = SavedRealm.Read(new MemoryStream(before));
         Assert.Equal((Mode.Hardcore, 1), (back.Mode, back.Bundles.Count));
         Assert.Empty(back.Chests.Filled);
-        before[3] = (byte)('9' + 2);
+        before[3] = (byte)('9' + 3);
         Assert.Contains("newer", Assert.Throws<InvalidDataException>(() => SavedRealm.Read(new MemoryStream(before))).Message);
     }
 

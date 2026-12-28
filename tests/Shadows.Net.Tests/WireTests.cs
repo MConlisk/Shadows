@@ -56,6 +56,7 @@ public class WireTests
             }
             var back = Assert.IsType<Tell.ChestIs>(Wire.ReadTell(Wire.Write(new Tell.ChestIs(sent)))).Chest!;
             Assert.Equal((id, x, row, isDouble), (back.Dimension, back.X, back.Row, back.IsDouble));
+            Assert.Equal(StoreKind.Burner, Assert.IsType<Tell.ChestIs>(Wire.ReadTell(Wire.Write(new Tell.ChestIs(Chest.From(id, x, row, false, [(Tile.Coal, 7)], StoreKind.Burner))))).Chest!.Kind);
             Assert.Equal(holds, back.List);
             Assert.Null(Assert.IsType<Tell.ChestIs>(Wire.ReadTell(Wire.Write(new Tell.ChestIs(null)))).Chest);
         });
