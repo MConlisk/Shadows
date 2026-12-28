@@ -49,7 +49,8 @@ else if (args.Contains("--host"))
 }
 else if (args.Contains("--alone") || args.Contains("--save")) sit = () => Sitting.Here(Mine(), profile);
 
-using var game = new ShadowsGame(profile, shell => sit is null ? new TitleScreen(shell) : PlayScreen.Open(shell, sit));
+using var stop = new StopRequest();
+using var game = new ShadowsGame(profile, stop, shell => sit is null ? new TitleScreen(shell) : PlayScreen.Open(shell, sit));
 game.Run();
 return 0;
 

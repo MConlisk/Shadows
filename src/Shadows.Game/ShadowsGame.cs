@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework.Input;
 using Shadows.Core.Play;
 using Shadows.Game.Look;
 using Shadows.Game.Screens;
+using Shadows.Net;
 
 namespace Shadows.Game;
 
@@ -12,15 +13,16 @@ internal sealed class ShadowsGame : Microsoft.Xna.Framework.Game
 {
     private readonly GraphicsDeviceManager _graphics;
     private readonly Profile _profile;
+    private readonly StopRequest _stop;
     private readonly Func<Shell, IScreen> _first;
     private readonly Hands.Input _input;
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private Stage? _stage;
     private IScreen? _screen;
 
-    public ShadowsGame(Profile profile, Func<Shell, IScreen> first)
+    public ShadowsGame(Profile profile, StopRequest stop, Func<Shell, IScreen> first)
     {
-        (_profile, _first) = (profile, first);
+        (_profile, _stop, _first) = (profile, stop, first);
         _graphics = new GraphicsDeviceManager(this) { PreferredBackBufferWidth = 1280, PreferredBackBufferHeight = 720, HardwareModeSwitch = false };
         _input = new Hands.Input(Window);
         // One update is one tick of the world, on this computer and on the host alike, even with the window behind another.
@@ -39,6 +41,7 @@ internal sealed class ShadowsGame : Microsoft.Xna.Framework.Game
 
     protected override void Update(GameTime gameTime)
     {
+        if (_stop.IsAsked) Exit();
         _input.Look(IsActive);
         if (_input.Tapped(Keys.F11)) ToggleFullScreen();
         if (_screen is { } screen && screen.Step() is var next && next != screen)

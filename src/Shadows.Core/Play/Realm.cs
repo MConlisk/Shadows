@@ -156,7 +156,16 @@ public sealed class Realm
     {
         if (!_here.Remove(traveller)) return;
         _journeys.Remove(traveller.Journey);
-        _known[traveller.Key] = Remember(traveller);
+        // Someone who only looked in leaves nothing behind, not even their name taken.
+        if (HasDoneNothing(traveller)) _known.Remove(traveller.Key);
+        else _known[traveller.Key] = Remember(traveller);
+    }
+
+    private bool HasDoneNothing(Traveller t)
+    {
+        var (id, x) = Arrivals ?? (Town.Dimension, Town.Middle);
+        return t.Journey.Here == id && Math.Abs(Land.Between(x, t.Journey.Body.X)) < 100 && t.Quests is { Finished: 0, Taken.Count: 0 }
+            && Claims.Of(t.Name) is null && Gifts.Count == 0 && t.Journey.Pack.Counts.All(c => c.Value == 0);
     }
 
     /// <summary>One tick of one player doing what they want.</summary>

@@ -25,7 +25,7 @@ internal sealed class PlayScreen : IScreen
     private string? _message, _draft, _felledBy;
     private double _messageLeft, _time, _hurtAt = -1, _healthBefore = Journey.FullHealth, _frameTime = Journey.Tick;
     private float _swingWay;
-    private bool _help, _showSpeed, _begun, _hintedTalk, _hintedBlade;
+    private bool _help, _showSpeed, _begun, _hintedBlade;
     private Trade? _talking;
     private int _lore;
 
@@ -88,7 +88,8 @@ internal sealed class PlayScreen : IScreen
         view.Follow(journey.Body, dt);
         var aim = _controls.Aim is { } a && Near(journey, a) && Controls.Belt[_controls.Held] != Controls.Blade ? _controls.Aim : null;
         _shell.Stage.Scene.Draw(_shell.Stage.Frame, view, new Sights(journey, guest.Claims, lands.Town, [.. journey.InSight(guest.Others)], aim,
-            journey.Swing < 1 ? (_swingWay, (float)journey.Swing) : null, Ready(guest.Quests, journey), _time - _hurtAt < 0.14, _time));
+            journey.Swing < 1 ? (_swingWay, (float)journey.Swing) : null, Ready(guest.Quests, journey),
+            _talking is null && journey.Fallen <= 0 ? lands.Town.Beside(journey.Here, journey.Body.X, journey.Body.Feet)?.Trade : null, _time - _hurtAt < 0.14, _time));
 
         var home = guest.Claims.Of(guest.Named);
         _shell.Stage.Hud.Draw(journey, view, new HudState
@@ -147,13 +148,8 @@ internal sealed class PlayScreen : IScreen
             return;
         }
         if (beside is null) return;
-        if (!_hintedTalk && !_help)
-        {
-            _hintedTalk = true;
-            Say($"Press V to talk to {beside.Name}.");
-        }
         if (!_shell.Input.Tapped(Keys.V)) return;
-        (_talking, _help, _hintedTalk) = (beside.Trade, false, true);
+        (_talking, _help) = (beside.Trade, false);
         guest.Talk(beside.Trade);
     }
 
@@ -200,6 +196,8 @@ internal sealed class PlayScreen : IScreen
                 Say("The blade doesn't dig. Press X to put it away.");
             }
         }
+        if (_shell.Input.RightClicked && _want is { Holding: Tile.ClaimStone, Place: { } set } && journey.Has(Tile.ClaimStone) > 0 && Near(journey, set)
+            && guest.Claims.MayBuild(guest.Named, journey.Curtain.At(set.X), set.X) && !journey.CanPlace(set, Tile.ClaimStone)) Say("Set your claim stone in an open space, on the ground or against a wall.");
         if (_want.Dig is { } dig && journey.Digging is not null && guest.Claims.At(journey.Curtain.At(dig.X), dig.X) is { } theirs && theirs.Holder != guest.Named)
             Say($"This is {theirs.Holder}'s land. You can break in, but it is slow, and you can't build here.");
         else if (_shell.Input.LeftClicked && _want.Dig is { } tried && Near(journey, tried) && lands(tried)) Say("Nobody may dig up the town.");

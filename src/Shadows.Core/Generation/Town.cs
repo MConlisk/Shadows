@@ -30,7 +30,7 @@ public sealed class Town
     public static readonly DimensionId Dimension = DimensionId.Parse("3802-7987-7777");
 
     /// <summary>How near you must stand to talk to someone.</summary>
-    public const double EarShot = 4;
+    public const double EarShot = 5;
 
     /// <summary>Tree-height above the street, kept clear.</summary>
     private const int Headroom = 40;

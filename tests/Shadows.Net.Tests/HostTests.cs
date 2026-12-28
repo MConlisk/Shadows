@@ -165,6 +165,28 @@ public class HostTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_flood_of_messages_holds_nobody_up()
+    {
+        using var table = new Table();
+        var ash = table.Seat("ash");
+        table.Run(5);
+        using var key = Identity.New();
+        var (here, there) = MemoryLink.Pair();
+        table.Host.Accept(here);
+        table.Host.Step();
+        Assert.True(there.TryReceive(out var hello));
+        there.Send(Wire.Write(new Ask.Enter(Wire.Protocol, "loud", key.PublicKey, key.Sign(((Tell.Hello)Wire.ReadTell(hello)).Nonce, default, "loud"), [])));
+        var shout = Wire.Write(new Ask.Say("AAAA"));
+        for (var n = 0; n < 100_000; n++) there.Send(shout);
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        table.Run(120);
+        Assert.True(started.ElapsedMilliseconds < 2000, $"{started.ElapsedMilliseconds} ms");
+        var heard = 0;
+        while (ash.TryGetSaying(out var said)) if (said.Who == "loud") heard++;
+        Assert.InRange(heard, 1, 6);
+    }
+
+    [Fact]
     public void The_door_is_kept()
     {
         using var table = new Table(rules: new HostRules { Password = "open up", MostPlayers = 2 });

@@ -1,5 +1,4 @@
 using System.Net.Sockets;
-using System.Runtime.InteropServices;
 using Shadows.Net;
 
 const string Usage = """
@@ -29,15 +28,13 @@ if (!int.TryParse(given.GetValueOrDefault("--players", "16"), out var most) || m
 var world = Path.GetFullPath(given.GetValueOrDefault("--world", "world.sav"));
 var password = given.GetValueOrDefault("--password") ?? Environment.GetEnvironmentVariable("SHADOWS_PASSWORD");
 
+// Stopped any way but by pulling the plug, it saves first.
+using var stop = new StopRequest();
 try
 {
     // Room for everyone's surroundings at once, and what echoes into them.
     using var keeper = new Keeper(new RealmFile(world, roomy: 40_000), new HostRules { Password = string.IsNullOrEmpty(password) ? null : password, MostPlayers = most }, port, world + ".key");
     if (keeper.TakeTrouble() is { } trouble) Log(trouble);
-    using var stop = new ManualResetEventSlim();
-    // Stopped any way but by pulling the plug, it saves first.
-    using var asked = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
-    using var broken = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
     keeper.Logged += Log;
     keeper.Start();
     Log($"{world} is open on port {keeper.Port}, {(string.IsNullOrEmpty(password) ? "to anyone who can reach it" : "to anyone with the password")}.");
@@ -45,18 +42,12 @@ try
     new Thread(() => Listen(keeper, stop)) { IsBackground = true }.Start();
     stop.Wait();
     Log("Saving and closing.");
-
-    void Stop(PosixSignalContext signal)
-    {
-        signal.Cancel = true;
-        stop.Set();
-    }
 }
 catch (SocketException e) { return Refuse($"Port {port} can't be used: {e.Message}."); }
 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Refuse(e.Message); }
 return 0;
 
-static void Listen(Keeper keeper, ManualResetEventSlim stop)
+static void Listen(Keeper keeper, StopRequest stop)
 {
     // With nobody at the keyboard, as when a machine starts it by itself, this simply ends.
     while (Console.ReadLine() is { } line)
@@ -69,7 +60,7 @@ static void Listen(Keeper keeper, ManualResetEventSlim stop)
             case "say" when rest.Length > 0: keeper.Do(h => h.Announce(rest)); break;
             case "kick" when rest.Length > 0: keeper.Do(h => { if (!h.Kick(rest)) Log($"Nobody called {rest} is here."); }); break;
             case "save": keeper.Save(); break;
-            case "stop": stop.Set(); return;
+            case "stop": stop.Ask(); return;
             default: Log("You can type: players, say <words>, kick <name>, save, stop"); break;
         }
     }

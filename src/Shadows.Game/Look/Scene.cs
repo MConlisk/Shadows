@@ -10,8 +10,9 @@ namespace Shadows.Game.Look;
 /// <summary>What there is to draw this moment.</summary>
 /// <param name="Swing">The way your blade is going, and how far through its swing it is.</param>
 /// <param name="Ready">Villagers you have something finished for.</param>
+/// <param name="Beside">The villager near enough to talk to.</param>
 internal readonly record struct Sights(Journey Journey, ClaimBook Claims, Town Town, IReadOnlyList<(Sighting Who, float Clarity)> Others,
-    Spot? Aim, (float Way, float Share)? Swing, IReadOnlyCollection<Trade> Ready, bool Hurt, double Time);
+    Spot? Aim, (float Way, float Share)? Swing, IReadOnlyCollection<Trade> Ready, Trade? Beside, bool Hurt, double Time);
 
 /// <summary>Draws the land. Every column wears its own dimension's colours, so shadow is visible as you cross it.</summary>
 internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet sheet, Pen pen) : IDisposable
@@ -93,7 +94,13 @@ internal sealed class Scene(GraphicsDevice device, SpriteBatch batch, Sheet shee
         {
             var (px, py) = ((int)(x * U) - view.Corner.X, who.Row * U - view.Corner.Y - Sheet.FigureTall);
             pen.Centred(who.Name, px, py - 11, Pen.Lit * clarity, Pen.Small);
-            if (sights.Ready.Contains(who.Trade)) pen.Centred("!", px, py - 28 + (int)(Math.Sin(time * 4) * 2), Pen.Good * clarity);
+            if (sights.Beside == who.Trade)
+            {
+                pen.Box(px - 6, py - 26, 12, 13, Pen.Lit);
+                pen.Box(px - 5, py - 25, 10, 11, Pen.Panel);
+                pen.Centred("V", px + 1, py - 25, Pen.Lit, Pen.Small);
+            }
+            else if (sights.Ready.Contains(who.Trade)) pen.Centred("!", px, py - 28 + (int)(Math.Sin(time * 4) * 2), Pen.Good * clarity);
         }
         if (sights.Aim is { } spot) DrawAim(view, spot, journey);
         batch.End();

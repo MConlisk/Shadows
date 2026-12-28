@@ -4,7 +4,9 @@
 
 - Survival, crafting and building, for many players at once.
 - You **find** a dimension, then **claim** land in it and build a stronghold there.
+- Everyone starts in a town, where people have work for them: mostly hunting beasts and gathering things.
 - Players can fight each other, and no base is safe for ever.
+- Anyone can host a world, on their own computer or on a server online. There is no official server.
 - Whatever is built shows in the dimensions around it, less like itself with every click.
 - Dimensions work like a combination lock. With enough dials and enough notches there are more than anyone could use up.
 - Neighbouring dimensions differ slightly. The further you walk through shadow, the stranger the ground becomes.
@@ -63,7 +65,7 @@ it and have to deal with its walls. A test plays that raider, with a claim and w
 
 - Only the holder can build on claimed land.
 - Anyone can dig there, but others take six times as long. Breaking in is always possible and never quick.
-- A claim starts 24 squares wide on each side of the stone and can grow to 256. `ClaimBook.Grow` does it; quests will call it.
+- A claim starts 24 squares wide on each side of the stone and can grow to 256. Finishing quests is what makes it grow.
 - Growth belongs to the player and not to the stone, so it isn't lost when the stone is broken or moved.
 - Several people can hold land in one dimension, but claims never overlap, and growth stops where a neighbour's begins.
 
@@ -104,12 +106,77 @@ What follows from that:
 - Echoes don't have echoes, and none appears on claimed land.
 - Where two echoes meet, the nearer one in shadow covers the other.
 
+## The town
+
+Everyone starts at `3802-7987-7777`, on the most level stretch of dry land it has. The town is part of the land and not
+something built on it: it is never saved or sent, can be redrawn in a later version, and nobody can dig, build or claim there. It
+casts echoes like any other building, so whoever comes home through shadow meets a hill, then caves, then its empty twin.
+
+- **Marrow**, the huntmaster, wants beasts hunted.
+- **Tansy**, the quartermaster, wants things gathered.
+- **Wick**, the lamplighter, explains how shadow works, starting with what is most use to you now.
+
+Marrow and Tansy each have three jobs to choose from, and you can hold three at once. The offers are worked out from
+your name and how many you have finished, so they stay the same until you finish one. The more you have done, the
+more is asked, the further from town it has to be done, and the more land it earns. Lamps come with every job.
+
+## Beasts
+
+Where a beast lives is read off the dials, so finding one means turning the right dial and walking:
+
+| | Where | |
+|---|---|---|
+| Tusker | in the open, Light 0 to 7 | charges in a straight line: step aside |
+| Gloamhound | in the open, Light 8 to F | fast, and leaps |
+| Lampmoth | in the open, Growth 8 to F | flies |
+| Husk | in the open, Air 0 to 3, or very deep | slow, and very hard to stop |
+| Skitter | in caves | small and quick |
+
+- They follow the first rule too: none appears where anyone is looking. They walk in from past the edge of sight.
+- They can't walk in shadow, so turning a dial and walking on is always a way out.
+- None starts on claimed land, and none sets foot in the town.
+- They are stronger the further you are from town.
+- A kill counts for everyone who drew blood.
+
+## Fighting
+
+A blade hits what is in front of it, in your own dimension, with no wall between. The same goes for people, except in town. Whoever
+falls lies still for a few seconds, then wakes at their claim stone, or in town, with everything they carried.
+
+## Playing together
+
+**One set of rules, run in one place.** `Realm` holds a world and everyone in it. A `Host` runs it, and the game always
+talks to a host, even alone, when it is a part of the same program. So there is no single-player version of anything to keep in step.
+
+**Players only say what they want.** Each tick they send an `Intent`: walk left, dig there. The host decides what happens.
+A changed copy of the game can ask for anything, but it gets nothing the rules don't allow, and it can't act
+faster than time passes.
+
+**Nobody waits for the network to move.** Your own game works out your steps at once and remembers them. When the host says
+where you were at some step, the two nearly always agree exactly, because both run the same code on the same land. When
+they don't, for instance because something hit you, the host is right: you are put there and the steps since are taken again. In
+the tests, 30 seconds of running, jumping and shifting over a slow connection needs about eight corrections, one for each
+blow taken.
+
+**The combination stays secret.** Guests are told only about dimensions within six clicks of what they can see, and
+forget them again at fourteen. Sending everything would be simpler, but then a changed copy of the game could list every
+stronghold and how to reach it.
+
+**Little is sent.** Land is made at both ends, so only changes travel: about 3 to 5 KB a second for each player. It goes over
+TCP, because all of it matters and has to arrive in order, and one TCP port is the easiest thing to open on a home router.
+
+**People are keys.** There is nobody to run accounts, so each player has a key pair, and proves it is theirs on each new
+connection in a way that is no use on any other. A host's own key is remembered the first time and must be the same after that, as
+with SSH.
+
+16 players wandering among 40 strongholds cost the host about 1 ms of each 16 ms tick.
+
 ## Size
 
 A dimension is 4,096 squares round and 1,024 from sky to bedrock, and joins up with itself. Running, that is a bit over
 four minutes without stopping.
 
-## Saving, and later the network
+## Saving
 
 Land is never saved, because it can always be made again. Only changed squares are, at five bytes each. An untouched
 dimension costs nothing, which is what makes 281 trillion of them possible.
@@ -118,20 +185,27 @@ That only works if every computer makes exactly the same land. The generator use
 everywhere, and a test holds its fingerprint. If the land must change, `Land.Version` goes up and old saves are refused
 instead of being dropped into the wrong hills.
 
-Everything a player does passes through one small `Intent` value, so a server can run the same rules and have the last
-word. `IStrangers` is where the network plugs in; the practice strangers behind the T key use it now.
+A save holds everyone who has played there, and not only whoever is there now. Someone who only looked in and left is forgotten.
+Saves from before the game had many players still open. Whoever plays on that computer is the one player they held.
 
 ## Where it stands
 
-Working: finding, shifting, digging, building, felling trees, claim stones, breaking in, echoes, seeing others
-(stand-ins), light, caves, saving.
+Working: finding, shifting, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
+quests, beasts, fighting, hosting, joining, talking, saving.
 
-Not started: networking, fighting, quests, crafting, tools, hunger and danger, animals, flowing water, falling sand, sound.
+Not started: crafting, tools, hunger, peaceful animals, flowing water, falling sand, sound.
+
+Known limits:
+
+- A host saves the whole world at once. A very large one would pause for a moment every 30 seconds.
+- Whoever runs a host can see and change anything in its world. Join people you trust to be fair.
+- There is no list of hosts to browse. Addresses are passed on by hand.
 
 ## Still to decide
 
 These are placeholders until they are chosen properly:
 
 - **How strong a claim is.** Six times slower to dig, 24 squares each side, growing to 256. All guesses until people raid.
-- **What quests there are,** and how much land each is worth.
-- **Who hosts.** One shared universe on a server, or worlds that friends host for each other.
+- **What dying costs.** Nothing at present but the walk back.
+- **How much land each quest is worth,** and how many it takes. Now 3 to 12 squares each side a quest, up to 256.
+- **The beasts.** Their kinds, names, strength and homes.

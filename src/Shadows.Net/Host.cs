@@ -30,6 +30,8 @@ public sealed class Host : IDisposable
     /// <summary>Ticks someone may catch up on after their connection stalls. Any more, and time was made up.</summary>
     private const double MostSaved = 30;
     private const int MostQueued = 90;
+    /// <summary>Messages heard from one guest in one tick. The rest wait, so nobody can hold up the world by talking.</summary>
+    private const int MostHeard = 40;
 
     private readonly HostRules _rules;
     private readonly List<Session> _sessions = [];
@@ -139,7 +141,7 @@ public sealed class Host : IDisposable
     {
         try
         {
-            while (s.Link.IsOpen && s.Link.TryReceive(out var message))
+            for (var heard = 0; heard < MostHeard && s.Link.IsOpen && s.Link.TryReceive(out var message); heard++)
             {
                 s.LastHeard = _tick;
                 var ask = Wire.ReadAsk(message);

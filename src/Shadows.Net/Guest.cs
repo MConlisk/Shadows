@@ -124,7 +124,7 @@ public sealed class Guest : IDisposable
         switch (tell)
         {
             case Tell.Hello m: Enter(m); break;
-            case Tell.Refused m: End(m.Why); break;
+            case Tell.Refused m: End(Short(m.Why)); break;
             case Tell.Welcome m when State == GuestState.Entering && Lands is null:
                 Edits = new EditBook();
                 Lands = new Lands(new Land(m.Seed), Edits, Claims);
@@ -145,7 +145,7 @@ public sealed class Guest : IDisposable
             case Tell.PackIs m: _pack = m.Pack; Journey?.Pack.Replace(m.Pack); break;
             case Tell.QuestsAre m: Demand(Quests.Restore(m.Finished, m.Quests)); break;
             case Tell.Told m: _notices.Enqueue(m.Notice); break;
-            case Tell.Said m: _said.Enqueue((m.Who, m.Words)); break;
+            case Tell.Said m: _said.Enqueue((Short(m.Who), Short(m.Words))); break;
         }
     }
 
@@ -211,6 +211,9 @@ public sealed class Guest : IDisposable
         }
         foreach (var key in _others.Keys.Where(k => !seen.Contains(k)).ToArray()) _others.Remove(key);
     }
+
+    /// <summary>A host can say anything, but not at any length.</summary>
+    private static string Short(string words) => words.Length <= 2 * Wire.LongestSaying ? words : words[..(2 * Wire.LongestSaying)];
 
     private static void Demand(bool sound)
     {

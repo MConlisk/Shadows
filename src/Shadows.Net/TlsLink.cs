@@ -18,8 +18,8 @@ public sealed class TlsLink : ILink
 {
     /// <summary>The largest message each side will accept. A player has nothing long to say; a dimension full of buildings is large.</summary>
     public const int MostFromGuest = 16 * 1024, MostFromHost = 64 * 1024 * 1024;
-    /// <summary>Messages that may pile up before the other end is given up on.</summary>
-    private const int MostWaiting = 6000;
+    /// <summary>Messages that may pile up before the other end is given up on, and how many times the longest one in all.</summary>
+    private const int MostWaiting = 6000, MostWaitingLongs = 32;
 
     private readonly TcpClient _socket;
     private readonly SslStream _stream;
@@ -28,6 +28,7 @@ public sealed class TlsLink : ILink
     private readonly Channel<byte[]> _out = Channel.CreateUnbounded<byte[]>();
     private readonly CancellationTokenSource _over = new();
     private string? _ending;
+    private long _waiting;
 
     private TlsLink(TcpClient socket, SslStream stream, byte[] binding, int longest)
     {
@@ -94,7 +95,12 @@ public sealed class TlsLink : ILink
         else _out.Writer.TryWrite(message);
     }
 
-    public bool TryReceive([NotNullWhen(true)] out byte[]? message) => _in.TryDequeue(out message);
+    public bool TryReceive([NotNullWhen(true)] out byte[]? message)
+    {
+        if (!_in.TryDequeue(out message)) return false;
+        Interlocked.Add(ref _waiting, -message.Length);
+        return true;
+    }
 
     public void Close(string why)
     {
@@ -129,7 +135,7 @@ public sealed class TlsLink : ILink
                 }
                 var message = new byte[length];
                 await _stream.ReadExactlyAsync(message, _over.Token).ConfigureAwait(false);
-                if (_in.Count > MostWaiting)
+                if (Interlocked.Add(ref _waiting, length) > (long)_longest * MostWaitingLongs || _in.Count > MostWaiting)
                 {
                     Drop("The other end sent too much at once.");
                     return;
