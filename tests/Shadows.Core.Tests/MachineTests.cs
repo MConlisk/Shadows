@@ -524,6 +524,24 @@ public class MachineTests
         Assert.True(longest[true] > 4 && longest[false] > 6);
     }
 
+    /// <summary>A bridge can come to rest with a block of it in front of a burner, which is then no part of the bridge.</summary>
+    [Fact]
+    public void A_burner_behind_something_that_moves_is_kept()
+    {
+        var room = new Room();
+        room.Fit(Part.WallRotator, 10, 4);
+        room.Power(11, 4, 30);
+        Assert.True(room.Put(Tile.Wood, 10, 4) && room.Put(Tile.Wood, 11, 4));
+        Assert.Equal((Tile.Wood, 30), (room.See(11, 4), Assert.Single(Kept(room.Realm).Chests.Filled).Holds[Tile.Coal]));
+    }
+
+    private static Realm Kept(Realm realm)
+    {
+        var to = new MemoryStream();
+        SavedRealm.Write(to, realm);
+        return SavedRealm.Read(new MemoryStream(to.ToArray()));
+    }
+
     /// <summary>
     /// Whatever a builder and a friend do with everything there is: nothing is made or lost, nobody is ever left inside
     /// anything, and it all comes back from a save as it was.

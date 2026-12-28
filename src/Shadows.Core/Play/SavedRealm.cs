@@ -145,9 +145,10 @@ public static class SavedRealm
             for (var n = version >= Chests ? Count(r) : 0; n > 0; n--)
             {
                 var chest = ReadChest(r, version >= Stores);
-                if (!chest.IsDouble && realm.Lands.CarriedAt(chest.Dimension, new Spot(chest.X, chest.Row)) is var (machine, off))
+                // A burner or a grinder is on the wall, and something that moves can have come to rest in front of it.
+                if (chest.Kind is StoreKind.Chest or StoreKind.Cart && !chest.IsDouble && realm.Lands.CarriedAt(chest.Dimension, new Spot(chest.X, chest.Row)) is var (machine, off))
                 {
-                    var rides = chest.Kind switch { StoreKind.Chest => machine.Pieces[off] == Tile.Chest, StoreKind.Cart => machine.Kind == MachineKind.Cart && off == Machine.First, _ => false };
+                    var rides = chest.Kind switch { StoreKind.Chest => machine.Pieces[off] == Tile.Chest, _ => machine.Kind == MachineKind.Cart && off == Machine.First };
                     Demand(rides && realm.Chests.Restore(chest, machine.Number, off), "There is no chest where one was filled.");
                     continue;
                 }
