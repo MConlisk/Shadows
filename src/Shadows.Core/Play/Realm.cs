@@ -20,7 +20,7 @@ public enum NoticeKind : byte
     LogFull,
     /// <summary>A: columns gained on each side. B: lamps.</summary>
     QuestDone,
-    /// <summary>You fell. Who: the person who did it. A: or the kind of beast, counted from 1. B: or the kind of trap. With none of those, it was the darkness.</summary>
+    /// <summary>You fell. Who: the person who did it. A: or the kind of beast, counted from 1, and with <see cref="Notice.Corrupted"/> added if the corruption had got into it. B: or the kind of trap. With none of those, it was the darkness.</summary>
     Fell,
     /// <summary>You brought someone down. Who: them.</summary>
     Felled,
@@ -99,7 +99,7 @@ public enum NoticeKind : byte
     Ruined,
     /// <summary>Bandits have this land, or some too near it.</summary>
     Lawless,
-    /// <summary>There are bandits near enough to where you have set your stone down that they will come raiding.</summary>
+    /// <summary>There are bandits near enough to where you have set your stone down that they will come raiding. A: 1 if there were none when you did, but the corruption has got to some who come from further off.</summary>
     BanditsNear,
     /// <summary>Bandits are coming for your stronghold. A: which way they come from, less than 0 for west. B: 1 if the corruption has got to them.</summary>
     RaidComing,
@@ -109,6 +109,8 @@ public enum NoticeKind : byte
     RaidOver,
     /// <summary>You helped bring down the chief of a hold, and it has fallen.</summary>
     HoldFallen,
+    /// <summary>You helped bring down the last of the dead in a ruin.</summary>
+    RuinQuiet,
 }
 
 /// <summary>How someone stands with you.</summary>
@@ -123,7 +125,11 @@ public readonly record struct Person(string Name, Bond Bond, bool IsHere, bool H
 internal sealed record Bundle(int Id, string Whose, DimensionId Dimension, double X, double Feet, IReadOnlyList<(Item Item, int Count)> Holds);
 
 /// <summary>Something one player should be told. The words are for their own screen to choose.</summary>
-public sealed record Notice(NoticeKind Kind, string Who = "", int A = 0, int B = 0);
+public sealed record Notice(NoticeKind Kind, string Who = "", int A = 0, int B = 0)
+{
+    /// <summary>What is added to a kind of beast when the corruption has got into it.</summary>
+    public const int Corrupted = 128;
+}
 
 /// <summary>Someone in the realm right now.</summary>
 public sealed class Traveller
@@ -191,6 +197,8 @@ public sealed class Realm
     private readonly Missiles _missiles;
     private readonly Traps _traps;
     private readonly Bandits _bandits;
+    private readonly Haunts _haunts;
+    private readonly Critters _critters;
     private int _lastId, _lastBundle, _comings, _glance;
 
     public Realm(ulong seed = Universe, EditBook? edits = null, ClaimBook? claims = null, int roomy = Lands.Roomy, Random? random = null, Mode mode = Mode.Normal, double played = 0)
@@ -207,7 +215,10 @@ public sealed class Realm
         _machinery = new Machinery(Lands, Claims, _engines);
         _missiles = new Missiles(Lands);
         _traps = new Traps(Lands, _missiles);
-        _bandits = new Bandits(Lands, Claims, _herd, Chests, _missiles, Sealed, random, Tell, Leave);
+        var fighters = new Fighters(Lands, Claims, _missiles, random);
+        _bandits = new Bandits(Lands, Claims, _herd, Chests, fighters, Sealed, random, Tell, Leave);
+        _haunts = new Haunts(Lands, _herd, fighters, _missiles, random, Tell);
+        _critters = new Critters(Lands, Claims, _herd, random);
         Chests.Hoard = Unearth;
     }
 
@@ -358,7 +369,7 @@ public sealed class Realm
                 if (land.Claims.Count == 1) Told?.Invoke(t, new(NoticeKind.Claimed, A: land.Wide));
                 else foreach (var o in Team(t.Name)) Told?.Invoke(o, new(NoticeKind.Combined, o == t ? "" : t.Name, land.Wide, land.Wide - land.Without(t.Name)!.Wide));
                 if (journey.TryKeepHome()) Told?.Invoke(t, new(NoticeKind.HomeCard));
-                if (Lands.Sites.HoldsBeside(land.Dimension).Any()) Told?.Invoke(t, new(NoticeKind.BanditsNear));
+                if (_bandits.AreNear(land.Dimension)) Told?.Invoke(t, new(NoticeKind.BanditsNear));
                 break;
             case ClaimOutcome.Apart: Told?.Invoke(t, new(NoticeKind.SetBeside)); break;
             case ClaimOutcome.Widest: Told?.Invoke(t, new(NoticeKind.Widest)); break;
@@ -403,6 +414,8 @@ public sealed class Realm
         var standing = _here.Where(t => t.Journey.Fallen <= 0).ToArray();
         Rouse(standing);
         _bandits.Step(_journeys, dt);
+        _haunts.Step(_journeys, dt);
+        _critters.Step(_journeys, dt);
         _herd.Step(_journeys, dt);
         _traps.Step(_journeys, dt);
         _missiles.Step(_journeys, dt);
@@ -411,7 +424,7 @@ public sealed class Realm
         foreach (var t in standing)
             if (t.Journey.Fallen > 0) Fall(t);
         _machinery.Signal(_journeys, _herd.All);
-        if (_machinery.IsRunning) _machinery.Step([.. _journeys.Select(j => j.AsPassenger), .. _herd.All.Select(b => new Passenger(b.Body, b.Dimension, (x, row) => Lands.At(b.Dimension, x)[row]))], dt);
+        if (_machinery.IsRunning) _machinery.Step([.. _journeys.Select(j => j.AsPassenger), .. _herd.All.Where(b => !b.Nature.IsGhostly).Select(b => new Passenger(b.Body, b.Dimension, (x, row) => Lands.At(b.Dimension, x)[row]))], dt);
         _engines.Step(_journeys.Select(j => j.Here), dt);
     }
 
@@ -680,7 +693,8 @@ public sealed class Realm
     public Vendor? Invite(VendorKind kind, DimensionId id) => _vendors.Invite(kind, id);
 
     /// <summary>Puts a beast in the world. For setting a scene; beasts find their own way in otherwise.</summary>
-    public Beast Loose(BeastKind kind, DimensionId id, double x, double feet) => kind.IsBandit() ? _bandits.Loose(kind, id, x, feet) : _herd.Add(kind, id, x, feet);
+    public Beast Loose(BeastKind kind, DimensionId id, double x, double feet) =>
+        kind.IsBandit() ? _bandits.Loose(kind, id, x, feet) : kind.IsUndead() ? _haunts.Loose(kind, id, x, feet) : kind.IsSmall() ? _critters.Loose(kind, id, x, feet) : _herd.Add(kind, id, x, feet);
 
     /// <summary>Has bandits come for a player's stronghold now, if there are any near enough to it. They find their own time otherwise.</summary>
     public bool Raid(string player) => Claims.StrongholdOf(player) is { } land && _bandits.Send(land, _journeys);
@@ -723,7 +737,7 @@ public sealed class Realm
     private void Fall(Traveller t)
     {
         var journey = t.Journey;
-        Told?.Invoke(t, new(NoticeKind.Fell, journey.Foe.Name, journey.Foe.Kind is { } kind ? (int)kind + 1 : 0, (int)journey.Foe.Trap));
+        Told?.Invoke(t, new(NoticeKind.Fell, journey.Foe.Name, journey.Foe.Kind is { } kind ? (int)kind + 1 + (journey.Foe.IsCorrupted ? Notice.Corrupted : 0) : 0, (int)journey.Foe.Trap));
         if (Mode != Mode.Hardcore || journey.Pack.Counts.Count == 0) return;
         Lay(t, journey.Pack.List);
         journey.Pack.Replace([]);
@@ -897,6 +911,7 @@ public sealed class Realm
     private void Share(Beast beast)
     {
         if (beast.Kind.IsBandit()) _bandits.Fell(beast);
+        else if (beast.Kind.IsUndead()) _haunts.Fell(beast);
         foreach (var hunter in _here.Where(t => beast.HurtBy.Contains(t.Name) && t.Journey.Fallen <= 0))
         {
             if (beast.Nature.Leaves is var (good, count) && count > 0)

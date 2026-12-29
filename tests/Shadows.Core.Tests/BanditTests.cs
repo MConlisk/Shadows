@@ -24,7 +24,7 @@ public class BanditTests(ITestOutputHelper output)
             {
                 var id = hold.Dimension.Turn(dial, clicks);
                 var realm = Any.NewRealm(id, 0, mode);
-                for (var reach = 0; isCorrupted && !Bandits.IsCorrupted(realm.Lands, hold); reach++) realm.Lands.Blight.Reach = reach;
+                for (var reach = 0; isCorrupted && !realm.Lands.HasGone(hold); reach++) realm.Lands.Blight.Reach = reach;
                 Site[] near = [.. realm.Lands.Sites.HoldsBeside(id)];
                 if (clicks switch { 0 => near.Count(h => h.Dimension == id) != 1, 1 => near.Length != 1 || near[0].Key != hold.Key, _ => near.Length > 0 }) continue;
                 if (Enumerable.Range(20, 3900).Where(x => x % 7 == 0).Cast<int?>().FirstOrDefault(x => IsLevel(realm.Lands, id, x!.Value)) is not { } west) continue;
@@ -83,6 +83,52 @@ public class BanditTests(ITestOutputHelper output)
         Assert.Equal(clicks <= 1, told.Exists(n => n.Kind == NoticeKind.RaidComing));
         Assert.Equal(clicks <= 1, realm.Beasts.Any(b => b.Kind.IsBandit()));
         Assert.Equal(clicks <= 1, realm.Raid("ash"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Once_the_corruption_has_got_into_them_they_come_from_up_to_three_clicks_away(int clicks)
+    {
+        var (realm, ash, land, hold, told) = Neighbour(clicks, isCorrupted: true);
+        Assert.Equal(clicks, land.Dimension.ClicksTo(hold.Dimension));
+        Run(realm, ash, 1.5);
+        realm.ExpectRaid("ash", 1);
+        Run(realm, ash, 4);
+        Assert.Equal(1, Assert.Single(told, n => n.Kind == NoticeKind.RaidComing).B);
+        var raiders = realm.Beasts.Where(b => b.Duty?.Raid is not null).ToArray();
+        Assert.NotEmpty(raiders);
+        Assert.All(raiders, r => Assert.True(r.IsCorrupted));
+        // There may be more of them about than the ones that were looked for.
+        var from = Assert.Single(raiders.Select(r => r.Duty!.Raid!.Hold).Distinct());
+        Assert.True(realm.Lands.HasGone(from) && realm.Lands.Sites.Stands(from));
+        Assert.InRange(from.Dimension.ClicksTo(land.Dimension), clicks <= 1 ? 0 : 2, clicks <= 1 ? 1 : 3);
+        // Whoever has set down their stone near a hold was told so then. Of these there was nothing to tell until now.
+        Assert.Equal(clicks <= 1 ? [] : new[] { 1 }, told.Where(n => n.Kind == NoticeKind.BanditsNear).Select(n => n.A));
+    }
+
+    [Fact]
+    public void Every_dimension_two_or_three_clicks_away_is_looked_at_once_and_a_hold_is_the_same_however_it_is_looked_for()
+    {
+        foreach (var roll in new[] { 0, 1, 12345, -7 })
+        {
+            var all = Sites.FurtherFrom(Any.Middle, roll).ToArray();
+            Assert.Equal(all.Length, all.Distinct().Count());
+            Assert.All(all, id => Assert.InRange(id.ClicksTo(Any.Middle), 2, 3));
+            // Two on one dial or on two of them, and three on one, two or three.
+            Assert.Equal(24 + 264 + 24 + 528 + 1760, all.Length);
+        }
+        var (whole, quick) = (new Sites(Any.Land), new Sites(Any.Land));
+        var holds = 0;
+        foreach (var id in Sites.FurtherFrom(Any.Middle, 5).Take(500))
+        {
+            var hold = quick.HoldIn(id);
+            Assert.Equal(whole.In(id).FirstOrDefault(s => s.IsHold)?.Key, hold?.Key);
+            holds += hold is null ? 0 : 1;
+        }
+        Assert.InRange(holds, 5, 250);
     }
 
     [Fact]
@@ -168,7 +214,7 @@ public class BanditTests(ITestOutputHelper output)
         var seen = 0;
         Run(realm, ash, 60, () => seen = Math.Max(seen, realm.FlightsAround(ash).Count(f => f.Kind == MissileKind.Arrow)), () => told.Exists(n => n.Kind == NoticeKind.Fell));
         Assert.True(seen > 0, "nobody shot at them");
-        Assert.Contains(told, n => n.Kind == NoticeKind.Fell && n.A is > 0 && ((BeastKind)(n.A - 1)).IsBandit());
+        Assert.Contains(told, n => n.Kind == NoticeKind.Fell && n.A is > 0 && ((BeastKind)((n.A & ~Notice.Corrupted) - 1)).IsBandit());
     }
 
     [Theory]

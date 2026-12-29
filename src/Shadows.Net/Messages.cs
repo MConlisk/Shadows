@@ -118,7 +118,7 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 15;
+    public const int Protocol = 16;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;

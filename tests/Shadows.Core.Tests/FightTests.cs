@@ -25,7 +25,7 @@ public class FightTests(ITestOutputHelper output)
         }
         output.WriteLine($"{known.Count} beasts came");
         Assert.True(hurt);
-        Assert.InRange(realm.Beasts.Count, 1, 6);
+        Assert.InRange(realm.Beasts.Count(b => !b.Kind.IsSmall()), 1, 6);
     }
 
     [Fact]
@@ -44,6 +44,8 @@ public class FightTests(ITestOutputHelper output)
             realm.Step();
             foreach (var beast in realm.Beasts)
             {
+                // Nobody minds a mouse.
+                if (beast.Kind.IsSmall()) continue;
                 Assert.False(town.Covers(beast.Dimension, beast.Body.Column), $"a {beast.Kind} is {beast.Body.Column - town.West} squares into town");
                 if (!before.Contains(beast.Id)) Assert.Null(realm.Claims.At(beast.Dimension, beast.Body.Column));
             }
@@ -62,8 +64,8 @@ public class FightTests(ITestOutputHelper output)
             {
                 realm.Act(t, new Intent { Walk = random.Next(-1, 2) });
                 realm.Step();
-                foreach (var b in realm.Beasts)
-                    Assert.False(realm.Lands.At(id, b.Body.Column)[(int)(b.Body.Feet - 0.5)].IsSolid(), $"a {b.Kind} is in a wall");
+                foreach (var b in realm.Beasts.Where(b => !b.Nature.IsGhostly))
+                    Assert.False(realm.Lands.At(b.Dimension, b.Body.Column)[(int)(b.Body.Feet - 0.5)].IsSolid(), $"a {b.Kind} is in a wall");
             }
         }, iter: 25);
 

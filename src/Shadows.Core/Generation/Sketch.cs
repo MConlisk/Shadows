@@ -124,6 +124,42 @@ internal sealed class Sketch(int wide, int top, int bottom)
     /// <summary>Where there is anything of a kind.</summary>
     public IEnumerable<Spot> FindAll(Func<Tile, bool> isWanted) => Enumerable.Range(0, _tiles.Length).Where(n => isWanted(_tiles[n])).Select(n => new Spot(n % wide, n / wide + top));
 
+    /// <summary>Columns of floor there have to be, one way and the other between them.</summary>
+    private const int Walkable = 4;
+
+    /// <summary>Everywhere that somebody could stand, on something that won't hurt them, with room for their head and shoulders and to walk up and down a little. So a ledge that nobody could get to doesn't count.</summary>
+    /// <param name="margin">Columns at either end that don't count.</param>
+    /// <param name="isOutside">The land that was levelled round it counts too.</param>
+    public IEnumerable<Spot> FindFloors(int margin, bool isOutside = false)
+    {
+        for (var row = top + 2; row < bottom; row++)
+            for (var x = margin; x < wide - margin; x++)
+            {
+                if ((_marks[Slot(x, row)] & (Mark.Room | Mark.Open)) == 0 && !(isOutside && row == -1 && _marks[Slot(x, row)] == Mark.None) || _tiles[Slot(x, row)] != Tile.Air) continue;
+                // Out of doors the ground is where the land was levelled, and nobody had to draw that.
+                if (_marks[Slot(x, row + 1)] == Mark.None ? row != -1 : !_tiles[Slot(x, row + 1)].IsSolid() || _tiles[Slot(x, row + 1)].IsTrap()) continue;
+                var isClear = true;
+                for (var c = x - 1; c <= x + 1; c++) for (var r = row - 2; r <= row; r++) isClear &= _marks[Slot(c, r)] == Mark.None ? r < 0 : _tiles[Slot(c, r)] == Tile.Air;
+                if (isClear && Run(x, row, -1) + Run(x, row, 1) >= Walkable) yield return new Spot(x, row);
+            }
+
+        // How far there is to go one way, up or down no more than a step at a time.
+        int Run(int x, int row, int way)
+        {
+            for (var far = 0; far < Walkable; far++)
+            {
+                x += way;
+                var next = IsFloor(x, row) ? row : IsFloor(x, row + 1) ? row + 1 : IsFloor(x, row - 1) ? row - 1 : int.MinValue;
+                if (next == int.MinValue) return far;
+                row = next;
+            }
+            return Walkable;
+        }
+
+        bool IsFloor(int x, int row) => IsIn(x, row - 1) && IsIn(x, row + 1) && IsFree(x, row) && IsFree(x, row - 1) && !IsFree(x, row + 1);
+        bool IsFree(int x, int row) => _marks[Slot(x, row)] == Mark.None ? row < 0 : !_tiles[Slot(x, row)].IsSolid();
+    }
+
     /// <summary>Has it all the other way round, west for east.</summary>
     public void Mirror() => _isMirrored = true;
 
@@ -145,4 +181,11 @@ internal sealed class Sketch(int wide, int top, int bottom)
 }
 
 /// <summary>What somebody does at the place where they stand.</summary>
-public enum Post : byte { Guard, Archer, Chief }
+public enum Post : byte
+{
+    Guard, Archer, Chief,
+    /// <summary>Whoever once lived in a ruin, up on their feet again now that the corruption has it.</summary>
+    Skeleton,
+    /// <summary>What was left of one of them besides the bones.</summary>
+    Ghast,
+}

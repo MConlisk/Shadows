@@ -16,54 +16,56 @@ public enum Tile : byte
     Silver = 10,
     Gold = 11,
     Crystal = 12,
-    Water = 13,
-    Trunk = 14,
-    Wood = 15,
+    /// <summary>What becomes of any ore once the corruption has it. Black, with green light in it, and harder than anything it was before.</summary>
+    Umbrite = 13,
+    Water = 14,
+    Trunk = 15,
+    Wood = 16,
     /// <summary>Each player's one claim. Where it stands, the land round it is theirs.</summary>
-    ClaimStone = 16,
+    ClaimStone = 17,
     /// <summary>Light to live by. It hangs in the open and stops nobody.</summary>
-    Lamp = 17,
-    Brick = 18,
+    Lamp = 18,
+    Brick = 19,
     /// <summary>Brick with iron through it, for walls that have to last.</summary>
-    BoundBrick = 19,
+    BoundBrick = 20,
     /// <summary>Stops people and not light.</summary>
-    Glass = 20,
+    Glass = 21,
     /// <summary>On claimed land it opens to the holder alone. Anywhere else it opens to anyone. Beasts can't work it.</summary>
-    Door = 21,
-    Ladder = 22,
-    Snow = 23,
-    Ash = 24,
+    Door = 22,
+    Ladder = 23,
+    Snow = 24,
+    Ash = 25,
     /// <summary>Red, and as good as stone for making brick.</summary>
-    Clay = 25,
+    Clay = 26,
 
     // What only the land itself has any of. Nobody can carry these about, so nobody can build with them.
     /// <summary>The walls of whatever was here before anybody came. Nothing ever made any mark on it.</summary>
-    OldStone = 26,
+    OldStone = 27,
     /// <summary>What there is inside those. It is hard going, but it gives.</summary>
-    OldBrick = 27,
+    OldBrick = 28,
     /// <summary>A floor that has spikes under it.</summary>
-    Spikes = 28,
+    Spikes = 29,
     /// <summary>A wall with a hole in it, and a dart in the hole.</summary>
-    DartThrower = 29,
+    DartThrower = 30,
     /// <summary>A grating in a floor, with fire under it.</summary>
-    FireVent = 30,
+    FireVent = 31,
     /// <summary>A stone in a ceiling that is waiting for somebody to walk under it.</summary>
-    LooseStone = 31,
+    LooseStone = 32,
 
     // A bench's level is part of what it is, so it can be dug up and moved without losing its upgrades.
-    WorkBench1 = 32, WorkBench2, WorkBench3,
-    AdvancedBench1 = 35, AdvancedBench2, AdvancedBench3, AdvancedBench4, AdvancedBench5, AdvancedBench6, AdvancedBench7, AdvancedBench8, AdvancedBench9, AdvancedBench10,
-    WeaponBench1 = 45, WeaponBench2, WeaponBench3, WeaponBench4, WeaponBench5, WeaponBench6,
-    ArmorBench1 = 51, ArmorBench2, ArmorBench3, ArmorBench4, ArmorBench5, ArmorBench6,
-    BuilderBench1 = 57, BuilderBench2, BuilderBench3,
+    WorkBench1 = 33, WorkBench2, WorkBench3,
+    AdvancedBench1 = 36, AdvancedBench2, AdvancedBench3, AdvancedBench4, AdvancedBench5, AdvancedBench6, AdvancedBench7, AdvancedBench8, AdvancedBench9, AdvancedBench10, AdvancedBench11, AdvancedBench12,
+    WeaponBench1 = 48, WeaponBench2, WeaponBench3, WeaponBench4, WeaponBench5, WeaponBench6, WeaponBench7,
+    ArmorBench1 = 55, ArmorBench2, ArmorBench3, ArmorBench4, ArmorBench5, ArmorBench6, ArmorBench7,
+    BuilderBench1 = 62, BuilderBench2, BuilderBench3,
 
     /// <summary>Somewhere to keep things. Set beside another that stands alone, the two become the halves of one.</summary>
-    Chest = 60, ChestWest, ChestEast,
+    Chest = 65, ChestWest, ChestEast,
 
     /// <summary>What a platform is made of. It has to hang on wall track, or be beside another that does.</summary>
-    Platform = 63,
+    Platform = 68,
     /// <summary>The same for a cart, on track over the ground.</summary>
-    Cart = 64,
+    Cart = 69,
 }
 
 /// <summary>Somewhere things are made.</summary>
@@ -100,7 +102,7 @@ public static class Tiles
     /// <summary>Earth, and whatever else there is in place of it. A shovel is for these.</summary>
     public static bool IsLoose(this Tile t) => t is Tile.Turf or Tile.Dirt or Tile.Sand or Tile.Snow or Tile.Ash or Tile.Clay;
 
-    public static bool IsOre(this Tile t) => t is >= Tile.Coal and <= Tile.Crystal;
+    public static bool IsOre(this Tile t) => t is >= Tile.Coal and <= Tile.Umbrite;
 
     public static bool IsBench(this Tile t) => t is >= Tile.WorkBench1 and <= Tile.BuilderBench3;
 
@@ -116,9 +118,9 @@ public static class Tiles
     public static (Station Station, int Level)? Bench(this Tile t) => t switch
     {
         >= Tile.WorkBench1 and <= Tile.WorkBench3 => (Station.WorkBench, t - Tile.WorkBench1 + 1),
-        >= Tile.AdvancedBench1 and <= Tile.AdvancedBench10 => (Station.AdvancedBench, t - Tile.AdvancedBench1 + 1),
-        >= Tile.WeaponBench1 and <= Tile.WeaponBench6 => (Station.WeaponBench, t - Tile.WeaponBench1 + 1),
-        >= Tile.ArmorBench1 and <= Tile.ArmorBench6 => (Station.ArmorBench, t - Tile.ArmorBench1 + 1),
+        >= Tile.AdvancedBench1 and <= Tile.AdvancedBench12 => (Station.AdvancedBench, t - Tile.AdvancedBench1 + 1),
+        >= Tile.WeaponBench1 and <= Tile.WeaponBench7 => (Station.WeaponBench, t - Tile.WeaponBench1 + 1),
+        >= Tile.ArmorBench1 and <= Tile.ArmorBench7 => (Station.ArmorBench, t - Tile.ArmorBench1 + 1),
         >= Tile.BuilderBench1 and <= Tile.BuilderBench3 => (Station.BuilderBench, t - Tile.BuilderBench1 + 1),
         _ => null,
     };
@@ -137,7 +139,7 @@ public static class Tiles
         Tile.Iron or Tile.Silver or Tile.Brick => 0.9f,
         Tile.Gold or Tile.Crystal => 1.2f,
         Tile.Chest or Tile.ChestWest or Tile.ChestEast => 1f,
-        Tile.OldBrick => 1.4f,
+        Tile.OldBrick or Tile.Umbrite => 1.4f,
         _ when t.IsTrap() => 1.6f,
         Tile.BoundBrick => 2f,
         Tile.ClaimStone => 3f,

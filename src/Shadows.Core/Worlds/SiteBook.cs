@@ -6,7 +6,7 @@ namespace Shadows.Core.Worlds;
 /// <summary>
 /// Every ruin and every hold there is, and what has become of them since. Where they are and how they are built is part of the land.
 /// What is kept here is only what people have done to them: which chests have been found, which mines are running again,
-/// which bandits are dead, and which holds have fallen.
+/// which bandits are dead, which of the dead are dead again, and which holds have fallen.
 /// </summary>
 public sealed class SiteBook
 {
@@ -41,6 +41,17 @@ public sealed class SiteBook
     /// <summary>The holds nobody has beaten yet that are no more than a click away from somewhere. The nearest is first.</summary>
     public IEnumerable<Site> HoldsBeside(DimensionId id) => Sites.Beside(id).SelectMany(In).Where(Stands);
 
+    /// <summary>
+    /// A hold that is two or three clicks from somewhere, that nobody has beaten, and that is to somebody's liking. Null if there is none.
+    /// </summary>
+    /// <param name="mayBe">Whether there is any use in looking somewhere. It has to be quick to tell: there are a great many places to look.</param>
+    /// <param name="roll">With another of these it may be another one.</param>
+    internal Site? HoldFurtherFrom(DimensionId id, Func<DimensionId, bool> mayBe, Func<Site, bool> isWanted, int roll)
+    {
+        foreach (var there in Sites.FurtherFrom(id, roll)) if (mayBe(there) && _sites.HoldIn(there) is { } hold && Stands(hold) && isWanted(hold)) return hold;
+        return null;
+    }
+
     /// <inheritdoc cref="Sites.Somewhere"/>
     public Site? Somewhere(DimensionId from, int nearest, int furthest, Func<Site, bool> isWanted, int what) => _sites.Somewhere(from, nearest, furthest, isWanted, what);
 
@@ -58,12 +69,12 @@ public sealed class SiteBook
         return true;
     }
 
-    /// <summary>Whether whoever stood at one of the posts of a hold is dead.</summary>
-    internal bool IsSlain(Site hold, int post) => (_slain.GetValueOrDefault(hold.Key) & 1UL << post) != 0;
+    /// <summary>Whether whoever stood at one of the posts of a hold is dead, or in a ruin, dead for good this time.</summary>
+    internal bool IsSlain(Site site, int post) => (_slain.GetValueOrDefault(site.Key) & 1UL << post) != 0;
 
     internal bool Slay((DimensionId Id, int First) key, ulong posts)
     {
-        if (_sites.Of(key) is not { IsHold: true } hold || posts == 0 || (hold.Posts.Count() is < 64 and var n && posts >> n != 0)) return false;
+        if (_sites.Of(key) is not { } site || HasFallen(site) || posts == 0 || (site.Posts.Count is < 64 and var n && posts >> n != 0)) return false;
         _slain[key] = _slain.GetValueOrDefault(key) | posts;
         return true;
     }

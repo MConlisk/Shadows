@@ -41,7 +41,7 @@ internal static class Words
             _ => "You were brought down by a stone out of the ceiling.",
         },
         NoticeKind.Fell when n.A == 0 => "The darkness brought you down.",
-        NoticeKind.Fell => $"A {Of((BeastKind)(n.A - 1))} brought you down.",
+        NoticeKind.Fell => $"A {((n.A & Notice.Corrupted) != 0 ? "corrupted " : "")}{Of((BeastKind)((n.A & ~Notice.Corrupted) - 1))} brought you down.",
         NoticeKind.Felled => $"You brought down {n.Who}.",
         NoticeKind.Spoils => $"You take {Some(ItemOf(n.A), n.B)} from it.",
         NoticeKind.Traded => $"That is {Some(ItemOf(n.A), n.B)} for you.",
@@ -87,6 +87,7 @@ internal static class Words
         NoticeKind.Unsealed => $"{(n.Who == you ? "Your own" : $"{n.Who}'s")} card is in your deck now.",
         NoticeKind.Ruined => TooOld,
         NoticeKind.Lawless => TheirLand,
+        NoticeKind.BanditsNear when n.A == 1 => "The darkness has got into bandits not far off in shadow. They go further than any others do, and sooner or later they will come for what you have here.",
         NoticeKind.BanditsNear => "There are bandits living close by in shadow. Sooner or later they will come for what you have here.",
         NoticeKind.RaidComing => $"Bandits are coming from the {(n.A < 0 ? "west" : "east")}!{(n.B == 1 ? " The darkness has got into them." : "")}",
         NoticeKind.Plundered => "The bandits have been at a chest of yours, and are making off with what was in it!",
@@ -96,6 +97,7 @@ internal static class Words
             1 => "The bandits have got away with things of yours. They will be in a chest in their hold.",
             _ => "The bandits have had enough, and are gone.",
         },
+        NoticeKind.RuinQuiet => "That was the last of the dead in here. They won't get up again.",
         NoticeKind.HoldFallen => "Their chief is dead, and the hold has fallen. Nobody will come raiding from here again.",
         NoticeKind.NoFuel => $"The cart hasn't the coal to come. It needs {n.A} more: right click the cart to put it in.",
         NoticeKind.Noticing => (Part)n.A switch
@@ -120,7 +122,7 @@ internal static class Words
         _ => kind.ToString().ToLowerInvariant(),
     };
 
-    public static string Many(BeastKind kind) => $"{Of(kind)}s";
+    public static string Many(BeastKind kind) => kind switch { BeastKind.Mouse => "mice", BeastKind.Butterfly => "butterflies", _ => $"{Of(kind)}s" };
 
     public static string Of(Tile tile) => tile switch
     {
@@ -253,7 +255,7 @@ internal static class Words
     public static string Does(Character you, AttributeKind kind)
     {
         var best = Enum.GetValues<Grade>().Last(g => g.Asks() <= you[kind]);
-        var upTo = best < Grade.Copper ? "no metal yet" : best == Grade.EnhancedCrystal ? "all of them" : $"up to {Of(best)}";
+        var upTo = best < Grade.Copper ? "no metal yet" : best == Grade.EnhancedUmbrite ? "all of them" : $"up to {Of(best)}";
         return kind switch
         {
             AttributeKind.Strength => $"You can carry {you.Carries}. Swords: {upTo}",
@@ -283,6 +285,7 @@ internal static class Words
     {
         if (item == Item.Cutter) return "lays wire and takes it up, and lets you see it";
         if (item.AsSealed is not null) return "for anyone's deck: F takes out your cards";
+        if (item.AsGood == Good.Bone) return "to haft umbrite with, since wood won't hold it";
         if (item.AsPart is { } part)
             return part switch
             {
@@ -314,6 +317,7 @@ internal static class Words
                 Tile.Platform => "runs on wall track, with whatever is built on it",
                 Tile.Cart => "runs on ground track and on coal, with whatever is built on it",
                 Tile.Coal => "for the better metals, for burners and for carts",
+                Tile.Umbrite => "what ore turns to once the darkness has it. The best of everything is made of it",
                 Tile.Chest => $"keeps {Chest.PlacesEach} piles of {Chest.Pile}. Two side by side become one",
                 _ => tile.Bench()?.Station switch
                 {
@@ -499,11 +503,14 @@ internal static class Words
         BeastKind.Husk => "In burnt land, among crystals, or far below ground.",
         BeastKind.Skitter => "In caves, anywhere, and in hot sand.",
         BeastKind.Bandit or BeastKind.BanditArcher or BeastKind.BanditChief => "In holds of their own.",
+        BeastKind.Skeleton or BeastKind.Ghast => "In any ruin that the darkness has got to.",
+        BeastKind.Rabbit or BeastKind.Mouse or BeastKind.Bird or BeastKind.Butterfly => "Anywhere, all day and all night.",
         _ => quest.Tile switch
         {
             Tile.Wood => "Cut trees.",
             Tile.Stone => "Under the soil, anywhere.",
             Tile.Sand => "In dunes, and by water.",
+            Tile.Umbrite => "Underground, wherever the darkness has got into the ore.",
             _ => "Underground. The rarer it is, the further from town.",
         },
     };
@@ -539,7 +546,8 @@ internal static class Words
         "Nobody can carry everything. Strength helps, and so does a chest. What you can't hold lies at your feet, and it's anybody's until you come back for it.",
         "A bench can be bettered where it stands, and dug up and carried off without losing a thing. Stone needs coal to be made better, and so does every metal.",
         "A chest on your own land opens only to you and your team. Put two side by side and they're one big one. Out in the wild, anybody can help themselves.",
-        "Each metal breaks the next one down: stone for copper, copper for iron, iron for silver, silver for gold, and gold for crystal.",
+        "Each metal breaks the next one down: stone for copper, copper for iron, iron for silver, silver for gold, gold for crystal, and crystal for umbrite.",
+        "Nobody ever found umbrite until the darkness came. Once it has the ore somewhere, all of that turns, coal and gold alike. It makes the best there is of anything, but a wooden haft won't hold it. It takes bone.",
         "There are people who wander about with things to trade. Have a room ready on your land, with walls all round, a door and a lamp, and sooner or later one will stay in it. They never stay long, and they don't say when they're off.",
         "A card in your deck is no use to anybody else. If you want to give one away, there are cryptographers who can seal a copy. Finding one is the trick.",
         "Far off from here, as far as there is, lives the darkness. There's only the one, and it spreads. Grass goes black, then the trees, then the ground under them, with green lightning in it.",
@@ -554,6 +562,9 @@ internal static class Words
         "A builder can hang a platform on a track and ride it, swing a bridge down and turn a gate edge on. Wire them all to one button, or to something that watches for you.",
         "Wire carries nothing by itself. Stand a burner against it and feed it coal, or put wind, sun or water to work. A lamp takes a little of it, and an elevator a lot.",
         "Hang sails on a wall spinner, out where the wind is, and wire a grinder to it. Stone comes out as sand, and there's iron in deepstone if you've enough of it.",
+        "There are ruins about, and nobody has been in most of them for a long time. Mind where you step in there. When the darkness gets into one, whoever died in it gets up again. Skeletons come on foot. Ghasts don't trouble with doors, or walls.",
+        "Rabbits and mice, birds and butterflies: leave them be and they'll leave you be. But if one is black, with green in the cracks, it isn't what it was, and it will come for you.",
+        "Bandits only come from close by. Once the darkness has got into them they'll go a good deal further for somebody's things, and they're harder to stop. You'll know them when you see them.",
         "A cart goes nowhere on an empty belly. Put coal in it, and it's a hundred squares for every lump.",
         "What you build throws echoes. Close by it's all still there, a little further and it's half a cave, and then there's nothing. Follow an echo and you'll find who built it.",
         "Anyone you can see through isn't quite where you are. The fainter they are, the further off.",

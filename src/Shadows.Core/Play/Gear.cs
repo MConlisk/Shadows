@@ -21,6 +21,7 @@ public static class Grades
         new(Tile.Silver, false, 3.3, 29, 152), new(Tile.Silver, true, 3.7, 32, 180),
         new(Tile.Gold, false, 4.2, 36, 215), new(Tile.Gold, true, 4.7, 40, 250),
         new(Tile.Crystal, false, 5.3, 45, 296), new(Tile.Crystal, true, 6, 50, 350),
+        new(Tile.Umbrite, false, 6.8, 56, 405), new(Tile.Umbrite, true, 7.6, 62, 460),
     ];
 
     public static Making Making(this Grade grade) => All[(int)grade];
@@ -74,6 +75,7 @@ public static class Tools
         Tile.Silver => (Gear.Pick, Grade.Iron),
         Tile.Gold => (Gear.Pick, Grade.Silver),
         Tile.Crystal => (Gear.Pick, Grade.Gold),
+        Tile.Umbrite => (Gear.Pick, Grade.Crystal),
         _ => tile.IsFurniture() ? (Gear.Axe, null) : null,
     };
 

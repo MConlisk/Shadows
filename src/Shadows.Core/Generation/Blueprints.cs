@@ -160,6 +160,30 @@ internal static class Blueprints
         return new(sketch, (0, plan[0].Length), door);
     }
 
+    /// <summary>
+    /// Where the dead of a ruin are when they get up again. The first of them is beside the best of what there is in it, and the
+    /// others are as far from each other as there is room for, so there is no part of it that has none.
+    /// </summary>
+    public static IEnumerable<(Spot At, Post Post)> Haunt(SiteKind kind, Drawing drawing, Dice dice)
+    {
+        const int wayIn = 5, looks = 14;
+        var (sketch, door) = (drawing.Sketch, drawing.Sketch.Turned(drawing.Door));
+        // Where there is no inside to speak of, they are round the outside of it.
+        var floors = Floors(Apron) is { Length: > 0 } inside ? inside : Floors(1, isOutside: true);
+        if (floors.Length == 0) return [];
+        var best = sketch.Chests.MaxBy(c => c.Worth).At;
+        var stands = new List<Spot> { floors.MinBy(at => Apart(at, best)) };
+        while (stands.Count < DeadIn(kind)) stands.Add(Enumerable.Range(0, looks).Select(_ => floors[dice.Next(floors.Length)]).MaxBy(at => stands.Min(s => Apart(at, s))));
+        return stands.Select((at, n) => (at, n % 3 == 1 ? Post.Ghast : Post.Skeleton));
+
+        Spot[] Floors(int margin, bool isOutside = false) => [.. sketch.FindFloors(margin, isOutside).Where(at => Math.Abs(at.X - door) > wayIn || at.Row < -8 || at.Row > 0)];
+
+        // A floor up or down is further than it looks.
+        static int Apart(Spot a, Spot b) => Math.Abs(a.X - b.X) + 2 * Math.Abs(a.Row - b.Row);
+    }
+
+    private static int DeadIn(SiteKind kind) => kind switch { SiteKind.Fountain => 2, SiteKind.Shrine => 3, SiteKind.Watchtower => 4, SiteKind.Mine => 9, SiteKind.Fortress => 12, _ => 0 };
+
     /// <summary>One room on top of another, and one under them. Whatever was over the topmost has come down.</summary>
     private static Drawing Watchtower(Dice dice)
     {

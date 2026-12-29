@@ -145,7 +145,7 @@ internal sealed class Machinery(Lands lands, ClaimBook claims, Engines? engines 
 
     private bool Sees(Part detector, DimensionId id, Spot at, Journey[] people, IEnumerable<Beast> beasts)
     {
-        return detector == Part.BeastDetector ? beasts.Any(b => b.Dimension == id && IsNear(b.Body))
+        return detector == Part.BeastDetector ? beasts.Any(b => !b.IsGentle && b.Dimension == id && IsNear(b.Body))
             : people.Any(p => p.Here == id && IsNear(p.Body) && (detector == Part.Detector || claims.MayBuild(p.Name, id, at.X) == (detector == Part.FriendDetector)));
 
         bool IsNear(Body body) => Math.Abs(Land.Between(at.X + 0.5, body.X)) <= Notices && Math.Abs(at.Row + 0.5 - body.Waist) <= Notices;

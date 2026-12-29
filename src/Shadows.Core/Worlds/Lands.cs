@@ -4,7 +4,7 @@ using Shadows.Core.Generation;
 namespace Shadows.Core.Worlds;
 
 /// <summary>
-/// Every dimension as it stands now: land made on demand with whatever ruins there are on it, then the echoes of what is built nearby in shadow, then what
+/// Every dimension as it stands now: land made on demand with whatever ruins there are on it, its ore turned if the corruption has that, then the echoes of what is built nearby in shadow, then what
 /// people have really done here, and then whatever machines are at rest on it. Each layer covers the one before.
 /// </summary>
 public sealed class Lands
@@ -31,6 +31,9 @@ public sealed class Lands
         public Column Natural { get; } = natural;
         public Column? Now { get; set; }
         public long LastSeen { get; set; }
+        /// <summary>Whether the corruption has the ore in it, and as of when.</summary>
+        public bool IsTurned { get; set; }
+        public int TurnedAsOf { get; set; } = -1;
     }
 
     public Lands(Land land, EditBook edits, ClaimBook claims, int roomy = Roomy)
@@ -68,6 +71,9 @@ public sealed class Lands
 
     public MachineBook Machines { get; } = new();
 
+    /// <summary>Whether the corruption has a ruin, or a hold: whether it does any harm to be in the middle of it. If so then all of it is black, and so is whoever is in there.</summary>
+    public bool HasGone(Site site) => Blight.HarmAt(site.Dimension, site.Middle) > 0;
+
     public Column At(DimensionId id, int x)
     {
         x = Land.Around(x);
@@ -77,7 +83,13 @@ public sealed class Lands
             _columns[(id, x)] = entry = new Entry(_land.Raise(SurveyOf(id), x));
         }
         entry.LastSeen = ++_clock;
-        return entry.Now ??= Compose(entry.Natural);
+        if (entry.TurnedAsOf != Blight.OreChanges || entry.Now is null)
+        {
+            var isTurned = Blight.Has(id, Dial.Ore, x);
+            if (isTurned != entry.IsTurned) entry.Now = null;
+            (entry.IsTurned, entry.TurnedAsOf) = (isTurned, Blight.OreChanges);
+        }
+        return entry.Now ??= Compose(entry.Natural, entry.IsTurned);
     }
 
     public void Change(DimensionId id, int x, int row, Tile tile)
@@ -209,13 +221,15 @@ public sealed class Lands
         Refresh(0, Land.Width, d => d.ClicksTo(id) <= EchoReach);
     }
 
-    private Column Compose(Column natural)
+    /// <param name="isTurned">Whatever ore was there from the first is umbrite now. What somebody put there is still what it was.</param>
+    private Column Compose(Column natural, bool isTurned)
     {
         var column = natural.Copy();
         var (id, x) = (column.Dimension, column.X);
         var site = Sites.At(id, x);
         if (Town.Covers(id, x)) Town.Lay(column);
         else site?.Lay(column);
+        if (isTurned) foreach (ref var tile in column.Raw) if (tile.IsOre()) tile = Tile.Umbrite;
         if (site is null && _claims.At(id, x) is null)
         {
             // The furthest first, so that where two echoes meet the nearer one covers the other.
@@ -256,7 +270,13 @@ public sealed class Lands
     }
 
     /// <summary>What is in a square of a ruin, without the work of making the column it is in. No echo gets into one, so it is as it was built or as somebody left it.</summary>
-    internal Tile? InSite(DimensionId id, Spot at) => Sites.At(id, at.X) is null ? null : _edits.At(id, at.X, at.Row) ?? Sites.TileAt(id, at);
+    internal Tile? InSite(DimensionId id, Spot at)
+    {
+        if (Sites.At(id, at.X) is null) return null;
+        if (_edits.At(id, at.X, at.Row) is { } put) return put;
+        var built = Sites.TileAt(id, at);
+        return built?.IsOre() == true && Blight.Has(id, Dial.Ore, at.X) ? Tile.Umbrite : built;
+    }
 
     /// <summary>The row where the ground of a column starts, whatever has been built on it, without the work of making the rest of it.</summary>
     internal int GroundAt(DimensionId id, int x) => Town.Covers(id, x) ? Town.GroundAt(x) : Sites.At(id, x)?.GroundAt(x) ?? _land.SurfaceRow(SurveyOf(id), Land.Around(x));

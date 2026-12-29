@@ -13,6 +13,8 @@ public enum MissileKind : byte
     Arrow,
     /// <summary>Down from a ceiling.</summary>
     Rock,
+    /// <summary>From a ghast. It is slow, and goes on the way it was thrown.</summary>
+    ColdFire,
 }
 
 /// <summary>Something that is in the air, and which way it is going, in squares a second.</summary>
@@ -28,7 +30,7 @@ internal sealed class Missiles(Lands lands)
     private const double Drop = 20, Fall = 62;
     private const double Longest = 4, Stride = 0.35;
     /// <summary>How near its middle has to come to somebody.</summary>
-    private const double Girth = 0.12, GirthOfRock = 0.5;
+    private const double Girth = 0.12, GirthOfRock = 0.5, GirthOfFire = 0.35;
 
     private readonly List<Missile> _all = [];
     private int _lastId;
@@ -75,7 +77,7 @@ internal sealed class Missiles(Lands lands)
             // What is thrown at the town never gets there.
             m.IsSpent = m.Row is < 1 or >= Column.Height || lands.Town.Covers(m.Dimension, (int)Math.Floor(m.X)) || lands.At(m.Dimension, (int)Math.Floor(m.X))[(int)Math.Floor(m.Row)].IsSolid();
             if (m.IsSpent) return;
-            var girth = m.Kind == MissileKind.Rock ? GirthOfRock : Girth;
+            var girth = m.Kind switch { MissileKind.Rock => GirthOfRock, MissileKind.ColdFire => GirthOfFire, _ => Girth };
             foreach (var person in people)
             {
                 var body = person.Body;

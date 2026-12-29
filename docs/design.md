@@ -28,6 +28,8 @@ manual, not the page about the project. In particular the dials are never mentio
 - Players aren't told about the dials, or how any of this works. The screen is kept clean, and everything there is to read is in a menu.
 - Stopping the darkness ends the game, and so does losing the town to it. For now that is all there is after either.
 - The corruption has dials of its own, one beside each of the usual ones. It takes every dimension a piece at a time, a click of one dial after another.
+- What it takes it changes. Bandits it has got into look nothing like the others and raid from further off, the dead get up in ruins, and any ore becomes one that the best of everything is made from.
+- There are rabbits, mice, birds and butterflies in every dimension. They hurt nobody who leaves them alone, until the corruption gets into them.
 - Cards can be traded, once a cryptographer has made a copy that can. Vendors like that wander, and stay with whoever has a place for them, for a couple of hours.
 - Every dimension has several kinds of country, though none has them all. A seed made with the world decides all that is left to chance.
 - Every dimension is made from its combination and the seed of the world alone, is a decent size, and has caves and land of its own.
@@ -151,6 +153,16 @@ last to go. That is 96 clicks, or 24 hours of play. While nobody is playing, it 
 | half of them | can't be claimed. In a normal world the claims already standing keep it off their land. In a hardcore one they don't |
 
 Nobody is harmed in the town, or whoever had only just come would have nowhere to be.
+
+**It gets into whatever it is near.** Where it does any harm, so does whatever lives there: [bandits](#bandits), [small animals](#small-ones) and [the dead in ruins](#the-dead). And once it has the ore of a dimension,
+all of it is one ore, umbrite, black and green, whatever it was before.
+
+![The same vein of iron, before and after](umbrite.png)
+
+- The best of everything is made of umbrite, and it is found nowhere else but in the chests of ruins that the dead are guarding. So sooner or later everybody has to go where the darkness is.
+- It takes a crystal pick to break. Tools and weapons of it take bone, which only skeletons leave, instead of wood.
+- Ore that anybody has put down stays what it is, and so does what is in a chest. When the darkness is beaten, what is still in the ground turns back.
+- None of that is saved. It follows from how far the corruption reaches, as everything about it does.
 
 **The heart** hangs at the bottom of every dial, half way round from where the town would be. It is what there is to aim for.
 
@@ -333,7 +345,7 @@ And these are the four classes. You choose one, once:
 ![A smith, with points to spend](character.png)
 
 **Attributes decide what you can use and what you can make.** Everyone starts at 3 in each. Wood, stone and hide ask for nothing. Copper asks
-for 4, enhanced copper for 5, iron for 6, and so on up to 13 for enhanced crystal: skill to make it, and the attribute in
+for 4, enhanced copper for 5, iron for 6, and so on up to 15 for enhanced umbrite: skill to make it, and the attribute in
 the table to use it. What you carry and can't use is only weight.
 
 **Your class decides what you can make best.** Anyone with the skill can work every metal plain, and each metal opens the
@@ -367,16 +379,16 @@ what the next level is for before paying for it.
 | Bench | Made at | Levels | Makes |
 |---|---|---|---|
 | Work bench | by hand, 12 wood | 3 | picks, axes and shovels of wood, stone, enhanced stone; chests; and the other benches |
-| Advanced work bench | work bench, level 3 | 10 | the same in copper, enhanced copper, iron, enhanced iron, and so on through silver, gold and crystal |
-| Weapon bench | work bench | 6 | swords and spears. Level 1 is wood and stone, then one metal a level, with its enhanced kind |
-| Armor bench | work bench | 6 | helms, mail and boots. Level 1 is hide, then one metal a level, with its enhanced kind |
+| Advanced work bench | work bench, level 3 | 12 | the same in copper, enhanced copper, iron, enhanced iron, and so on through silver, gold, crystal and umbrite |
+| Weapon bench | work bench | 7 | swords and spears. Level 1 is wood and stone, then one metal a level, with its enhanced kind |
+| Armor bench | work bench | 7 | helms, mail and boots. Level 1 is hide, then one metal a level, with its enhanced kind |
 | Builder's bench | work bench | 3 | ladders, doors, lamps and back walls; then brick, glass, buttons, wire and the wire cutter; then bound brick, [everything that moves](#buildings-that-move) and [what powers it](#power) |
 
 - A bench is upgraded where it stands, and keeps its level when it is dug up and moved.
 - You can work at someone else's bench, if they let you in, but not upgrade it on their land unless you are in their team.
 - Enhancing takes half as much again of the metal, and coal. Hide takes shell instead.
 - Hide and shell come from beasts: hide from tuskers and gloamhounds, shell from skitters and husks. Lampmoths leave a
-  dust that makes better lamps. Plant fiber is in the grass: digging up turf that was always there gives one.
+  dust that makes better lamps, and skeletons leave bone. Plant fiber is in the grass: digging up turf that was always there gives one.
 
 **Each metal opens the next.** The pick decides how far down the list you can go:
 
@@ -388,6 +400,7 @@ what the next level is for before paying for it.
 | Silver | an iron pick |
 | Gold | a silver pick |
 | Crystal | a gold pick |
+| Umbrite | a crystal pick |
 
 That is only for rock that was always there. Whatever a person has placed can be dug by anyone who may dig there, with bare hands if
 need be, or a newcomer could be walled in with deepstone for good.
@@ -641,11 +654,27 @@ They hurt more the further from the town, as beasts do. None ever stops working,
 ### Hoards
 
 What is in a chest is worked out the first time somebody opens it, from the seed and where it is. It is there once, for whoever comes first. The further from the town and the deeper in a ruin, the better: copper and iron near by, and gear of gold and crystal at the
-other end, a good while before anybody could make it. The best also hold crystal. More than a third of the good ones have a sealed card to another mine or fortress, 3 to 9 clicks on, so that finding one can lead to the next.
+other end, a good while before anybody could make it. The best also hold crystal, and any that the dead are guarding hold more of everything, and umbrite. More than a third of the good ones have a sealed card to another mine or fortress, 3 to 9 clicks on, so that finding one can lead to the next.
 
 ![Somebody riding a cart down a steep track into an old mine](mine.png)
 
 A mine's track, buttons and cart are ordinary builder's parts. They are put there the first time that anyone comes near, and from then on they are saved like any others. The cart has 12 coal in it, enough for a few rounds.
+
+### The dead
+
+![A hall in a ruin with black along its ceiling, a ghast in the air and a skeleton swinging a sword at somebody](haunted.png)
+
+Once the corruption does harm in the middle of a ruin, whoever died in there gets up to guard it. Fountains have two of them, shrines three, watchtowers four, mines nine and fortresses twelve. One in three is a ghast.
+
+| | Health | Harm | |
+|---|---|---|---|
+| Skeleton | 48 | 14 | goes for whoever is within 26 squares and about on the same floor, on foot, with a rusty sword |
+| Ghast | 36 | 12 | goes through anything. It keeps 8 or 9 squares off and throws cold fire, which walls do stop, and every few seconds comes straight at whoever it is after |
+
+- The first of them is beside the best chest, and the others are as far from each other as there is room for. None is so close to the way in that nobody could get through it.
+- Each goes back to its place. None goes further than 36 squares from the ruin.
+- **Whoever is brought down stays down,** and is saved as that. When the last one is, whoever did it is told that it is quiet in there.
+- They get stronger with distance, as beasts do. The huntmaster asks for them as for any beast.
 
 ## Bandits
 
@@ -662,9 +691,11 @@ In such a patch up to a third of the dimensions have a hold, wherever there is l
 
 - They get stronger with distance, as beasts do.
 - **Corrupted ones are harder:** 1.9 times the health, 1.6 times the harm and a fifth faster. Their hold sends two more on a raid. They are corrupted once the darkness has taken more than two pieces of their dimension.
+- **And they look it.** All of one is black, with thorns, violet edges and green cracks that glow in the dark. Its sword is black too. Nothing else is needed to tell which kind is at the gate.
 - Whoever has been killed in a hold stays dead. **When the chief is dead the hold has fallen for good,** and the land can be claimed.
 
-**A raid comes only from the same dimension or from one click away.** Setting down a claim stone says so if there are bandits that near, without saying how near that is. So where to settle is a choice, and so is going to deal with them first.
+**A raid comes only from the same dimension or from one click away, and a corrupted one from up to three.** Setting down a claim stone says so if there are bandits that near, without saying how near that is. So where to settle is a choice, and so is going to deal with them first.
+A place that had none may come to have some, as the corruption reaches a hold two or three clicks off. Then whoever lives there is told, and has at least ten minutes.
 
 - It comes only while somebody of the stronghold's team is at home: after 10 to 20 minutes there, and then every 20 to 40. Nobody is robbed while they are away.
 - Three to ten come: one, one to four more for how wide the land is, one for everybody at home, and two if they are corrupted. They come from out of sight on one side, and the team is told from which.
@@ -676,7 +707,9 @@ In such a patch up to a third of the dimensions have a hold, wherever there is l
 
 ![Three bandits running up a hill at somebody in the gate of their stronghold](raid.png)
 
-To look at either without looking for one, start the game with `--ruin fortress` (or `mine`, `watchtower`, `shrine`, `fountain`, `hold`) or with `--raided`.
+![Five black, thorny bandits with green cracks in them running into somebody's stronghold](tainted.png)
+
+To look at either without looking for one, start the game with `--ruin fortress` (or `mine`, `watchtower`, `shrine`, `fountain`, `hold`) or with `--raided`. Add `--corrupted` to see what the darkness makes of it.
 
 ## Beasts
 
@@ -695,6 +728,19 @@ Where a beast lives depends on the country and the light:
 - None starts on claimed land, and none sets foot in the town.
 - They are stronger the further you are from town.
 - A kill counts for everyone who drew blood, and each of them gets what the beast leaves, and learns from it.
+
+### Small ones
+
+![The same meadow with rabbits, mice, birds and butterflies in it, before and after the darkness](animals.png)
+
+Rabbits, mice, birds and butterflies are in every dimension, by day and by night, on claimed land and in the town as well. Rabbits stay above ground, and over water there are only the two that fly.
+
+- **They start nothing.** Rabbits, mice and birds make off when anybody comes near, and butterflies take no notice. Whoever hurts one has it after them from then on, and only them.
+- There are up to six round everybody. The next to come is of whichever kind there are fewest of, so nobody has to go looking for any of them. One that nobody has seen for long makes room for another.
+- They leave a little hide, plant fiber or glow dust, so there is something to be had even where there are no beasts.
+- **Where the corruption does harm it has got into them too.** Those are black and thorny like corrupted bandits, take 4 times as much to bring down, hit 2.5 times as hard and go for anybody they see. They are fewer, three at most, and
+  none come onto claimed land or into the town.
+- A detector set to look for beasts takes no notice of one that means no harm, or a gate would never stay shut.
 
 ## Fighting
 
@@ -754,11 +800,11 @@ until there is a release a save may change whenever that helps, and nothing is w
 
 ## Where it stands
 
-Working: finding, shifting, kinds of country, cards, trading them, vendors, the darkness, both endings, ruins, traps, mine carts, bandits, raids, the menu, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
+Working: finding, shifting, kinds of country, cards, trading them, vendors, the darkness, both endings, ruins, traps, mine carts, the dead who guard them, bandits, raids, umbrite, small animals, the menu, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
 quests, beasts, fighting, seeing only what can be seen, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, four rows to arrange it in, teams, wire, buttons, detectors and
 everything they move, power, windmills that grind, both modes, hosting, joining, talking, saving.
 
-Not started: hunger, peaceful animals, flowing water, falling sand, sound.
+Not started: hunger, flowing water, falling sand, sound.
 
 Known limits:
 
@@ -781,8 +827,8 @@ These are placeholders until they are chosen properly:
 - **How vendors work.** That a cryptographer makes a card that can be traded, that vendors wander, that they stay with whoever has a place for them, and only a couple of hours, was chosen. What a room has to be, the other four callings, what they
   trade and for what, that a sealed card is a copy and is used up, and that one passes through the town are guesses.
 - **What ruins there are.** That there are some in various dimensions, with traps that work and grand loot, that nothing breaks their outer walls, that shadow always leaves you outside, and the fountain, the mine with its cart and the fortress were chosen. The shrine and the
-  watchtower, how many there are and where, the four traps, what is in the chests and that it is there once, that a ruin can't be claimed, and that inner walls can be dug are guesses.
-- **How bandits live.** That they have strongholds and raid, only from 0 or 1 click away, and that they are harder once corrupted was chosen. How often they come and how many, that they come only while somebody is home, that they can't break in or steal in a normal world, that what
+  watchtower, how many there are and where, the four traps, what is in the chests and that it is there once, that a ruin can't be claimed, and that inner walls can be dug are guesses. That ruins can be corrupted, and that skeletons and ghasts guard those, was chosen. How many there are, how they fight, and that they stay down are guesses.
+- **How bandits live.** That they have strongholds and raid, only from 0 or 1 click away, that they are harder once corrupted, that they look different then, and that those come from as far as 3 clicks away was chosen. How often they come and how many, that they come only while somebody is home, that they can't break in or steal in a normal world, that what
   they take is in their hold, that there are none near the town, that a hold falls with its chief, and every number are guesses.
 - **What kinds of country there are.** That each dimension has several and none has to have them all was chosen. Which ten, what each is like and which is whose opposite are guesses.
 - **What is on the screen.** That it is clean, that there is a menu, and that everything has a box to tick was chosen. Which are ticked to begin with is a guess.
@@ -805,4 +851,6 @@ These are placeholders until they are chosen properly:
   before and that everyone has only their own. What stops the eye, how far the light goes into a wall, how blurred the picture is, and that no people or beasts are in it are guesses.
 - **What is to hand.** Four rows of ten, with Shift, Ctrl, Alt and nothing, was chosen. Where new things go by themselves is a guess.
 - **How much land each quest is worth,** and how many it takes. Now 3 to 12 squares each side a quest, up to 256.
-- **The beasts.** Their kinds, names, strength and homes.
+- **What umbrite is.** That corrupted ore becomes another ore, needed late in the game, was chosen. Its name, that every kind of ore turns into the same one, that it takes a crystal pick, that its tools take bone, and that it turns back are guesses.
+- **The small animals.** Which four, that there are some everywhere, that they attack only whoever attacked them, and that corrupted ones attack anybody was chosen. How many, how strong and what they leave are guesses.
+- **The beasts.** Their kinds, names, strength and homes. Whether the corruption should get into those too.

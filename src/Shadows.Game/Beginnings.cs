@@ -115,14 +115,14 @@ internal static class Beginnings
         (Part.Button, 6), (Part.Detector, 4), (Part.Burner, 1), (Part.WindGenerator, 1), (Part.SolarPanel, 1), (Part.WaterWheel, 1), (Part.Grinder, 1), (Tile.Coal, 20), (Tile.Lamp, 8), (Tile.Ladder, 8), (Tile.Wood, 50), (Tile.Stone, 20), (Tile.Glass, 10), (Tile.Door, 6),
     ];
 
-    /// <summary>The best there is of everything that helps against the darkness, and lamps to get away from it by.</summary>
+    /// <summary>The best of everything that helps against the darkness that one person can be able to use, and lamps to get away from it by.</summary>
     private static readonly (Item, int)[] Arms =
     [
-        (new Item(Gear.Sword, Grade.EnhancedCrystal), 1), (new Item(Gear.Spear, Grade.EnhancedCrystal), 1), (new Item(Gear.Helm, Grade.EnhancedCrystal), 1), (new Item(Gear.Mail, Grade.EnhancedCrystal), 1), (new Item(Gear.Boots, Grade.EnhancedCrystal), 1),
+        (new Item(Gear.Sword, Grade.EnhancedUmbrite), 1), (new Item(Gear.Spear, Grade.EnhancedCrystal), 1), (new Item(Gear.Helm, Grade.EnhancedCrystal), 1), (new Item(Gear.Mail, Grade.EnhancedCrystal), 1), (new Item(Gear.Boots, Grade.EnhancedCrystal), 1),
         (Tile.Lamp, 20), (Tile.Stone, 60), (Tile.Wood, 40), (Tile.Ladder, 20),
     ];
     private static readonly AttributeKind[] Trained =
-        [.. Enumerable.Repeat(AttributeKind.Strength, 7), .. Enumerable.Repeat(AttributeKind.Toughness, 9), .. Enumerable.Repeat(AttributeKind.Agility, 10)];
+        [.. Enumerable.Repeat(AttributeKind.Strength, 9), .. Enumerable.Repeat(AttributeKind.Toughness, 9), .. Enumerable.Repeat(AttributeKind.Agility, 10)];
 
     /// <summary>
     /// Near the heart of the darkness, with everything it takes to fight it. The corruption is most of the way to the town,
@@ -213,26 +213,42 @@ internal static class Beginnings
             lands.Build(kind, home, Marked(on, nth), [.. pieces.Select(p => ((p.Dx, p.Dy), p.Tile))], isUpright);
     }
 
+    /// <summary>How far the corruption reaches, for a scene that is to have any of it: about half way to the town.</summary>
+    private const double Overrun = 52;
+    /// <summary>A dimension that is about where its edge is by then.</summary>
+    private static readonly DimensionId Edge = Enum.GetValues<Dial>().Aggregate(DimensionId.Bottom, (id, dial) => id.Turn(dial, 5));
+
+    /// <summary>Whether it would do for a scene like that. The corruption has it, and the ore there, but only just: anyone can stand being there for a while.</summary>
+    private static bool IsOverrun(Lands lands, Site site) => lands.Blight.HarmAt(site.Dimension, site.Middle) is > 0 and < 0.25 && lands.Blight.Has(site.Dimension, Dial.Ore, site.Middle);
+
+    /// <summary>Some site, and the corruption has got to it if that is what is wanted.</summary>
+    private static Site Pick(Lands lands, bool isCorrupted, Func<Site, bool> isWanted, int what) =>
+        (isCorrupted ? Enumerable.Range(0, 30).Select(n => lands.Sites.Somewhere(Edge, 2, 24, s => isWanted(s) && IsOverrun(lands, s), what + 20 * n)).FirstOrDefault(s => s is not null) : lands.Sites.Somewhere(Town.Dimension, 5, 14, isWanted, what))
+        ?? throw new InvalidOperationException("There is nothing like that anywhere near.");
+
     /// <summary>Outside a ruin of some kind, or a hold of bandits, armed for whatever is in it.</summary>
-    public static Realm Ruin(SiteKind kind, Mode mode)
+    /// <param name="isCorrupted">The corruption has got to it, and whoever is in there.</param>
+    public static Realm Ruin(SiteKind kind, Mode mode, bool isCorrupted = false)
     {
-        var realm = new Realm(mode: mode);
-        var site = realm.Lands.Sites.Somewhere(Town.Dimension, 5, 14, s => s.Kind == kind, (int)kind) ?? throw new InvalidOperationException($"There is no {kind} anywhere near.");
+        var corruption = isCorrupted ? Overrun : 0;
+        var site = Pick(new Realm(mode: mode) { Corruption = corruption }.Lands, isCorrupted, s => s.Kind == kind, (int)kind);
         // Out in the open, on whichever side of it the door is.
         var x = Land.Between(site.Middle, site.Door) < 0 ? site.First - (site.IsHold ? 24 : 6) : site.First + site.Wide + 5;
-        return new Realm(mode: mode) { Arrivals = (site.Dimension, x), Gifts = Arms, Schooling = Schooled, Calling = CharacterClass.Fighter, Practice = Trained };
+        return new Realm(mode: mode) { Arrivals = (site.Dimension, x), Corruption = corruption, Gifts = Arms, Schooling = Schooled, Calling = CharacterClass.Fighter, Practice = Trained };
     }
 
     /// <summary>At home in a stronghold of their own that has bandits for neighbours, who are about to come and see what there is to take.</summary>
-    public static Realm Raided(string name, Mode mode)
+    /// <param name="isCorrupted">The corruption has got into them, and into the land all of them live in.</param>
+    public static Realm Raided(string name, Mode mode, bool isCorrupted = false)
     {
         var (edits, claims) = (new EditBook(), new ClaimBook());
         var lands = new Lands(new Land(Realm.Universe), edits, claims);
-        var hold = lands.Sites.Somewhere(Town.Dimension, 5, 14, s => s.IsHold, 0) ?? throw new InvalidOperationException("There are no bandits anywhere near.");
+        var corruption = isCorrupted ? Overrun : 0;
+        var hold = Pick(new Realm(mode: mode) { Corruption = corruption }.Lands, isCorrupted, s => s.IsHold, 0);
         var id = hold.Dimension;
         var (x, floor) = Flattest(lands, id, Stronghold[0].Length);
         var stone = Settle(lands, id, x, floor);
-        var realm = new Realm(edits: edits, claims: claims, mode: mode) { Arrivals = (id, stone.X - 3), Homestead = stone, Gifts = Arms, Schooling = Schooled, Calling = CharacterClass.Fighter, Practice = Trained };
+        var realm = new Realm(edits: edits, claims: claims, mode: mode) { Arrivals = (id, stone.X - 3), Homestead = stone, Corruption = corruption, Gifts = Arms, Schooling = Schooled, Calling = CharacterClass.Fighter, Practice = Trained };
         lands.Change(id, stone.X + 4, stone.Row, Tile.Chest);
         realm.Stock(id, new Spot(stone.X + 4, stone.Row), Tile.Gold, 24);
         realm.Stock(id, new Spot(stone.X + 4, stone.Row), Tile.Iron, 40);

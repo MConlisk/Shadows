@@ -140,7 +140,7 @@ public sealed class BeltKeeper
     private static bool IsUseful(Item item, Character who) => item switch
     {
         // Coal and crystal can be built with, but they are worth more at a bench.
-        { AsTile: { } tile } => tile.IsPlaceable() && tile is not (Tile.Coal or Tile.Crystal) && (who.IsBuilder || tile is not (Tile.Platform or Tile.Cart)),
+        { AsTile: { } tile } => tile.IsPlaceable() && tile is not (Tile.Coal or Tile.Crystal or Tile.Umbrite) && (who.IsBuilder || tile is not (Tile.Platform or Tile.Cart)),
         // Wire is laid with the cutter.
         { AsPart: { } part } => part != Part.Wire && (who.IsBuilder || !part.IsForBuilders()),
         { AsGear: var (gear, _) } => gear is not (Gear.Helm or Gear.Mail or Gear.Boots) && who.CanUse(item),

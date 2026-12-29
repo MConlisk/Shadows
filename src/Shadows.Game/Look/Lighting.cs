@@ -109,6 +109,7 @@ internal sealed class Lighting(GraphicsDevice device) : IDisposable
     {
         Tile.ClaimStone => new Light(1.3f, 1.05f, 0.62f),
         Tile.Crystal => new Light(0.55f, 0.3f, 0.8f),
+        Tile.Umbrite => new Light(0.2f, 0.62f, 0.28f),
         Tile.Lamp => LanternAt(1.35f),
         // A fire is always lit in it.
         _ when tile.Bench() is (Station.AdvancedBench, _) => LanternAt(0.7f),

@@ -17,6 +17,7 @@ using Shadows.Net;
 //   --darkness                         beside the heart of the darkness, armed to fight it; nothing is kept
 //   --ruin <kind>                      outside a fountain, shrine, watchtower, mine, fortress or hold, armed; nothing is kept
 //   --raided                           at home, just before bandits come; nothing is kept
+//   --corrupted                        with --ruin or --raided: the darkness has got to it first
 //   --example [steps]                  somebody else's stronghold, or its echo up to five steps away; nothing is kept
 //
 // Along with those:
@@ -48,9 +49,9 @@ else if (args.Contains("--yard")) sit = () => Sitting.Here(new RealmFile(null, (
 else if (After("--ruin") is { } ruin)
 {
     if (!Enum.TryParse<SiteKind>(ruin, ignoreCase: true, out var kind) || !Enum.IsDefined(kind)) return Refuse($"There is no such thing as a '{ruin}'.");
-    sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Ruin(kind, mode)), profile);
+    sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Ruin(kind, mode, args.Contains("--corrupted"))), profile);
 }
-else if (args.Contains("--raided")) sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Raided(profile.Name, mode)), profile);
+else if (args.Contains("--raided")) sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Raided(profile.Name, mode, args.Contains("--corrupted"))), profile);
 else if (After("--visit") is { } visit)
 {
     if (!DimensionId.TryParse(visit, out var place)) return Refuse($"'{visit}' is not a place.");

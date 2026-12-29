@@ -60,6 +60,7 @@ internal sealed class Scene : IDisposable
     private readonly Works _works;
     private readonly Blacklight _black;
     private readonly Perils _perils;
+    private readonly Menagerie _menagerie;
     private readonly Dictionary<(DimensionId Id, Biome Biome), Palette> _palettes = [];
     /// <summary>The colours of every column in view and some way past it, from one column on.</summary>
     private Palette[] _colours = [];
@@ -76,6 +77,7 @@ internal sealed class Scene : IDisposable
         _fog = new Fog(device, batch, sheet, _blocks, _vision, _lighting);
         _black = new Blacklight(device, batch, sheet);
         _perils = new Perils(batch, sheet, _vision);
+        _menagerie = new Menagerie(device);
     }
 
     public void Draw(RenderTarget2D to, View view, in Sights sights)
@@ -105,8 +107,11 @@ internal sealed class Scene : IDisposable
             [
                 (body.Column, (int)Math.Floor(body.Feet - 1.4), Lighting.LanternAt(1.9f)),
                 .. from o in sights.Others where o.Who.Kind == BeastKind.Lampmoth select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1), Lighting.LanternAt(0.9f * o.Clarity)),
-                .. from o in sights.Others where o.Who.Kind?.IsBandit() == true select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1.4), (o.Who.IsCorrupted ? new(0.55f, 0.3f, 0.8f) : Lighting.LanternAt(0.8f)) * o.Clarity),
+                .. from o in sights.Others where o.Who.Kind?.IsBandit() == true select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1.4), (o.Who.IsCorrupted ? new(0.5f, 0.26f, 0.78f) : Lighting.LanternAt(0.8f)) * o.Clarity),
+                .. from o in sights.Others where o.Who.Kind == BeastKind.Ghast select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1.5), Perils.Cold * (0.7f * o.Clarity)),
+                .. from o in sights.Others where o.Who.Kind?.IsSmall() == true && o.Who.IsCorrupted select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 0.4), new System.Numerics.Vector3(0.3f, 0.14f, 0.46f) * o.Clarity),
                 .. _perils.Lights,
+                .. _perils.LightsOf(journey, sights.Flights ?? []),
                 .. from o in sights.Others where o.Who.IsPerson() select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1.4), Lighting.LanternAt(1.5f * o.Clarity)),
                 .. from c in carried where !c.IsResting && Lighting.GlowOf(c.Tile) is not null select (c.Square.X, c.Square.Row, Lighting.GlowOf(c.Tile)!.Value),
             ],
@@ -116,9 +121,10 @@ internal sealed class Scene : IDisposable
         var villagers = Sight.Between(journey.Here, Town.Dimension) is > 0 and var near
             ? sights.Lands.Town.Villagers.Select(v => (Who: v, X: body.X + Land.Between(body.X, v.X + 0.5), Clarity: near)).Where(v => Math.Abs(v.X - body.X) < Curtain.Reach && _vision.Of(v.X, v.Who.Row, Build.Person.Height) > 0).ToArray() : [];
         // Into whatever dimension it can be seen from, it shows as anybody there would.
+        var lands = sights.Lands;
         var dread = sights.Heart is null ? 0 : Sight.Between(journey.Here, DimensionId.Bottom);
         _black.Look(journey, sights.Lands.Blight, sights.Heart, dread, new Rectangle(left, top, wide, tall), time,
-            [body.X, .. from o in others select o.Who.X, .. from v in villagers select v.X]);
+            [body.X, .. from o in others select o.Who.X, .. from v in villagers select v.X], x => HasSiteGone(journey, lands, x));
         _black.Reveal(_lighting);
         if (sights.Seen is { } seen)
         {
@@ -183,6 +189,7 @@ internal sealed class Scene : IDisposable
         _batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
         _works.DrawGlow(journey, view, left, top, wide, tall, time);
         _perils.DrawFire(view, time);
+        _perils.DrawColdFire(journey, sights.Flights ?? [], view, time);
         for (var x = left; x < left + wide; x++) DrawBorder(sights, view, x);
         var (heaps, canPickUp) = (new List<Sighting>(), false);
         var keys = new List<(string Key, int Middle, int Y)>();
@@ -201,7 +208,7 @@ internal sealed class Scene : IDisposable
                 continue;
             }
             if (who.Kind is null) DrawAura(who, clarity, view, time);
-            else DrawEye(who, clarity, view);
+            else DrawEye(who, clarity, view, time);
             DrawLabel(who, clarity, view, who.IsPerson() && journey.Team.Contains(who.Name), sights.HasNames);
             if (sights.HasKeys && who.Vendor is not null && who.Id == sights.Vendor) Hang("V", (int)(who.X * U) - view.Corner.X, (int)(who.Feet * U) - view.Corner.Y - Figure.Tall - (sights.HasNames ? 34 : 18));
         }
@@ -260,6 +267,7 @@ internal sealed class Scene : IDisposable
         _vision.Dispose();
         _fog.Dispose();
         _black.Dispose();
+        _menagerie.Dispose();
         _land?.Dispose();
     }
 
@@ -478,10 +486,18 @@ internal sealed class Scene : IDisposable
         if (who.Kind is not { } kind || kind.IsBandit())
         {
             var (looks, outfit) = who.Kind is null ? (who.Looks, who.Outfit) : (Rogues.LooksOf(who), Rogues.OutfitOf(who));
-            var step = !who.Grounded ? 5 : Moving(id, who.X, time) ? 1 + (int)((who.X * 0.9 % 4 + 4) % 4) : 0;
-            DrawPerson(view, who.X, who.Feet, who.Facing, who.Health <= 0 ? -1 : step, looks, clarity, outfit, who.Swing < 1, stung, Rogues.InkOf(who));
-            if (who.Kind == BeastKind.BanditArcher) _people.DrawBow(looks, new Vector2((int)Math.Floor(who.X * U) - view.Corner.X, (int)Math.Round(who.Feet * U) - view.Corner.Y - Figure.Tall), who.Facing, who.Swing, clarity);
-            else if (who.Swing < 1) DrawSwing(view, who.X, who.Feet - 1.4, who.Facing < 0 ? MathF.PI : 0, who.Swing, clarity, outfit.Held, looks);
+            DrawPerson(view, who.X, who.Feet, who.Facing, who.Health <= 0 ? -1 : StepOf(who, time), looks, clarity, outfit, who.Swing < 1, stung, who.IsCorrupted);
+            if (who.Kind == BeastKind.BanditArcher) _people.DrawBow(looks, CornerOf(who, view), who.Facing, who.Swing, clarity, who.IsCorrupted);
+            else if (who.Swing < 1) DrawSwing(view, who.X, who.Feet - 1.4, who.Facing < 0 ? MathF.PI : 0, who.Swing, clarity, outfit.Held, looks, who.IsCorrupted ? Rogues.BlackBlade : null);
+            return;
+        }
+        if (Menagerie.Has(kind))
+        {
+            var isArmed = kind == BeastKind.Skeleton;
+            if (isArmed && who.Swing >= 1) _people.DrawShouldered(OldSword, CornerOf(who, view), who.Facing, clarity, 1, Rust);
+            // Ghasts can be seen through, if not very well.
+            _menagerie.Draw(_batch, who, Menagerie.FrameOf(who, Moving(id, who.X, time), time), GroundOf(who, view), (stung ? Hurt : Color.White) * (kind == BeastKind.Ghast ? 0.86f * clarity : clarity));
+            if (isArmed && who.Swing < 1) DrawSwing(view, who.X, who.Feet - 1.4, who.Facing < 0 ? MathF.PI : 0, who.Swing, clarity, OldSword, default, Rust);
             return;
         }
         var frame = kind == BeastKind.Lampmoth ? (int)(time * 9) & 1 : !who.Grounded ? 1 : (int)Math.Floor(who.X * 0.9) & 1;
@@ -489,6 +505,21 @@ internal sealed class Scene : IDisposable
         var where = new Vector2((int)Math.Floor(who.X * U) - from.Width / 2 - view.Corner.X, (int)Math.Round(who.Feet * U) - from.Height - view.Corner.Y);
         _batch.Draw(_sheet.Texture, where, from, (stung ? Hurt : Color.White) * clarity, 0, Vector2.Zero, 1, who.Facing < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
     }
+
+    /// <summary>What a skeleton still has hold of.</summary>
+    private static readonly Item OldSword = new(Gear.Sword, Grade.Iron);
+    private static readonly Color Rust = new(150, 104, 82);
+
+    private int StepOf(Sighting who, double time) => !who.Grounded ? 5 : Moving(who.Kind is null ? -who.Id : who.Id, who.X, time) ? 1 + (int)((who.X * 0.9 % 4 + 4) % 4) : 0;
+
+    /// <summary>The middle of somebody's feet.</summary>
+    private static Vector2 GroundOf(Sighting who, View view) => new((int)Math.Floor(who.X * U) - view.Corner.X, (int)Math.Round(who.Feet * U) - view.Corner.Y);
+
+    /// <summary>The top left of the picture of a person.</summary>
+    private static Vector2 CornerOf(Sighting who, View view) => GroundOf(who, view) - new Vector2(Figure.Wide / 2, Figure.Tall);
+
+    /// <summary>Whether a column is part of a ruin that the corruption has, or of a hold. All of that is black, whichever pieces of the land are.</summary>
+    private static bool HasSiteGone(Journey journey, Lands lands, int x) => lands.Sites.At(journey.Curtain.At(x), x) is { } site && lands.HasGone(site);
 
     /// <summary>Somebody with more on their back than anyone should have, all of it for sale. What it is can be told from its colour.</summary>
     private void DrawVendor(Sighting who, VendorKind trade, float clarity, View view, double time)
@@ -529,7 +560,7 @@ internal sealed class Scene : IDisposable
     }
 
     /// <summary>Whatever is in hand going round from behind the head to in front of the knees. A bare fist does the same.</summary>
-    private void DrawSwing(View view, double x, double waist, float way, float share, float alpha, Item held, Looks looks)
+    private void DrawSwing(View view, double x, double waist, float way, float share, float alpha, Item held, Looks looks, Color? metal = null)
     {
         if (share >= 0.75f) return;
         var side = MathF.Cos(way) < 0 ? -1 : 1;
@@ -538,17 +569,27 @@ internal sealed class Scene : IDisposable
         {
             var at = share / 0.75f - trail * 0.12f;
             if (at < 0) continue;
-            _people.DrawWeapon(held, Figure.SkinOf(looks), hand, way + side * (-1.5f + 2.7f * at), alpha * (trail == 0 ? 1 : 0.34f - trail * 0.1f));
+            _people.DrawWeapon(held, Figure.SkinOf(looks), hand, way + side * (-1.5f + 2.7f * at), alpha * (trail == 0 ? 1 : 0.34f - trail * 0.1f), 1, metal);
         }
     }
 
     /// <summary>Drawn after the dark is, so that it is what you see first.</summary>
-    private void DrawEye(Sighting who, float clarity, View view)
+    private void DrawEye(Sighting who, float clarity, View view, double time)
     {
         if (who.Kind is not { } kind) return;
+        // It never burns quite as bright from one moment to the next.
+        var flicker = clarity * (0.8f + 0.2f * MathF.Sin((float)time * 7 + who.Id));
         if (kind.IsBandit())
         {
-            if (who.IsCorrupted) _pen.Box((int)Math.Floor(who.X * U) - view.Corner.X + (who.Facing < 0 ? -3 : 1), (int)Math.Round(who.Feet * U) - view.Corner.Y - Figure.Tall + 5, 2, 1, Rogues.Eyes * clarity);
+            if (!who.IsCorrupted || who.Health <= 0) return;
+            _people.DrawTainted(Rogues.LooksOf(who), Rogues.OutfitOf(who), StepOf(who, time), CornerOf(who, view), who.Facing, Color.White * flicker, shines: true);
+            DrawMotes(who, Figure.Tall, clarity, view, time);
+            return;
+        }
+        if (Menagerie.Has(kind))
+        {
+            _menagerie.Draw(_batch, who, Menagerie.FrameOf(who, Moving(who.Id, who.X, time), time), GroundOf(who, view), Color.White * flicker, shines: true);
+            if (who.IsCorrupted || kind == BeastKind.Ghast) DrawMotes(who, Menagerie.TallOf(kind), clarity, view, time);
             return;
         }
         var (at, (x, y, wide, glow)) = (Sheet.Beast(kind, 0), Sheet.Eye(kind));
@@ -556,12 +597,26 @@ internal sealed class Scene : IDisposable
         _pen.Box(left + (who.Facing < 0 ? at.Width - x - wide : x), (int)Math.Round(who.Feet * U) - at.Height - view.Corner.Y + y, wide, 1, glow * clarity);
     }
 
+    /// <summary>What comes off anything that the corruption has got into, like sparks off a fire, only black light and green.</summary>
+    private void DrawMotes(Sighting who, int tall, float clarity, View view, double time)
+    {
+        var (x, y) = GroundOf(who, view).ToPoint();
+        for (var n = 0; n < 2 + tall / 5; n++)
+        {
+            var rise = (float)((time * 0.55 + n * 0.29 + who.Id * 0.13) % 1);
+            var side = MathF.Sin((float)time * 1.7f + n * 2.4f + who.Id) * (2 + tall * 0.22f);
+            _batch.Draw(_sheet.Texture, new Rectangle(x + (int)side, y - (int)(tall * (0.2f + rise)), 1, n % 3 == 0 ? 2 : 1), Sheet.White, (n % 3 == 0 ? Taint.Lightning : Taint.Edge) * (clarity * (1 - rise)));
+        }
+    }
+
     /// <summary>In squares.</summary>
-    private static double TallOf(Sighting who) => who.IsBundle ? 1 : who.Kind is { } kind && !kind.IsBandit() ? Sheet.Beast(kind, 0).Height / (double)U : Build.Person.Height;
+    private static double TallOf(Sighting who) => who.IsBundle ? 1 : who.Kind is { } kind && !kind.IsBandit() ? PixelsOf(kind) / (double)U : Build.Person.Height;
+
+    private static int PixelsOf(BeastKind kind) => Menagerie.Has(kind) ? Menagerie.TallOf(kind) : Sheet.Beast(kind, 0).Height;
 
     private void DrawLabel(Sighting who, float clarity, View view, bool isTeammate, bool hasName)
     {
-        var tall = who.Kind is { } kind && !kind.IsBandit() ? Sheet.Beast(kind, 0).Height : Figure.Tall;
+        var tall = who.Kind is { } kind && !kind.IsBandit() ? PixelsOf(kind) : Figure.Tall;
         var (x, y) = ((int)(who.X * U) - view.Corner.X, (int)(who.Feet * U) - view.Corner.Y - tall);
         if (who.Kind is null && hasName) _pen.Centred(who.Name, x, y - (who.Vendor is null ? 11 : 19), (isTeammate ? Pen.Good : who.Vendor is null ? Pen.Ink : Pen.Lit) * clarity, Pen.Small);
         if (who.Kind == BeastKind.BanditChief && hasName) _pen.Centred(Words.Of(BeastKind.BanditChief), x, y - 15, Pen.Bad * clarity, Pen.Small);
@@ -585,17 +640,22 @@ internal sealed class Scene : IDisposable
     }
 
     /// <param name="frame">Which of their frames, or less than none if they are lying where they fell.</param>
-    private void DrawPerson(View view, double x, double feet, int facing, int frame, Looks looks, float alpha, Outfit outfit = default, bool swinging = false, bool stung = false, Color? tint = null)
+    private void DrawPerson(View view, double x, double feet, int facing, int frame, Looks looks, float alpha, Outfit outfit = default, bool swinging = false, bool stung = false, bool isTainted = false)
     {
         var (middle, ground) = ((int)Math.Floor(x * U) - view.Corner.X, (int)Math.Round(feet * U) - view.Corner.Y);
-        var ink = (stung ? Hurt : tint ?? Color.White) * alpha;
+        var ink = (stung ? Hurt : Color.White) * alpha;
         if (frame < 0)
         {
             _people.DrawFallen(looks, outfit, new Vector2(middle, ground - 5), facing, ink);
             return;
         }
         var where = new Vector2(middle - Figure.Wide / 2, ground - Figure.Tall);
-        if (!swinging) _people.DrawShouldered(outfit.Held, where, facing, alpha);
+        if (!swinging) _people.DrawShouldered(outfit.Held, where, facing, alpha, 1, isTainted ? Rogues.BlackBlade : null);
+        if (isTainted)
+        {
+            _people.DrawTainted(looks, outfit, frame, where, facing, ink);
+            return;
+        }
         _people.Draw(looks, outfit, frame, where, facing, ink);
         if (outfit.IsHoldingCard) _people.DrawCard(looks, where, facing, frame is 2 or 4 ? 1 : 0, alpha);
     }

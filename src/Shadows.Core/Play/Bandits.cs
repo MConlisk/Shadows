@@ -7,7 +7,7 @@ namespace Shadows.Core.Play;
 /// <summary>How long it is until somebody's stronghold may be raided, in seconds that they are at home.</summary>
 internal sealed record RaidDue(string Holder, double Left);
 
-/// <summary>What a bandit is there for, and how far they have got with it.</summary>
+/// <summary>What somebody who isn't a player is there for, bandit or dead, and how far they have got with it.</summary>
 internal sealed class Duty(Site? hold = null)
 {
     /// <summary>Where they belong, if they belong anywhere.</summary>
@@ -31,6 +31,10 @@ internal sealed class Duty(Site? hold = null)
     /// <summary>What they are after, where nobody is in the way.</summary>
     public Spot? Goal { get; set; }
     public double Thinks { get; set; }
+    /// <summary>They have somebody in sight.</summary>
+    public bool IsRoused { get; set; }
+    /// <summary>For something that floats, how long it has been at it.</summary>
+    public double Floats { get; set; }
     /// <summary>The nearest ladder to where they want to go up or down.</summary>
     public int? Ladder { get; set; }
     /// <summary>Seconds that they have been getting nowhere, and at a chest.</summary>
@@ -63,6 +67,8 @@ internal sealed class Raid(string holder, Site hold, int way)
 /// People who live by taking what others have. They have holds of their own (<see cref="SiteKind.Hold"/>), and guard
 /// them. And they go raiding, but never far: only to a stronghold in the very dimension their hold is in, or one that is a
 /// single click from it. So whoever would be left in peace can look for a place with none near, or go and see to it that there are none.
+/// That is no help for ever, though: those whom the corruption has got into come from up to three clicks off, and there are more places
+/// that near than anybody could look through.
 ///
 /// A raid only ever comes while somebody is at home, so nobody comes back to an empty house. In a hardcore world raiders break
 /// their way in and carry things off, and what they took is in their hold for whoever goes after it. In a normal world a claim
@@ -75,7 +81,7 @@ internal sealed class Raid(string holder, Site hold, int way)
 /// </summary>
 /// <param name="tell">Tells a player something, if they are here.</param>
 /// <param name="leave">Leaves something lying in the world.</param>
-internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBook chests, Missiles missiles, SealedBook cards, Random random,
+internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBook chests, Fighters fighters, SealedBook cards, Random random,
     Action<string, Notice> tell, Action<string, DimensionId, double, double, IReadOnlyList<(Item Item, int Count)>> leave)
 {
     /// <summary>Whose the things are that a bandit had on them.</summary>
@@ -86,8 +92,6 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
     /// <summary>How far anyone in a hold will go after somebody, and anyone in a raid.</summary>
     private const int Guards = 60;
     private const int Sees = 40, SeesTall = 24;
-    private const double ArrowSpeed = 30, BetweenArrows = 1.7, Draws = 0.35;
-    private const double Reach = 3.4, BetweenBlows = 0.85, Winds = 0.18;
 
     /// <summary>Seconds at home before the first raid, and between one and the next.</summary>
     private const int FirstLeast = 600, FirstMost = 1200, NextLeast = 1200, NextMost = 2400;
@@ -101,7 +105,12 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
     private const int MostTaken = 40, Piles = 3;
     private const double Tending = 0.5;
 
+    /// <summary>Seconds before they look again for whoever might come from further off.</summary>
+    private const double Scouting = 45;
+
     private readonly Dictionary<string, double> _due = new(StringComparer.Ordinal);
+    private readonly Dictionary<DimensionId, (Site? Hold, double Until)> _further = [];
+    private double _time;
     private readonly List<Raid> _raids = [];
     private double _untilTended;
 
@@ -123,14 +132,30 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
     /// <summary>Has whoever would raid somebody do so once they have been at home for so many seconds.</summary>
     public void Expect(string holder, double seconds) => _due[holder] = seconds;
 
-    /// <summary>Whether the corruption has got to a hold.</summary>
-    public static bool IsCorrupted(Lands lands, Site hold) => lands.Blight.HarmAt(hold.Dimension, hold.Middle) > 0;
-
     /// <summary>Everyone goes home.</summary>
     public void Clear() => _raids.Clear();
 
+    /// <summary>Whether there are any bandits near enough to somewhere to come raiding.</summary>
+    public bool AreNear(DimensionId id) => lands.Sites.HoldsBeside(id).Any() || FurtherFrom(id) is not null;
+
+    /// <summary>
+    /// A hold two or three clicks off, that the corruption has got to. There may be others. Whoever asks again soon gets the same
+    /// answer, as long as that still stands.
+    /// </summary>
+    private Site? FurtherFrom(DimensionId id)
+    {
+        if (_further.TryGetValue(id, out var known) && known.Until > _time && known.Hold is var hold && (hold is null || IsAstray(hold))) return hold;
+        // It spreads from the one place in every dimension, so if it does no harm there it does none anywhere in it.
+        hold = lands.Sites.HoldFurtherFrom(id, there => lands.Blight.HarmAt(there, lands.Blight.Root) > 0, IsAstray, random.Next());
+        _further[id] = (hold, _time + Scouting);
+        return hold;
+
+        bool IsAstray(Site far) => lands.Sites.Stands(far) && lands.HasGone(far);
+    }
+
     public void Step(IReadOnlyCollection<Journey> people, double dt)
     {
+        _time += dt;
         foreach (var raid in _raids) Go(raid, people, dt);
         _raids.RemoveAll(r => r.Raiders.Count == 0);
         if ((_untilTended -= dt) > 0) return;
@@ -139,15 +164,25 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
         {
             if (person.Fallen > 0) continue;
             foreach (var id in new[] { person.Here, person.Curtain.Heading }.Distinct())
-                foreach (var hold in lands.Sites.In(id)) if (lands.Sites.Stands(hold) && hold.IsNear(person.Body.Column, Wakes)) Wake(hold);
+                foreach (var hold in lands.Sites.In(id)) if (lands.Sites.Stands(hold) && hold.IsNear(person.Body.Column, Wakes)) Wake(hold, people);
         }
         foreach (var land in claims.Strongholds.ToArray())
         {
             var holder = land.Claims[0].Holder;
             // However it is that a team has come to be, its land is only due for one raid at a time.
             var due = land.Claims.Select(c => c.Holder).FirstOrDefault(_due.ContainsKey) ?? holder;
-            if (_raids.Exists(r => land.Of(r.Holder) is not null) || !people.Any(p => IsHome(p, land)) || !lands.Sites.HoldsBeside(land.Dimension).Any()) continue;
-            if (!_due.TryGetValue(due, out var left)) left = random.Next(FirstLeast, FirstMost);
+            if (_raids.Exists(r => land.Of(r.Holder) is not null) || !people.Any(p => IsHome(p, land))) continue;
+            if (!AreNear(land.Dimension))
+            {
+                _due.Remove(due);
+                continue;
+            }
+            if (!_due.TryGetValue(due, out var left))
+            {
+                left = random.Next(FirstLeast, FirstMost);
+                // There was nobody to be told of when they claimed it.
+                if (!lands.Sites.HoldsBeside(land.Dimension).Any()) Warn(land.Claims[0].Holder, new(NoticeKind.BanditsNear, A: 1));
+            }
             _due[due] = Math.Max(0, left - Tending);
             if (_due[due] > 0) continue;
             _due[due] = random.Next(NextLeast, NextMost);
@@ -178,11 +213,11 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
     public bool Send(Stronghold land, IReadOnlyCollection<Journey> people)
     {
         // One in the same dimension before any other.
-        Site[] near = [.. lands.Sites.HoldsBeside(land.Dimension)];
+        Site[] near = [.. lands.Sites.HoldsBeside(land.Dimension), .. FurtherFrom(land.Dimension) is { } further ? new[] { further } : []];
         if (near.Length == 0) return false;
         Site[] here = [.. near.Where(h => h.Dimension == land.Dimension)];
         var hold = here.Length > 0 ? here[random.Next(here.Length)] : near[random.Next(near.Length)];
-        var (isCorrupted, home) = (IsCorrupted(lands, hold), people.Count(p => IsHome(p, land)));
+        var (isCorrupted, home) = (lands.HasGone(hold), people.Count(p => IsHome(p, land)));
         var way = random.Next(2) * 2 - 1;
         if ((StartFrom(land, way, people) ?? StartFrom(land, way = -way, people)) is not { } from) return false;
 
@@ -210,17 +245,8 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
     }
 
     /// <summary>Has everyone in a hold at their post who isn't dead.</summary>
-    private void Wake(Site hold)
-    {
-        var post = -1;
-        foreach (var (at, what) in hold.Posts)
-        {
-            post++;
-            if (lands.Sites.IsSlain(hold, post) || herd.All.Any(b => b.Duty is { Post: { } theirs } duty && theirs == post && duty.Hold?.Key == hold.Key)) continue;
-            var kind = what switch { Post.Archer => BeastKind.BanditArcher, Post.Chief => BeastKind.BanditChief, _ => BeastKind.Bandit };
-            Enlist(kind, hold.Dimension, at.X + 0.5, at.Row + 1, IsCorrupted(lands, hold), new Duty(hold) { Post = post, Stand = at });
-        }
-    }
+    private void Wake(Site hold, IReadOnlyCollection<Journey> people) => herd.Muster(hold, people, (post, at, what) => Enlist(what switch { Post.Archer => BeastKind.BanditArcher, Post.Chief => BeastKind.BanditChief, _ => BeastKind.Bandit },
+        hold.Dimension, at.X + 0.5, at.Row + 1, lands.HasGone(hold), new Duty(hold) { Post = post, Stand = at }));
 
     /// <summary>Somebody whose stronghold it is, who is on it or as good as.</summary>
     private bool IsHome(Journey person, Stronghold land) =>
@@ -269,10 +295,12 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
         if (raid.Raiders.Count == 0) Warn(raid, new(NoticeKind.RaidOver, A: raid.TookAny ? 1 : fallen > 0 ? 0 : 2));
     }
 
-    private void Warn(Raid raid, Notice notice)
+    private void Warn(Raid raid, Notice notice) => Warn(raid.Holder, notice);
+
+    /// <summary>Tells everybody whose stronghold somebody's is.</summary>
+    private void Warn(string holder, Notice notice)
     {
-        var land = claims.StrongholdOf(raid.Holder);
-        var theirs = land?.Claims.SelectMany(c => claims.Teams.Of(c.Holder).Append(c.Holder)) ?? [raid.Holder];
+        var theirs = claims.StrongholdOf(holder)?.Claims.SelectMany(c => claims.Teams.Of(c.Holder).Append(c.Holder)) ?? [holder];
         foreach (var who in theirs.Distinct().ToArray()) tell(who, notice);
     }
 
@@ -311,7 +339,7 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
         duty.Reload -= dt;
         bandit.SinceSwing += dt;
         var prey = people.Where(p => herd.IsFair(p, bandit.Dimension) && Math.Abs(Land.Between(body.X, p.Body.X)) < Sees && Math.Abs(p.Body.Feet - body.Feet) < SeesTall && IsTheirs(p)).MinBy(p => Math.Abs(Land.Between(body.X, p.Body.X)));
-        Connect(bandit, duty, prey, dt);
+        Fighters.Connect(bandit, duty, prey, dt);
 
         if (duty.IsLeaving && duty.Raid is { } raid)
         {
@@ -321,15 +349,15 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
                 // Out by the way they came in, up the rope they left there.
                 var off = Land.Between(body.X, hole.X + 0.5);
                 if (Math.Abs(off) < 0.6 && body.Grounded) body.Knock(0, -Math.Min(44, Math.Sqrt(124 * (body.Feet - hole.Row + 2.5))));
-                else Step(bandit, body.Grounded ? Math.Sign(off) : 0, false, true, false, dt);
+                else fighters.Step(bandit, body.Grounded ? Math.Sign(off) : 0, false, true, false, dt);
                 return;
             }
-            Walk(bandit, duty, new Spot(body.Column + raid.Way * 40, (int)body.Feet - 1), dt, true);
+            fighters.Walk(bandit, duty, new Spot(body.Column + raid.Way * 40, (int)body.Feet - 1), dt, true);
             return;
         }
         if (prey is not null && (duty.Raid is null || Math.Abs(Land.Between(body.X, prey.Body.X)) < 24 || claims.Mode == Mode.Normal))
         {
-            Fight(bandit, duty, prey, dt);
+            fighters.Fight(bandit, duty, prey, dt);
             return;
         }
         if (duty.Raid is { } raiding)
@@ -341,67 +369,15 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
         {
             // Nowhere to be.
             if ((bandit.Mood -= dt) <= 0) (bandit.Way, bandit.Mood) = (random.Next(-1, 2), 1 + 3 * random.NextDouble());
-            Step(bandit, 0.5f * bandit.Way, false, false, false, dt);
+            fighters.Step(bandit, 0.5f * bandit.Way, false, false, false, dt);
             return;
         }
         // Back to where they ought to be, and a look round now and then.
-        if (Math.Abs(Land.Between(body.X, duty.Stand.X + 0.5)) > 1.2 || Math.Abs(body.Feet - duty.Stand.Row - 1) > 1.5) Walk(bandit, duty, duty.Stand, dt, false);
-        else Step(bandit, 0, false, false, false, dt);
+        if (Math.Abs(Land.Between(body.X, duty.Stand.X + 0.5)) > 1.2 || Math.Abs(body.Feet - duty.Stand.Row - 1) > 1.5) fighters.Walk(bandit, duty, duty.Stand, dt, false);
+        else fighters.Step(bandit, 0, false, false, false, dt);
 
         // Whoever keeps to a hold leaves off once somebody is well away from it.
         bool IsTheirs(Journey p) => duty.Post is null || duty.Hold!.IsNear(p.Body.Column, Guards);
-    }
-
-    /// <summary>A blow takes a moment to land, and whoever it was meant for may not be there any more.</summary>
-    private static void Connect(Beast bandit, Duty duty, Journey? prey, double dt)
-    {
-        if (duty.Strikes is not { } left) return;
-        duty.Strikes = left - dt;
-        if (duty.Strikes > 0) return;
-        duty.Strikes = null;
-        if (prey is null) return;
-        var dx = Land.Between(bandit.Body.X, prey.Body.X);
-        if (Math.Abs(dx) < Reach + 0.4 && Math.Abs(prey.Body.Waist - bandit.Body.Waist) < 3) prey.Hurt(bandit.Harm, dx < 0 ? -1 : 1, new Foe(Kind: bandit.Kind));
-    }
-
-    private void Fight(Beast bandit, Duty duty, Journey prey, double dt)
-    {
-        var body = bandit.Body;
-        var (dx, dy) = (Land.Between(body.X, prey.Body.X), prey.Body.Waist - body.Waist);
-        var way = dx < 0 ? -1 : 1;
-        var isClear = IsClear(bandit.Dimension, (body.X, body.Eyes), (body.X + dx, prey.Body.Waist));
-        if (bandit.Kind == BeastKind.BanditArcher)
-        {
-            if (isClear && Math.Abs(dx) > 3)
-            {
-                bandit.Way = way;
-                if (duty.Reload <= 0)
-                {
-                    (duty.Reload, bandit.SinceSwing) = (BetweenArrows, 0);
-                    var speed = Math.Min(ArrowSpeed, 10 + Math.Abs(dx) * 2);
-                    // A little off now and then, or there would be no getting away from one.
-                    missiles.Launch(MissileKind.Arrow, bandit.Dimension, body.X + way * 0.9, body.Eyes, way * speed, Missiles.Aim(dx, prey.Body.Waist - body.Eyes, speed) + (random.NextDouble() - 0.5) * 3, bandit.Harm, new Foe(Kind: bandit.Kind));
-                }
-                // One on a tower stays there. One in the open keeps their distance.
-                var back = duty.Post is null && Math.Abs(dx) < 9 ? -way : duty.Post is null && Math.Abs(dx) > 22 ? way : 0;
-                Step(bandit, back, back != 0, false, false, dt, way);
-                return;
-            }
-            if (duty.Post is not null)
-            {
-                Step(bandit, 0, false, false, false, dt, way);
-                return;
-            }
-        }
-        if (Math.Abs(dx) < Reach && Math.Abs(dy) < 2.8 && isClear)
-        {
-            if (duty.Reload <= 0) (duty.Reload, duty.Strikes, bandit.SinceSwing) = (BetweenBlows, Winds, 0);
-            // At arm's length, and not all in the same place.
-            var (off, keeps) = (Math.Abs(dx), 1.9 + 0.4 * (bandit.Id % 3));
-            Step(bandit, off < keeps - 0.3 ? -0.6f * way : off > keeps + 0.3 ? way : 0, false, false, false, dt, way);
-            return;
-        }
-        Walk(bandit, duty, new Spot((int)Math.Floor(body.X + dx), (int)prey.Body.Feet - 1), dt, true);
     }
 
     /// <summary>With nobody in the way, they go for whatever is kept there.</summary>
@@ -418,7 +394,7 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
         if (duty.Goal is not { } goal) return;
         if (chests.Find(land.Dimension, goal) is { } chest && IsWorthIt(chest, land) && Math.Abs(Land.Between(goal.X + 0.5, bandit.Body.X)) < 3 && Math.Abs(goal.Row - bandit.Body.Waist) < 3.5)
         {
-            Step(bandit, 0, false, false, false, dt);
+            fighters.Step(bandit, 0, false, false, false, dt);
             if ((duty.Rummages += dt) < Rummage) return;
             foreach (var (item, count) in chest.List.OrderByDescending(h => h.Item).Take(Piles).ToArray())
             {
@@ -430,100 +406,8 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
             return;
         }
         duty.Rummages = 0;
-        Walk(bandit, duty, goal, dt, true);
+        fighters.Walk(bandit, duty, goal, dt, true);
 
         bool IsWorthIt(Chest c, Stronghold on) => c is { Kind: StoreKind.Chest, Holds.Count: > 0 } && c.Dimension == on.Dimension && on.Covers(c.X) && !lands.At(c.Dimension, c.X).IsCarried(c.Row);
-    }
-
-    /// <summary>One tick on the way to somewhere, by whatever ladder there is, and through whatever can be broken.</summary>
-    private void Walk(Beast bandit, Duty duty, Spot to, double dt, bool isHurried)
-    {
-        var body = bandit.Body;
-        var (dx, dy) = (Land.Between(body.X, to.X + 0.5), to.Row + 1 - body.Feet);
-        var isOnLadder = lands.At(bandit.Dimension, body.Column) is var column && (column[(int)body.Waist] == Tile.Ladder || column[(int)Math.Floor(body.Feet + 0.4)] == Tile.Ladder);
-        // Somewhere above or below, and not somewhere that a hill leads to.
-        if (Math.Abs(dy) > 3.5 && (Math.Abs(dx) < 14 || isOnLadder))
-        {
-            if ((duty.Thinks -= dt) <= 0 || duty.Ladder is null) (duty.Ladder, duty.Thinks) = (LadderNear(bandit, dy > 0), 1.5);
-            if (duty.Ladder is { } ladder)
-            {
-                var off = Land.Between(body.X, ladder + 0.5);
-                if (Math.Abs(off) < 0.6) Step(bandit, 0, false, dy < 0, dy > 0, dt);
-                else Step(bandit, Math.Sign(off), isHurried && Math.Abs(off) > 2, !body.Grounded && isOnLadder, false, dt);
-                return;
-            }
-        }
-        else duty.Ladder = null;
-        var way = Math.Abs(dx) < 0.7 ? 0 : Math.Sign(dx);
-        // Up against something, or right over what they are after with a floor in between.
-        var isBlocked = bandit.Pushing && Math.Abs(body.SpeedX) < 0.5 && (way != 0 || dy > 3.5);
-        duty.Stuck = isBlocked ? duty.Stuck + dt : Math.Max(0, duty.Stuck - 2 * dt);
-        // They try to jump it first. Whoever is breaking through keeps their feet on the ground, and keeps at the same square.
-        var wall = duty.Stuck > 0.9 ? Hinders(bandit, to, way) : null;
-        Step(bandit, way, isHurried, wall is null && (isBlocked && way != 0 || dy < -3 && Math.Abs(dx) < 5 || body.SpeedY < 0), false, dt);
-        bandit.Pushing = way != 0 || dy > 3.5;
-        if (wall is { } through)
-        {
-            if (!body.Grounded) return;
-            if (way == 0) duty.WentDown ??= new Spot(body.Column, through.Row);
-            Break(bandit, duty, through, dt);
-        }
-        else if (duty.Stuck > 1.2 && body.Grounded && claims.At(bandit.Dimension, body.Column + 2 * way) is null)
-        {
-            // Out in the wild a cliff is only a matter of trying harder.
-            body.Knock(way * 6, -Math.Min(44, 22 + 6 * duty.Stuck));
-            duty.Stuck += 0.5;
-        }
-    }
-
-    /// <summary>What there is to break through on the way to somewhere, if it can be broken: whoever holds the land, that is only so in a hardcore world.</summary>
-    private Spot? Hinders(Beast bandit, Spot to, int way)
-    {
-        if (claims.Mode != Mode.Hardcore || bandit.Duty?.Raid is null) return null;
-        var (body, half) = (bandit.Body, bandit.Body.Build.HalfWidth);
-        var (x, feet) = ((int)Math.Floor(body.X + way * (half + 0.5)), (int)Math.Ceiling(body.Feet - 0.01));
-        // Down, everything that they are standing on. Along, at head height first, or they would only make a step for themselves.
-        Spot[] squares = way == 0 ? [new((int)Math.Floor(body.X), feet), new((int)Math.Floor(body.X - half + 0.01), feet), new((int)Math.Floor(body.X + half - 0.01), feet)] : [new(x, feet - 2), new(x, feet - 1), new(x, feet - 3)];
-        foreach (var at in squares)
-            if (claims.At(bandit.Dimension, at.X) is { IsCommon: false } && lands.At(bandit.Dimension, at.X) is var column && column[at.Row].IsSolid() && IsBreakable(column, at.Row)) return at;
-        return null;
-    }
-
-    private static bool IsBreakable(Column column, int row) => column[row] is var tile && tile != Tile.ClaimStone && !tile.IsBench() && !column.IsCarried(row) && tile.DigTime() is not null;
-
-    private void Break(Beast bandit, Duty duty, Spot wall, double dt)
-    {
-        if (duty.Breaking != wall) (duty.Breaking, duty.Broken) = (wall, 0);
-        if (duty.Reload <= 0) (duty.Reload, bandit.SinceSwing) = (0.5, 0);
-        // They are as slow about it as anybody else with poor tools who digs up what is somebody else's. What the walls are made of is what counts.
-        var takes = lands.At(bandit.Dimension, wall.X)[wall.Row].DigTime() is { } time ? time * ClaimBook.SiegeSlowness / (bandit.IsCorrupted ? 1.5 : 1) : double.PositiveInfinity;
-        if ((duty.Broken += dt) < takes) return;
-        duty.Breaking = null;
-        lands.Change(bandit.Dimension, wall.X, wall.Row, Tile.Air);
-    }
-
-    private int? LadderNear(Beast bandit, bool isDown)
-    {
-        var (body, row) = (bandit.Body, (int)Math.Floor(bandit.Body.Feet + (isDown ? 0.4 : -1.5)));
-        for (var off = 0; off < 40; off++)
-            foreach (var x in new[] { body.Column + off, body.Column - off })
-                if (lands.At(bandit.Dimension, x)[row] == Tile.Ladder) return x;
-        return null;
-    }
-
-    private void Step(Beast bandit, float walk, bool run, bool jump, bool down, double dt, int? facing = null)
-    {
-        bandit.Body.Step((x, row) => lands.At(bandit.Dimension, x)[row], Machinery.BoxesNear(lands, bandit.Dimension, bandit.Body.X), walk, run, jump || bandit.Body.Swimming, dt, down);
-        if (facing is { } way) bandit.Body.Face(way);
-    }
-
-    /// <summary>Whether nothing solid is between two places.</summary>
-    private bool IsClear(DimensionId id, (double X, double Row) from, (double X, double Row) to)
-    {
-        var (dx, dy) = (to.X - from.X, to.Row - from.Row);
-        var steps = (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy)) * 1.5);
-        for (var n = 1; n < steps; n++)
-            if (lands.At(id, (int)Math.Floor(from.X + dx * n / steps))[(int)Math.Floor(from.Row + dy * n / steps)].IsSolid()) return false;
-        return true;
     }
 }

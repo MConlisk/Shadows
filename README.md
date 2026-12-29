@@ -42,9 +42,21 @@ In an old mine the cart still runs, a very long way down, to whatever they were 
 
 ![Somebody riding a cart down a steep track into an old mine](docs/mine.png)
 
+Once the darkness has got to a ruin, whoever died in there gets up to guard it: skeletons with old swords, and ghasts that come through the walls:
+
+![A hall in a ruin with black along its ceiling, a ghast in the air and a skeleton swinging a sword at somebody](docs/haunted.png)
+
 Not everyone out there is gone. Bandits have holds of their own, and raid any stronghold that is close by them in shadow. Build good walls, or go and find where they live:
 
 ![Three bandits running up a hill at somebody in the gate of their stronghold](docs/raid.png)
+
+Those the darkness has got into come from further off, and are a good deal worse:
+
+![Five black, thorny bandits with green cracks in them running into somebody's stronghold](docs/tainted.png)
+
+There are rabbits, mice, birds and butterflies wherever you go, and they leave you alone if you leave them alone. Until the darkness gets into those as well:
+
+![The same meadow with small animals in it, before and after the darkness](docs/animals.png)
 
 Whatever you build leaves echoes in the lands closest to it. Here they are cut open, to show the inside:
 
@@ -60,11 +72,11 @@ The screen stays clean, and all there is to read is in the menu. This is Rowan's
 ![Three players and a tusker near a house, one of the players faded](docs/together.png)
 
 Everything is made at a bench, and every bench can be upgraded. Tools, weapons, armor and building supplies go from wood
-and stone through copper, iron, silver and gold to crystal:
+and stone through copper, iron, silver, gold and crystal to umbrite, which is what the darkness makes of any ore it gets to:
 
 ![A workshop with five benches, on claimed land](docs/workshop.png)
 
-![The advanced work bench: tools in ten grades, and what the next level costs](docs/making.png)
+![The advanced work bench: tools in twelve grades, and what the next level costs](docs/making.png)
 
 Team up, and set your claim stones side by side. They hold their land as one stronghold, and a raider who breaks one stone
 takes only the land it added:
@@ -108,8 +120,8 @@ Install the [.NET 10 SDK](https://dotnet.microsoft.com/download), then:
 dotnet run -c Release --project src/Shadows.Game
 ```
 
-[The manual](docs/manual.html) explains the whole game, from your first hour to buildings that move. Open it in a browser: it is in the `docs`
-folder here, and in the one that goes out with the game.
+[The manual](docs/manual.pdf) explains the whole game, with pictures, from your first hour to buildings that move. It is a PDF, in the `docs` folder here and in the one
+that goes out with the game.
 
 Choose what your world is, then **Play alone** or **Play, and let others join you**. Or **Join someone** in theirs.
 
@@ -189,6 +201,8 @@ To have your stronghold raided a few seconds after you arrive (nothing is saved)
 dotnet run -c Release --project src/Shadows.Game -- --raided --mode hardcore
 ```
 
+Add `--corrupted` to either, and the darkness has got there before you.
+
 To see somebody else's stronghold, or one of its five echoes (nothing is saved here either):
 
 ```
@@ -208,7 +222,9 @@ Add `--mode hardcore` and make it `--example 0` to try breaking in.
 | `tests/` | Tests for the rules and the network, with players that walk out through shadow and find their way home. | no |
 | `tools/Shadows.Atlas` | Draws dimensions as pictures, for judging the land by eye. | no |
 | `prototypes/walking-in-shadow` | The browser game that came first. Kept to play with, in no build. | no |
-| `docs/manual.html` | The manual for players, with the pictures it shows. Its tables are tested against the rules. | yes |
+| `docs/manual.pdf` | The manual for players. | yes |
+| `docs/manual.html` | What the PDF is made from, with the pictures in it. Its tables are tested against the rules. | no |
+| `tools/manual.js` | Makes the PDF. Run it with `node tools/manual.js` whenever the manual, a picture in it or the version changes: a test fails until you do. It needs [Playwright](https://playwright.dev). | no |
 | `docs/hosting.md` | How to host a world and join one. | no |
 | `docs/design.md` | Notes for whoever works on the game. **They give away how everything works,** so leave them be if you would rather find out by playing. | no |
 | `CLAUDE.md` | The rule book: what Claude reads before it works on the game. | no |

@@ -9,7 +9,8 @@ namespace Shadows.Core.Play;
 /// the seed of the world and where it is, and then it is theirs. A chest that has been found never fills again.
 ///
 /// The further a ruin is from the town, and the deeper in it a chest, the more that is worth. At the bottom of the
-/// biggest there are things that nobody could make for a long time yet, and often a card of somewhere like it.
+/// biggest there are things that nobody could make for a long time yet, and often a card of somewhere like it. Where the dead have got up
+/// to guard one there is more in it again, and umbrite, which there is no other way to have without digging it.
 /// </summary>
 internal static class Hoards
 {
@@ -32,11 +33,13 @@ internal static class Hoards
     public static List<(Item Item, int Count)> In(Lands lands, Site site, Spot at, int worth, Func<Card, Item?> seal)
     {
         var dice = new Dice(lands.Seed, site.Dimension, HashCodeOf(at));
-        var rich = Math.Min(Richest, RichnessOf(site.Dimension) + 3 * worth);
+        var isHaunted = !site.IsHold && lands.HasGone(site);
+        var rich = Math.Min(Richest, RichnessOf(site.Dimension) + 3 * worth + (isHaunted ? 3 : 0));
         var holds = new List<(Item, int)> { (Tile.Lamp, dice.Between(1, 2 + worth)), (MetalFor(rich, dice), dice.Between(3, 6) * (1 + worth)) };
         if (worth > 0) holds.Add((MetalFor(rich - 3, dice), dice.Between(4, 8) * worth));
         if (dice.Chance(0.35f + 0.3f * worth)) holds.Add((GearFor(rich, dice), 1));
         if (worth == 3) holds.AddRange([(GearFor(rich + 2, dice), 1), (Tile.Crystal, dice.Between(3, 6) + rich / 2)]);
+        if (isHaunted) holds.Add((Tile.Umbrite, dice.Between(2, 4) + 2 * worth));
         if (dice.Chance(0.5f)) holds.Add((Good.Dust, dice.Between(2, 5)));
         if (dice.Chance(0.25f * worth)) holds.Add((dice.Of<Part>(Part.GroundTrack, Part.WallTrack, Part.Wire), dice.Between(8, 20)));
         if (dice.Chance(0.12f * worth)) holds.Add((dice.Of<Part>(Part.Burner, Part.WindGenerator, Part.SolarPanel, Part.WallRotator, Part.Grinder), 1));

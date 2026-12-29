@@ -22,7 +22,7 @@ public sealed class Pack
     /// <param name="user">Counts only what they are able to use.</param>
     public Grade? Best(Gear gear, Character? user = null)
     {
-        for (var grade = Grade.EnhancedCrystal; ; grade--)
+        for (var grade = Grade.EnhancedUmbrite; ; grade--)
         {
             var item = new Item(gear, grade);
             if (_counts.ContainsKey(item) && user?.CanUse(item) != false) return grade;

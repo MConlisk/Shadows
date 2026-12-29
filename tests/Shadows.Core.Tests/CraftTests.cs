@@ -10,7 +10,7 @@ public class CraftTests
     {
         Assert.Equal([Grade.Wood, Grade.Stone, Grade.EnhancedStone], Learnt(Station.WorkBench));
         Assert.Equal([Grade.Copper, Grade.EnhancedCopper, Grade.Iron, Grade.EnhancedIron], Learnt(Station.AdvancedBench).Take(4));
-        Assert.Equal(Grade.EnhancedCrystal, Learnt(Station.AdvancedBench)[^1]);
+        Assert.Equal(Grade.EnhancedUmbrite, Learnt(Station.AdvancedBench)[^1]);
         // Between them, tools and weapons come in every grade there is, and so does armor.
         Assert.Equal(Learnt(Station.WorkBench).Concat(Learnt(Station.AdvancedBench)), Learnt(Station.WeaponBench));
         Assert.Equal(Enum.GetValues<Grade>().Where(g => g >= Grade.Hide), Learnt(Station.ArmorBench));
@@ -66,7 +66,7 @@ public class CraftTests
     private static Pack ReachedAlone(CharacterClass who)
     {
         var (pack, levels, you) = (new Pack(), new Dictionary<Station, int> { [Station.Hands] = 1 }, new Character());
-        Any.School(you, who, (AttributeKind.Skill, Grade.EnhancedCrystal.Asks()));
+        Any.School(you, who, (AttributeKind.Skill, Grade.EnhancedUmbrite.Asks()));
         foreach (var good in Enum.GetValues<BeastKind>().Select(k => Bestiary.Of(k).Leaves.What).Append(Good.Fiber).Distinct()) pack.Add(good, 1000);
         for (var before = -1; before != pack.Counts.Count + levels.Values.Sum();)
         {
@@ -178,7 +178,7 @@ public class CraftTests
         var (journey, _, _, lands) = Any.NewJourney();
         for (var n = 0; n < 60; n++) journey.Step(new Intent(), Journey.Tick);
         var spot = new Spot(journey.Body.Column + 2, (int)journey.Body.Feet - 1);
-        foreach (var (tile, least) in new[] { (Tile.Coal, Grade.Wood), (Tile.Copper, Grade.Stone), (Tile.Iron, Grade.Copper), (Tile.Crystal, Grade.Gold) })
+        foreach (var (tile, least) in new[] { (Tile.Coal, Grade.Wood), (Tile.Copper, Grade.Stone), (Tile.Iron, Grade.Copper), (Tile.Crystal, Grade.Gold), (Tile.Umbrite, Grade.Crystal) })
         {
             var (pack, able) = (new Pack(), Able());
             Assert.False(Tools.CanBreak(tile, true, pack, able));
@@ -203,7 +203,7 @@ public class CraftTests
     {
         var (pack, able) = (new Pack(), Able());
         var last = Tools.Toil(Tile.Stone, pack, able);
-        foreach (var grade in new[] { Grade.Wood, Grade.Stone, Grade.EnhancedStone, Grade.Copper, Grade.Iron, Grade.EnhancedCrystal })
+        foreach (var grade in new[] { Grade.Wood, Grade.Stone, Grade.EnhancedStone, Grade.Copper, Grade.Iron, Grade.EnhancedCrystal, Grade.EnhancedUmbrite })
         {
             pack.Add(new Item(Gear.Pick, grade));
             Assert.True(Tools.Toil(Tile.Stone, pack, able) < last);
@@ -231,8 +231,8 @@ public class CraftTests
         {
             var realm = Any.NewRealm();
             var (ash, birch) = (Any.Enter(realm, "ash"), Any.Enter(realm, "birch"));
-            Any.School(ash.Journey.Character, CharacterClass.Fighter, (AttributeKind.Strength, 13));
-            Any.School(birch.Journey.Character, CharacterClass.Warden, (AttributeKind.Toughness, 13), (AttributeKind.Agility, 13));
+            Any.School(ash.Journey.Character, CharacterClass.Fighter, (AttributeKind.Strength, Grade.EnhancedUmbrite.Asks()));
+            Any.School(birch.Journey.Character, CharacterClass.Warden, (AttributeKind.Toughness, Grade.EnhancedUmbrite.Asks()), (AttributeKind.Agility, Grade.EnhancedUmbrite.Asks()));
             if (has && !with.IsNothing) ash.Journey.Pack.Add(with);
             if (against is { } grade) foreach (var piece in new[] { Gear.Helm, Gear.Mail, Gear.Boots }) birch.Journey.Pack.Add(new Item(piece, grade));
             Settle(realm, ash, birch);
@@ -263,7 +263,7 @@ public class CraftTests
     private static Character Able()
     {
         var able = new Character();
-        Any.School(able, CharacterClass.Smith, (AttributeKind.Skill, Grade.EnhancedCrystal.Asks()));
+        Any.School(able, CharacterClass.Smith, (AttributeKind.Skill, Grade.EnhancedUmbrite.Asks()));
         return able;
     }
 

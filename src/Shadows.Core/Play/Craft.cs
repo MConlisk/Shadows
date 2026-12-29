@@ -52,7 +52,7 @@ public static class Craft
         _ => CharacterClass.None,
     };
 
-    public static int TopLevel(Station station) => station switch { Station.WorkBench or Station.BuilderBench => 3, Station.AdvancedBench => 10, Station.WeaponBench or Station.ArmorBench => 6, _ => 1 };
+    public static int TopLevel(Station station) => station switch { Station.WorkBench or Station.BuilderBench => 3, Station.AdvancedBench => 12, Station.WeaponBench or Station.ArmorBench => 7, _ => 1 };
 
     public static Tile Bench(Station station, int level)
     {
@@ -154,17 +154,18 @@ public static class Craft
                select new Recipe(station, level, new Item(kind, grade), 1, Needs(kind, grade));
     }
 
-    /// <summary>So much of what it is made of, half as much again and some coal to enhance it, and a haft or straps.</summary>
+    /// <summary>So much of what it is made of, half as much again and some coal to enhance it, and a haft or straps. Umbrite wants a haft of bone.</summary>
     private static (Item, int)[] Needs(Gear kind, Grade grade)
     {
+        var haft = grade >= Grade.Umbrite ? (Item)Good.Bone : Tile.Wood;
         var (much, with, some) = kind switch
         {
-            Gear.Pick => (6, (Item)Tile.Wood, 3),
-            Gear.Axe => (5, Tile.Wood, 3),
-            Gear.Shovel => (4, Tile.Wood, 3),
-            Gear.Sword => (7, Tile.Wood, 1),
-            Gear.Spear => (4, Tile.Wood, 5),
-            Gear.Helm => (5, Good.Hide, 1),
+            Gear.Pick => (6, haft, 3),
+            Gear.Axe => (5, haft, 3),
+            Gear.Shovel => (4, haft, 3),
+            Gear.Sword => (7, haft, 1),
+            Gear.Spear => (4, haft, 5),
+            Gear.Helm => (5, (Item)Good.Hide, 1),
             Gear.Mail => (10, Good.Hide, 3),
             _ => (4, Good.Hide, 1),
         };

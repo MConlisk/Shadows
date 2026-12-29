@@ -65,7 +65,7 @@ public sealed class Recollection
     internal const int Most = 2 * (Land.Width / Side) * (Column.Height / Side);
     /// <summary>Dimensions last seen that are never forgotten to make room, however little of them was seen.</summary>
     internal const int Fresh = 64;
-    private const uint Mark = 0x31524853; // "SHR1"
+    private const uint Mark = 0x32524853; // "SHR2"
 
     /// <summary>What was seen of one dimension.</summary>
     private sealed class Place

@@ -1,4 +1,8 @@
+using System.Buffers.Binary;
 using System.Globalization;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Xml.Linq;
 using Shadows.Core.Dimensions;
 using Shadows.Core.Play;
@@ -19,9 +23,32 @@ public class ManualTests
         var places = Manual.Descendants().Attributes("id").Select(id => id.Value).ToArray();
         Assert.Equal(places.Distinct(), places);
         Assert.All(Manual.Descendants("img"), picture => Assert.True(File.Exists(Path.Combine(Folder, picture.Attribute("src")!.Value)), $"There is no {picture.Attribute("src")!.Value}."));
+        Assert.All(Manual.Descendants("img"), picture => Assert.Equal(SizeOf(picture.Attribute("src")!.Value), ((int)picture.Attribute("width")!, (int)picture.Attribute("height")!)));
         Assert.All(Manual.Descendants("a").Select(a => a.Attribute("href")!.Value).Where(to => !to.StartsWith("https://", StringComparison.Ordinal)), to => Assert.Contains(to[1..], places));
         // And everything there is to read is in the contents.
         Assert.Equal(Manual.Descendants("section").Select(s => $"#{s.Attribute("id")!.Value}"), Manual.Descendants("nav").Descendants("a").Select(a => a.Attribute("href")!.Value));
+
+        static (int Wide, int Tall) SizeOf(string png)
+        {
+            var header = File.ReadAllBytes(Path.Combine(Folder, png)).AsSpan(16, 8);
+            return (BinaryPrimitives.ReadInt32BigEndian(header), BinaryPrimitives.ReadInt32BigEndian(header[4..]));
+        }
+    }
+
+    /// <summary>
+    /// What players get is a PDF, which is made from this manual and its pictures by <c>tools/manual.js</c>. That writes into it what
+    /// it was made from. If this fails, something has changed since: run it again.
+    /// </summary>
+    [Fact]
+    public void The_pdf_that_goes_out_with_the_game_is_made_from_this()
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(Encoding.UTF8.GetBytes(File.ReadAllText(Path.Combine(Folder, "manual.html")).ReplaceLineEndings("\n")));
+        hash.AppendData(Encoding.UTF8.GetBytes(typeof(Realm).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0]));
+        foreach (var picture in Manual.Descendants("img")) hash.AppendData(File.ReadAllBytes(Path.Combine(Folder, picture.Attribute("src")!.Value)));
+        var pdf = File.ReadAllText(Path.Combine(Folder, "manual.pdf"), Encoding.Latin1);
+        Assert.StartsWith("%PDF-", pdf, StringComparison.Ordinal);
+        Assert.Contains($"% made from {Convert.ToHexStringLower(hash.GetHashAndReset())}\n", pdf[^400..], StringComparison.Ordinal);
     }
 
     /// <summary>

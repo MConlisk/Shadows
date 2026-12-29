@@ -139,8 +139,8 @@ public class SiteTests(ITestOutputHelper output)
 
             foreach (var (chest, _) in site.Chests)
                 Assert.True(leads.Keys.Any(k => Math.Abs(Land.Around(chest.X - west) - k.C) <= 3 && Math.Abs(chest.Row - top - k.F) <= 4), $"nobody can get to the chest at {Land.Around(chest.X - site.First)}, {chest.Row - site.Level} of the {site.Kind} in {site.Dimension}");
-            foreach (var (post, _) in site.Posts)
-                Assert.True(leads.ContainsKey((Land.Around(post.X - west), post.Row - top + 1)), $"nobody can stand at {Land.Around(post.X - site.First)}, {post.Row - site.Level} of the {site.Kind}");
+            foreach (var (post, who) in site.Posts)
+                Assert.True(leads.ContainsKey((Land.Around(post.X - west), post.Row - top + 1)), $"nobody can stand where the {who} is at {Land.Around(post.X - site.First)}, {post.Row - site.Level} of the {site.Kind} in {site.Dimension}");
 
             var isOut = new HashSet<(int, int)> { door };
             next = new Queue<(int C, int F)>([door]);

@@ -101,6 +101,14 @@ public sealed class Body(double x, double feet, Build build)
         Upright(tileAt, SpeedY * dt);
     }
 
+    /// <summary>One step for something that nothing is in the way of, toward a speed of its choosing.</summary>
+    internal void Drift(double wantX, double wantY, double dt)
+    {
+        if (Math.Abs(wantX) > 0.5) Facing = Math.Sign(wantX);
+        (SpeedX, SpeedY, Grounded) = (Approach(SpeedX, wantX, 24 * dt), Approach(SpeedY, wantY, 24 * dt), false);
+        (X, Feet) = (X + SpeedX * dt, Math.Clamp(Feet + SpeedY * dt, Build.Height + 1, Worlds.Column.Height - 8));
+    }
+
     /// <summary>Turned to look one way, whichever way it is going.</summary>
     internal void Face(int way) => Facing = way;
 
@@ -115,10 +123,14 @@ public sealed class Body(double x, double feet, Build build)
     internal void LiftClear(Func<int, int, Tile> tileAt)
     {
         _half = Build.HalfWidth;
-        // Come off a ladder in a narrow shaft, they stay side-on until there is room for their shoulders.
-        if (Build.Climbs && Hits(tileAt, X, Feet)) _half = SideOn;
         if (!Hits(tileAt, X, Feet)) return;
-        _half = Build.HalfWidth;
+        // Come off a ladder in a narrow shaft, they stay side-on until there is room for their shoulders. If all there is in the way is a step, they are on top of that.
+        if (Build.Climbs && (LadderAt(tileAt, true) is not null || Hits(tileAt, X, Math.Ceiling(Feet - Hair) - 1)))
+        {
+            _half = SideOn;
+            if (!Hits(tileAt, X, Feet)) return;
+            _half = Build.HalfWidth;
+        }
         while (Feet > 0 && Hits(tileAt, X, Feet)) Feet = Math.Ceiling(Feet - Hair) - 1;
     }
 

@@ -85,7 +85,8 @@ public class TownTests
     /// <summary>Everything that lives anywhere at least so far from the town, in some kind of country that somewhere like that has.</summary>
     private static readonly Dictionary<int, HashSet<BeastKind>> LivingBeyond = new[] { 0, 60 }.ToDictionary(far => far, far => Enumerable.Range(0, 400)
         .Select(n => new DimensionId(((ulong)Noise.Hash(5, n, 1) << 20 ^ Noise.Hash(5, n, 2)) % DimensionId.Count)).Where(id => id.ClicksTo(Town.Dimension) >= far)
-        .SelectMany(id => Any.Land.Survey(id).Climate.Has.SelectMany(b => Bestiary.LivingIn(id, b, 0)).Concat(Bestiary.LivingIn(id, Biome.Meadow, 200))).ToHashSet());
+        // The dead are in ruins, and those are everywhere but right by the town.
+        .SelectMany(id => Any.Land.Survey(id).Climate.Has.SelectMany(b => Bestiary.LivingIn(id, b, 0)).Concat(Bestiary.LivingIn(id, Biome.Meadow, 200))).Concat(far > 0 ? [BeastKind.Skeleton, BeastKind.Ghast] : []).ToHashSet());
 
     [Fact]
     public void Offers_are_a_choice_that_stays_put_and_can_really_be_done() =>

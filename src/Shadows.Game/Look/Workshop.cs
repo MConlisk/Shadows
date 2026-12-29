@@ -166,7 +166,7 @@ internal sealed class Workshop(SpriteBatch batch, Sheet sheet, Pen pen) : IPanel
     private static string Carried(Journey journey)
     {
         var gear = Enum.GetValues<Gear>().Where(g => journey.Best(g) is not null).Select(g => Words.Of(new Item(g, journey.Best(g)!.Value)));
-        var makings = journey.Pack.Counts.Where(c => c.Key.AsGood is not null || c.Key == Part.Wire || c.Key == Tile.Coal || c.Key == Tile.Crystal).Select(c => $"{c.Value} {Words.Of(c.Key)}");
+        var makings = journey.Pack.Counts.Where(c => c.Key.AsGood is not null || c.Key == Part.Wire || c.Key == Tile.Coal || c.Key == Tile.Crystal || c.Key == Tile.Umbrite).Select(c => $"{c.Value} {Words.Of(c.Key)}");
         string[] all = [.. makings, .. gear];
         return all.Length == 0 ? "no tools yet, and nothing to wear." : $"{string.Join(", ", all)}.";
     }

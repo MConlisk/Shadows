@@ -22,12 +22,29 @@ public enum BeastKind : byte
     BanditArcher,
     /// <summary>Whoever leads a hold. It falls when they do.</summary>
     BanditChief,
+
+    // There are some of these wherever anybody goes, and they mean nobody any harm until somebody does them some. That is, unless the corruption has got into them.
+    /// <summary>Goes about in hops, and bolts.</summary>
+    Rabbit,
+    /// <summary>Never still for long. Under the ground as well as on it.</summary>
+    Mouse,
+    /// <summary>Down on the ground as often as not, until somebody comes near.</summary>
+    Bird,
+    /// <summary>Has never been in a hurry to get anywhere.</summary>
+    Butterfly,
+
+    // Whoever was in a ruin when it became one. They only get up again once the corruption has it, and then they keep everybody else out.
+    /// <summary>With what is left of a sword.</summary>
+    Skeleton,
+    /// <summary>What there was besides the bones. No wall is anything to it, and it throws cold fire.</summary>
+    Ghast,
 }
 
 /// <summary>What is always true of a kind of beast.</summary>
 /// <param name="Leaves">What there is to take from one, and how much of it. People have other things on them (<see cref="Hoards.OnBandit"/>).</param>
 /// <param name="IsSteady">A blow hardly puts it off.</param>
-public sealed record Nature(Build Build, double Health, double Harm, bool Flies, (Good What, int Count) Leaves, bool IsSteady = false);
+/// <param name="IsGhostly">It goes through walls as if there were none.</param>
+public sealed record Nature(Build Build, double Health, double Harm, bool Flies, (Good What, int Count) Leaves, bool IsSteady = false, bool IsGhostly = false);
 
 public static class Bestiary
 {
@@ -45,17 +62,41 @@ public static class Bestiary
         BeastKind.Bandit => new(Build.Person with { Walk = 7, Run = 12 }, 42, 12, false, default),
         BeastKind.BanditArcher => new(Build.Person with { Walk = 7, Run = 11 }, 30, 10, false, default),
         BeastKind.BanditChief => new(Build.Person with { Walk = 7, Run = 11 }, 150, 19, false, default, IsSteady: true),
+        BeastKind.Rabbit => new(new(0.5, 0.9, 5, 12, 15), 6, 3, false, (Good.Hide, 1)),
+        BeastKind.Mouse => new(new(0.35, 0.5, 5, 10, 13), 3, 2, false, (Good.Fiber, 1)),
+        BeastKind.Bird => new(new(0.45, 0.7, 7, 11, 0), 5, 3, true, (Good.Fiber, 1)),
+        BeastKind.Butterfly => new(new(0.35, 0.6, 3, 7, 0), 2, 2, true, (Good.Dust, 1)),
+        BeastKind.Skeleton => new(Build.Person with { Walk = 6, Run = 10.5 }, 48, 14, false, (Good.Bone, 2)),
+        BeastKind.Ghast => new(new(0.9, 2.4, 4, 9, 0), 36, 12, true, (Good.Dust, 3), IsGhostly: true),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
-    /// <summary>What becomes of a bandit once the corruption has got to where they live.</summary>
-    public static Nature Corrupted(this Nature nature) => nature with { Health = nature.Health * 1.9, Harm = nature.Harm * 1.6, Build = nature.Build with { Walk = nature.Build.Walk * 1.2, Run = nature.Build.Run * 1.2 } };
+    /// <summary>What becomes of a bandit once the corruption has got to where they live, or of something small. There was so little to that to begin with that it has to be much more.</summary>
+    public static Nature Corrupted(BeastKind kind)
+    {
+        var (nature, health, harm) = (Of(kind), kind.IsSmall() ? 4 : 1.9, kind.IsSmall() ? 2.5 : 1.6);
+        return nature with { Health = nature.Health * health, Harm = nature.Harm * harm, Build = nature.Build with { Walk = nature.Build.Walk * 1.2, Run = nature.Build.Run * 1.2 } };
+    }
 
     /// <summary>What a bandit's weapon is made of. The further from the town, the better.</summary>
     public static Grade ArmsOf(DimensionId id, bool isCorrupted) => Hoards.GradeOf(id, isCorrupted);
 
     /// <summary>Whether this is a person, who has gone bad, and not a beast.</summary>
     public static bool IsBandit(this BeastKind kind) => kind is >= BeastKind.Bandit and <= BeastKind.BanditChief;
+
+    /// <summary>Something small, that there are some of everywhere and that leaves everybody be who leaves it be.</summary>
+    public static bool IsSmall(this BeastKind kind) => kind is >= BeastKind.Rabbit and <= BeastKind.Butterfly;
+
+    /// <summary>One of the dead who guard a ruin that the corruption has.</summary>
+    public static bool IsUndead(this BeastKind kind) => kind is BeastKind.Skeleton or BeastKind.Ghast;
+
+    /// <summary>Which of the small ones there may be on the ground or under it, and over water. There is always something.</summary>
+    internal static BeastKind[] SmallOnes(bool isBelow, bool isWet) => (isBelow, isWet) switch
+    {
+        (_, true) => [BeastKind.Bird, BeastKind.Butterfly],
+        (true, _) => [BeastKind.Mouse, BeastKind.Bird, BeastKind.Butterfly],
+        _ => [BeastKind.Rabbit, BeastKind.Mouse, BeastKind.Bird, BeastKind.Butterfly],
+    };
 
     /// <summary>
     /// What might be met in one kind of country in a dimension, some squares under its surface. So finding the beast you
@@ -103,7 +144,7 @@ public sealed record Sighting(int Id, BeastKind? Kind, string Name, DimensionId 
     public bool IsBundle { get; init; }
     /// <summary>What they deal in, if this is somebody who wanders from place to place to do it.</summary>
     public VendorKind? Vendor { get; init; }
-    /// <summary>A bandit from a hold that the corruption has got to.</summary>
+    /// <summary>A bandit from a hold that the corruption has got to, or something small that it has got into.</summary>
     public bool IsCorrupted { get; init; }
     /// <summary>What they are standing on, if it is on its way somewhere: the number of a machine, or 0.</summary>
     public int Rides { get; init; }

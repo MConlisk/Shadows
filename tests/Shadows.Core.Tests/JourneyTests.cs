@@ -150,7 +150,10 @@ public class JourneyTests(ITestOutputHelper output)
                 }
                 journey.Step(want, random.Next(2) == 0 ? Tick : Journey.LongestStep);
                 var b = journey.Body;
-                for (var x = (int)Math.Floor(b.X - Build.Person.HalfWidth + 1e-4); x < b.X + Build.Person.HalfWidth - 1e-4; x++)
+                // On a ladder, and coming off one, somebody is side-on and takes up less room. There are some in ruins.
+                var isByLadder = Enumerable.Range(b.Column - 2, 5).Any(x => Enumerable.Range((int)b.Feet - 6, 10).Any(row => journey.TileAt(x, row) == Tile.Ladder));
+                var half = isByLadder ? 0.3 : Build.Person.HalfWidth;
+                for (var x = (int)Math.Floor(b.X - half + 1e-4); x < b.X + half - 1e-4; x++)
                     for (var row = (int)Math.Floor(b.Feet - Build.Person.Height + 1e-4); row < b.Feet - 1e-4; row++)
                         Assert.False(journey.TileAt(x, row).IsSolid(), $"inside {journey.TileAt(x, row)} at {x},{row} after {n} steps");
             }

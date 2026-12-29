@@ -55,8 +55,21 @@ public sealed class Blight
             field = Math.Clamp(value, Cleared, Most);
             Array.Clear(_turned);
             for (var n = 0; n < (int)field; n++) _turned[(int)_order[n]]++;
+            var edge = (IsCleared, _turned[(int)Dial.Ore], Taking == Dial.Ore ? (int)Math.Ceiling(Gone) : -1);
+            if (edge == _edge) return;
+            _edge = edge;
+            OreChanges++;
         }
     }
+
+    /// <summary>Where the edge of what it does to ore was, as far as any column could tell the difference.</summary>
+    private (bool IsCleared, int Turned, int Gone) _edge;
+
+    /// <summary>Goes up whenever there is a column anywhere whose ore it has just taken, or let go of.</summary>
+    internal int OreChanges { get; private set; }
+
+    /// <summary>How many squares the click it is turning now has gone from <see cref="Root"/>, both ways round the world.</summary>
+    private double Gone => (Reach - Math.Floor(Reach)) * (Land.Width / 2.0);
 
     /// <summary>There is none of it anywhere any more.</summary>
     public bool IsCleared => Reach < 0;
@@ -82,7 +95,7 @@ public sealed class Blight
         if (IsCleared || IsKeptOff(id, x)) return double.NegativeInfinity;
         var ahead = Math.Abs(id.WayTo(DimensionId.Bottom, dial)) - _turned[(int)dial];
         if (ahead <= 0) return double.PositiveInfinity;
-        return ahead == 1 && Taking == dial ? (Reach - Math.Floor(Reach)) * (Land.Width / 2.0) - Math.Abs(Land.Between(Root, x)) : double.NegativeInfinity;
+        return ahead == 1 && Taking == dial ? Gone - Math.Abs(Land.Between(Root, x)) : double.NegativeInfinity;
     }
 
     /// <summary>Whether it has one piece of a dimension, as far as one column goes.</summary>

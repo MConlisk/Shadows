@@ -111,7 +111,7 @@ internal sealed class Sheet : IDisposable
     public static Rectangle Tool(Gear gear, bool head) => gear == Gear.Cutter ? new(head ? 16 : 0, 144, 16, 16) : new((int)gear * 16 + (head ? 0 : 128), 216, 16, 16);
     /// <summary>A sword or a spear lying flat, its handle to the left, for swinging.</summary>
     public static Rectangle Blade(bool spear, bool head) => spear ? new(head ? 60 : 32, 44, 26, 5) : new(head ? 16 : 0, 44, 16, 5);
-    public static Rectangle Good(Good good) => good == Core.Play.Good.Fiber ? new(48, 144, 16, 16) : new((int)good * 16, 232, 16, 16);
+    public static Rectangle Good(Good good) => good >= Core.Play.Good.Fiber ? new(good == Core.Play.Good.Bone ? 192 : 48, 144, 16, 16) : new((int)good * 16, 232, 16, 16);
     /// <summary>Stands on one square and is a little wider than it. The trim shows how far it has been upgraded.</summary>
     public static Rectangle Bench(Station station, bool trim) => new(48 + ((int)station - 1) * 16 + (trim ? 80 : 0), 232, 16, 12);
     public static Rectangle Bundle => new(208, 232, 14, 10);
@@ -163,6 +163,8 @@ internal sealed class Sheet : IDisposable
         Tile.Iron => new Color(216, 184, 160),
         Tile.Silver => new Color(224, 234, 246),
         Tile.Gold => new Color(255, 208, 64),
+        // As green as the lightning that made it.
+        Tile.Umbrite => new Color(52, 206, 92),
         _ => new Color(190, 120, 255),
     };
 
@@ -177,6 +179,7 @@ internal sealed class Sheet : IDisposable
             Grade.Iron or Grade.EnhancedIron => new Color(190, 198, 212),
             Grade.Silver or Grade.EnhancedSilver => new Color(232, 242, 255),
             Grade.Gold or Grade.EnhancedGold => new Color(255, 206, 66),
+            Grade.Umbrite or Grade.EnhancedUmbrite => new Color(74, 200, 104),
             _ => new Color(196, 126, 255),
         };
         return grade.Making().Enhanced ? Color.Lerp(plain, new Color(176, 236, 255), 0.4f) : plain;
@@ -401,6 +404,7 @@ internal sealed class Sheet : IDisposable
             ["", "", "......pppp", "....ppPPPPpp", "...pPPqPPqPPp", "..pPPPqPPqPPPp", "..pPPqPPPPqPPp", "..pPPqPPPPqPPp", "..pPqPPPPPPqPp", "...pqPPPPPPqp", "....pppppppp", ".....q....q"],
             ["", ".....y", "..........y", "...y...yy", "......yzzy...y", ".....yzzzzy", "....yzzwwzzy", "...yzzwwwwzzy", "..yyzzzwwzzzyy", ".yyyyzzzzzzyyyy"],
             ["....F....F", "..F.fF..F..f.F", "...fF.f.Ff.fFf", "...fF.ffF.ffF", "....fFfFf.fF", "....ffFffFf", ".....fFfFf", ".....oOOOo", ".....ooooo", ".....fFfFf", "....fFffFff", "....fF.fF.ff", "...fF..fF..ff", "...f...f....f"],
+            ["", "..........xx", ".........xxxx", ".........xxxxx", "........xxxxX", ".......xxxXX", "......xxxX", ".....xxxX", "....xxxX", "..xxxxX", ".xxxxX", ".xxxxX", "..xxxX", "...XX"],
         ];
         for (var n = 0; n < goods.Length; n++) Plain(Good((Good)n), goods[n]);
 
@@ -442,7 +446,7 @@ internal sealed class Sheet : IDisposable
             {
                 'b' => new Color(142, 100, 62), 'B' => new Color(180, 132, 84), 'd' => new Color(92, 64, 44), 'k' => new Color(70, 70, 82), 'K' => new Color(126, 126, 140),
                 'o' => new Color(120, 82, 56), 'O' => new Color(172, 124, 84), 'p' => new Color(74, 68, 96), 'P' => new Color(132, 124, 160), 'q' => new Color(96, 88, 122),
-                'f' => new Color(92, 128, 66), 'F' => new Color(158, 192, 106), 'r' => new Color(172, 92, 74), 'R' => new Color(204, 124, 100), 'y' => new Color(255, 176, 72), 'z' => new Color(255, 226, 140),
+                'f' => new Color(92, 128, 66), 'F' => new Color(158, 192, 106), 'r' => new Color(172, 92, 74), 'R' => new Color(204, 124, 100), 'y' => new Color(255, 176, 72), 'z' => new Color(255, 226, 140), 'x' => new Color(236, 230, 212), 'X' => new Color(176, 168, 146),
                 _ => Color.White,
             });
         });

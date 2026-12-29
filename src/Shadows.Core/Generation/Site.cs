@@ -33,14 +33,16 @@ public sealed class Site
     private readonly Lazy<Drawing> _drawing;
     private readonly Lazy<int[]> _ground;
     private readonly Lazy<Spot[]> _traps;
+    private readonly Lazy<(Spot At, Post Post)[]> _posts;
     private readonly Tile _vein;
 
-    internal Site(SiteKind kind, DimensionId dimension, int first, int level, Tile vein, Func<Drawing> draw, Func<int, int> natural)
+    internal Site(SiteKind kind, DimensionId dimension, int first, int level, Tile vein, Func<Drawing> draw, Dice dead, Func<int, int> natural)
     {
         (Kind, Dimension, First, Level, _vein) = (kind, dimension, Land.Around(first), level, vein);
         _drawing = new(draw);
         _ground = new(() => Levelled(_drawing.Value.Yard, natural));
         _traps = new(() => [.. _drawing.Value.Sketch.FindAll(Tiles.IsTrap).Select(Placed)]);
+        _posts = new(() => [.. (IsHold ? _drawing.Value.Sketch.Posts : Blueprints.Haunt(Kind, _drawing.Value, dead)).Select(p => (OnGround(Placed(p.At)), p.Post))]);
     }
 
     public SiteKind Kind { get; }
@@ -70,8 +72,8 @@ public sealed class Site
     /// <summary>Every trap that was built into it.</summary>
     internal IReadOnlyList<Spot> Traps => _traps.Value;
 
-    /// <summary>Where whoever lives there stands.</summary>
-    internal IEnumerable<(Spot At, Post Post)> Posts => _drawing.Value.Sketch.Posts.Select(p => (Placed(p.At), p.Post));
+    /// <summary>Where whoever is there to guard it stands. In a hold that is the bandits, and in a ruin the dead, who only get up once the corruption has it.</summary>
+    internal IReadOnlyList<(Spot At, Post Post)> Posts => _posts.Value;
 
     /// <summary>Every square that track runs through, in order.</summary>
     internal IEnumerable<Spot> Track => _drawing.Value.Sketch.Track.Select(Placed);
@@ -118,6 +120,9 @@ public sealed class Site
     private Tile Made(Tile drawn) => drawn == Blueprints.Vein ? _vein : drawn;
 
     private Spot Placed(Spot at) => new(Land.Around(First + _drawing.Value.Sketch.Turned(at.X)), Level + at.Row);
+
+    /// <summary>Out of doors, where nothing was drawn, somebody stands on whatever the ground is there. Their shoulders have to fit too.</summary>
+    private Spot OnGround(Spot at) => this[at] is null ? at with { Row = Enumerable.Range(at.X - 1, 3).Min(x => GroundAt(x) ?? Level) - 1 } : at;
 
     /// <summary>Level all the way, but for a slope at each end that meets the land outside.</summary>
     private int[] Levelled((int First, int Wide) yard, Func<int, int> natural)
@@ -193,6 +198,45 @@ public sealed class Sites(Land land)
         }
     }
 
+    /// <summary>
+    /// The hold in a dimension, if there is one, without the work of finding out about anything else there. Most have none,
+    /// and that takes no time at all, so it is a way to look through thousands of them.
+    /// </summary>
+    internal Site? HoldIn(DimensionId id)
+    {
+        if (_known.TryGetValue(id, out var sites)) return Array.Find(sites, s => s.IsHold);
+        return !land.IsWild && HoldLotOf(id) is { } lot ? Settle(land.Survey(id), SiteKind.Hold, lot, new Dice(land.Seed, id, lot)) : null;
+    }
+
+    /// <summary>
+    /// Every dimension from two to three clicks from another, there being a couple of thousand, each no more than once.
+    /// Where it starts and what comes after what is as good as any other way of doing it.
+    /// </summary>
+    /// <param name="roll">Two of these alike give the same order.</param>
+    internal static IEnumerable<DimensionId> FurtherFrom(DimensionId id, int roll)
+    {
+        // A prime that doesn't go into how many there are comes to every one of them once, and not to any after one much like it.
+        const int step = 977;
+        var at = (int)((uint)roll % (uint)Turns.Length);
+        for (var n = 0; n < Turns.Length; n++, at = (at + step) % Turns.Length)
+        {
+            var there = id;
+            foreach (var (dial, clicks) in Turns[at]) there = there.Turn(dial, clicks);
+            yield return there;
+        }
+    }
+
+    /// <summary>Every way there is to turn two or three clicks altogether, on one dial or more, and end up that far off.</summary>
+    private static readonly (Dial Dial, int Clicks)[][] Turns = [.. TurnsFrom(0, 3).Where(t => t.Sum(c => Math.Abs(c.Clicks)) >= 2)];
+
+    private static IEnumerable<(Dial Dial, int Clicks)[]> TurnsFrom(int first, int most)
+    {
+        yield return [];
+        for (var d = first; d < DimensionId.Dials; d++)
+            for (var clicks = -most; clicks <= most; clicks++)
+                if (clicks != 0) foreach (var more in TurnsFrom(d + 1, most - Math.Abs(clicks))) yield return [((Dial)d, clicks), .. more];
+    }
+
     /// <summary>Somewhere of a kind that is a few clicks away, for a map to lead to. Null if none turns up.</summary>
     public Site? Somewhere(DimensionId from, int nearest, int furthest, Func<Site, bool> isWanted, int what)
     {
@@ -208,10 +252,8 @@ public sealed class Sites(Land land)
 
     private IEnumerable<Site> Find(DimensionId id)
     {
-        // The darkness leaves nothing standing where it lives.
-        if (land.IsWild || id.ClicksTo(DimensionId.Bottom) <= 1) yield break;
-        var (far, first) = (id.ClicksTo(Town.Dimension), new Dice(land.Seed, id, -1));
-        var hold = first.Chance(far < Peaceful ? 0 : IsLawless(id) ? Many : Few) ? first.Next(Lots) : -1;
+        if (land.IsWild || IsRazed(id)) yield break;
+        var (far, hold) = (id.ClicksTo(Town.Dimension), HoldLotOf(id));
         Survey? survey = null;
         for (var lot = 0; lot < Lots; lot++)
         {
@@ -220,6 +262,17 @@ public sealed class Sites(Land land)
             var kind = lot == hold ? SiteKind.Hold : Which(dice.Next(100), far);
             if (Settle(survey ??= land.Survey(id), kind, lot, dice) is { } site) yield return site;
         }
+    }
+
+    /// <summary>The darkness leaves nothing standing where it lives.</summary>
+    private static bool IsRazed(DimensionId id) => id.ClicksTo(DimensionId.Bottom) <= 1;
+
+    /// <summary>The lot that bandits would build in, if there are any in a dimension.</summary>
+    private int? HoldLotOf(DimensionId id)
+    {
+        if (IsRazed(id)) return null;
+        var dice = new Dice(land.Seed, id, -1);
+        return dice.Chance(id.ClicksTo(Town.Dimension) < Peaceful ? 0 : IsLawless(id) ? Many : Few) ? dice.Next(Lots) : null;
     }
 
     private static SiteKind Which(int roll, int far)
@@ -257,7 +310,7 @@ public sealed class Sites(Land land)
         }
         if (best is not var (_, west, ground)) return null;
         var vein = (dice.Next(10) + survey.Id.ClicksTo(Town.Dimension) / 8) switch { < 4 => Tile.Silver, < 9 => Tile.Gold, _ => Tile.Crystal };
-        return new Site(kind, survey.Id, west, ground, vein, () => drawing ?? Draw(), x => land.SurfaceRow(survey, x));
+        return new Site(kind, survey.Id, west, ground, vein, () => drawing ?? Draw(), new Dice(land.Seed, survey.Id, 2 * Lots + lot), x => land.SurfaceRow(survey, x));
 
         // A tunnel has to have the land over it, or it would come out in a valley.
         bool IsUnder(Drawing mine, int first, int level)

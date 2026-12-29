@@ -58,7 +58,8 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
     /// <summary>Works out how far gone everything in view is, and how much black light falls on each square.</summary>
     /// <param name="clarity">How plainly the heart can be seen from the dimension they are in.</param>
     /// <param name="living">Where everyone is who can be seen, beasts too.</param>
-    public void Look(Journey journey, Blight blight, Heart? heart, float clarity, Rectangle at, double time, IReadOnlyList<double> living)
+    /// <param name="hasSiteGone">Whether a column is part of a ruin or a hold that the corruption has.</param>
+    public void Look(Journey journey, Blight blight, Heart? heart, float clarity, Rectangle at, double time, IReadOnlyList<double> living, Func<int, bool> hasSiteGone)
     {
         Follow(heart, time);
         _at = at;
@@ -75,7 +76,7 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
             var beside = lamps.Where(l => Math.Abs(l.X - at.X - cx) <= Journey.LampReach).ToArray();
             var over = Rises;
             var room = (float)Math.Clamp((living.Select(x => Math.Abs(x - (at.X + cx + 0.5))).DefaultIfEmpty(double.MaxValue).Min() - Clear) / Clears, 0, 1);
-            var (air, hills) = (Of(Dial.Air, cx), Of(Dial.Hills, cx));
+            var (air, hills, isSite) = (Of(Dial.Air, cx), Of(Dial.Hills, cx), hasSiteGone(at.X + cx));
             for (var cy = at.Height - 1; cy >= 0; cy--)
             {
                 var (row, n) = (at.Y + cy, cy * at.Width + cx);
@@ -84,9 +85,11 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
                 over = isSolid ? 0 : over + 1;
                 _glow[n] = LightAt(at.X + cx + 0.5, row + 0.5, clarity, time);
                 // How black it can go. What somebody built is not eaten through as the land is, and nobody is to be lost to sight behind a tree.
-                var body = isSolid ? column.IsNatural(row) ? 1 : 0.3f : tile == Tile.Trunk || isLeaf ? 0.9f * room : tile == Tile.Water ? 0.7f * room : 0;
+                // Nor is the ore that has turned, which shines through it, and a trap has to be there to be seen.
+                var body = isSolid ? tile == Tile.Umbrite ? 0.1f : tile.IsTrap() ? 0.35f : column.IsNatural(row) ? 1 : 0.3f : tile == Tile.Trunk || isLeaf ? 0.9f * room : tile == Tile.Water ? 0.7f * room : 0;
                 var (gone, near) = (0f, isSolid ? 1f : 0);
-                if (isSolid || isLeaf || tile is Tile.Trunk or Tile.Water || row >= column.Surface || column.IsIndoors(row)) gone = OfWhat(column, row, tile, isLeaf) is { } piece ? Of(piece, cx) : _share[cx];
+                if (isSolid || isLeaf || tile is Tile.Trunk or Tile.Water || row >= column.Surface || column.IsIndoors(row)) 
+                    gone = Math.Max(isSite && column.IsNatural(row) ? isSolid ? 1 : 0.55f : 0, OfWhat(column, row, tile, isLeaf) is { } piece ? Of(piece, cx) : _share[cx]);
                 else
                 {
                     // Over the ground there is only the air, with a mist in it, and whatever stands up out of the hills.

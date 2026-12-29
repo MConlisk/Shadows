@@ -13,6 +13,8 @@ internal sealed class Perils(SpriteBatch batch, Sheet sheet, Vision vision)
 {
     private const int U = Sheet.Unit;
     private static readonly Light Fire = new(1.5f, 0.78f, 0.3f);
+    /// <summary>What a ghast gives off, and what it throws.</summary>
+    public static readonly Light Cold = new(0.34f, 0.66f, 0.86f);
     private static readonly Color Steel = new(206, 212, 224), Haft = new(156, 112, 70), Feather = new(226, 222, 210), Brass = new(240, 176, 96), Dust = new(176, 168, 156);
     private readonly List<(Snare What, int X, Tile Kind)> _snares = [];
 
@@ -31,6 +33,10 @@ internal sealed class Perils(SpriteBatch batch, Sheet sheet, Vision vision)
     public IEnumerable<(int X, int Row, Light Glow)> Lights =>
         from s in _snares where s.Kind == Tile.FireVent && s.What.Phase != TrapPhase.Spent
         select (s.X, s.What.At.Row - 2, s.What.Phase == TrapPhase.Sprung ? Fire : Fire * (0.4f * s.What.Share));
+
+    /// <summary>The light of whatever burns in the air.</summary>
+    public IEnumerable<(int X, int Row, Light Glow)> LightsOf(Journey journey, IEnumerable<Flight> flights) =>
+        from f in flights where f.Kind == MissileKind.ColdFire && Sight.Between(journey.Curtain.At((int)Math.Floor(f.X)), f.Dimension) > 0 select ((int)Math.Floor(f.X), (int)Math.Floor(f.Row), Cold);
 
     /// <summary>Spikes, and the dust before a stone comes down. People stand in front of those.</summary>
     public void DrawTraps(View view, double time)
@@ -66,13 +72,13 @@ internal sealed class Perils(SpriteBatch batch, Sheet sheet, Vision vision)
         }
     }
 
-    /// <summary>Everything that is on its way through the air.</summary>
+    /// <summary>Everything that is on its way through the air, but for what burns there.</summary>
     public void DrawFlights(Journey journey, IEnumerable<Flight> flights, View view)
     {
         foreach (var flight in flights)
         {
             var (x, row) = ((int)Math.Floor(flight.X), (int)Math.Floor(flight.Row));
-            if (vision[x, row] <= 0 || Sight.Between(journey.Curtain.At(x), flight.Dimension) is not (> 0 and var clarity)) continue;
+            if (flight.Kind == MissileKind.ColdFire || vision[x, row] <= 0 || Sight.Between(journey.Curtain.At(x), flight.Dimension) is not (> 0 and var clarity)) continue;
             var at = new Vector2((float)(flight.X * U) - view.Corner.X, (float)(flight.Row * U) - view.Corner.Y);
             var way = MathF.Atan2((float)flight.SpeedY, (float)flight.SpeedX);
             switch (flight.Kind)
@@ -94,6 +100,26 @@ internal sealed class Perils(SpriteBatch batch, Sheet sheet, Vision vision)
             // So many pixels along the way it is going, from so many past its point.
             void Stick(float from, float length, float thick, Color ink) =>
                 batch.Draw(sheet.Texture, at, Sheet.White, ink * clarity, way, new Vector2(-from / length * 2, 1), new Vector2(length, thick) / 2, SpriteEffects.None, 0);
+        }
+    }
+
+    /// <summary>What ghasts throw: a ball of cold fire, with a tail of it behind.</summary>
+    public void DrawColdFire(Journey journey, IEnumerable<Flight> flights, View view, double time)
+    {
+        foreach (var flight in flights)
+        {
+            var x = (int)Math.Floor(flight.X);
+            if (flight.Kind != MissileKind.ColdFire || vision[x, (int)Math.Floor(flight.Row)] <= 0 || Sight.Between(journey.Curtain.At(x), flight.Dimension) is not (> 0 and var clarity)) continue;
+            var at = new Vector2((float)(flight.X * U) - view.Corner.X, (float)(flight.Row * U) - view.Corner.Y);
+            var way = Vector2.Normalize(new((float)flight.SpeedX, (float)flight.SpeedY));
+            for (var n = 11; n >= 0; n--)
+            {
+                var flutter = MathF.Sin((float)time * 23 + n * 1.9f) * n * 0.22f;
+                var size = Math.Max(1, (int)MathF.Round(6.5f - n * 0.5f));
+                var spot = at - way * (n * 1.7f) + new Vector2(-way.Y, way.X) * flutter;
+                batch.Draw(sheet.Texture, new Rectangle((int)MathF.Round(spot.X - size / 2f), (int)MathF.Round(spot.Y - size / 2f), size, size), n < 3 ? Sheet.Disc : Sheet.White, Color.Lerp(new Color(196, 246, 255), new Color(70, 96, 214), n / 11f) * (clarity * (0.9f - 0.07f * n)));
+            }
+            batch.Draw(sheet.Texture, new Rectangle((int)MathF.Round(at.X) - 1, (int)MathF.Round(at.Y) - 1, 3, 3), Sheet.White, Color.White * clarity);
         }
     }
 

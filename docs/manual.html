@@ -5,90 +5,99 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Shadows: the manual</title>
 <style>
-:root {
-  color-scheme: light dark;
-  --paper: #fbf9f4; --ink: #24222c; --quiet: #67636f; --line: #ddd7c9; --shade: #f1ede2; --link: #7a4a00; --key: #ffffff;
-  --night: #12121c; --night-line: #464860; --lit: #ffd66b; --night-ink: #ece7d8; --night-quiet: #a5a3b4;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --paper: #16161f; --ink: #e6e2d6; --quiet: #a19eae; --line: #34354a; --shade: #1f202c; --link: #ffd66b; --key: #2a2b3b; }
-}
+/* This is what docs/manual.pdf is made from, by tools/manual.js. It can be read in a browser as well. */
+@font-face { font-family: "VT323"; src: url("../src/Shadows.Game/Assets/VT323.ttf"); }
+:root { --ink: #24222c; --quiet: #625e6a; --line: #d9d4c8; --shade: #f3f0e8; --link: #7a4a00; --night: #10101a; --lit: #ffd66b; --pale: #ece7d8; }
 * { box-sizing: border-box; }
 html { scroll-padding-top: 1rem; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { margin: 0; background: #fff; color: var(--ink); font: 17px/1.55 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 a { color: var(--link); }
-header { background: var(--night); color: var(--night-ink); padding: 3rem 1.25rem 2.5rem; text-align: center; }
-header h1 { margin: 0; font-size: 2.6rem; line-height: 1.1; color: var(--lit); }
-header p { margin: .6rem auto 0; max-width: 34rem; color: var(--night-quiet); }
-.page { max-width: 74rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
-nav { margin-bottom: 2.5rem; font-size: .95rem; }
-nav h2 { margin: 0 0 .5rem; font-size: 1rem; }
-nav ol { margin: 0; padding-left: 2rem; columns: 14rem; }
-nav a { text-decoration: none; }
-nav a:hover { text-decoration: underline; }
-@media (min-width: 62rem) {
-  .page { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 3.5rem; }
-  nav { position: sticky; top: 1.5rem; align-self: start; max-height: calc(100vh - 3rem); overflow-y: auto; }
-  nav ol { columns: auto; }
-}
-main { max-width: 47rem; }
-section { margin-bottom: 3.5rem; }
-h2 { margin: 0 0 .8rem; font-size: 1.7rem; line-height: 1.25; }
-h3 { margin: 2rem 0 .5rem; font-size: 1.15rem; line-height: 1.3; }
-p, ul, ol { margin: 0 0 1rem; }
-li { margin-bottom: .35rem; }
-kbd { display: inline-block; padding: 0 .4rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--key); font: .85em/1.5 ui-monospace, Consolas, Menlo, monospace; white-space: nowrap; }
-figure { margin: 1.5rem 0; }
+h1, h2, h3 { font-family: "VT323", ui-monospace, monospace; font-weight: 400; }
+header { position: relative; overflow: hidden; height: 100vh; background: var(--night); color: var(--pale); text-align: center; }
+header img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+header div { position: absolute; left: 0; right: 0; }
+header .name { top: 17%; }
+header .about { bottom: 5%; }
+header h1 { margin: 0; font-size: 8.5rem; line-height: 1; letter-spacing: .06em; color: #fff; text-shadow: 0 .05em 0 #3b3450, 0 0 .5em rgba(59, 52, 80, .45); }
+header .name p { margin: .2rem 0 0; font: 2.2rem/1.2 "VT323", ui-monospace, monospace; color: #fff; text-shadow: 0 .08em 0 #3b3450; }
+header .about p { margin: 0 auto; max-width: 30rem; font-size: 1.15rem; line-height: 1.5; }
+header #version { margin-top: .9rem; color: var(--lit); font-size: 1rem; }
+nav, main { max-width: 47rem; margin: 0 auto; padding: 0 1.25rem; }
+nav { padding-top: 3rem; padding-bottom: 3rem; }
+nav h2 { margin: 0 0 1rem; font-size: 2.4rem; }
+nav ol { margin: 0; padding: 0; list-style: none; counter-reset: part; }
+nav li { margin: 0; }
+nav a { display: flex; align-items: baseline; gap: .5rem; padding: .3rem 0; color: var(--ink); text-decoration: none; }
+nav a::before { counter-increment: part; content: counter(part); width: 1.7rem; color: var(--quiet); font-variant-numeric: tabular-nums; }
+nav a i { flex: 1; border-bottom: 1px dotted #aaa59a; }
+nav a b { min-width: 1.5rem; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+section { margin-bottom: 3.2rem; }
+h2 { margin: 0 0 .7rem; font-size: 2.4rem; line-height: 1.1; }
+h3 { margin: 1.7rem 0 .4rem; font-size: 1.6rem; line-height: 1.15; }
+p, ul, ol { margin: 0 0 .9rem; }
+ul, ol { padding-left: 1.6rem; }
+li { margin-bottom: .3rem; }
+kbd { display: inline-block; padding: 0 .4rem; border: 1px solid #c9c3b4; border-bottom-width: 2px; border-radius: 4px; background: #fff; font: .85em/1.5 "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; white-space: nowrap; }
+figure { margin: 1.3rem 0; }
 figure img { display: block; width: 100%; height: auto; }
-figcaption { margin-top: .5rem; font-size: .9rem; color: var(--quiet); }
-.wide { overflow-x: auto; margin: 0 0 1.25rem; }
-table { width: 100%; border-collapse: collapse; font-size: .95rem; line-height: 1.45; font-variant-numeric: tabular-nums; }
-th, td { padding: .45rem .75rem .45rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+figcaption { margin-top: .45rem; font-size: .88rem; line-height: 1.4; color: var(--quiet); }
+.wide { overflow-x: auto; margin: 0 0 1.2rem; }
+table { width: 100%; border-collapse: collapse; font-size: .92rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+th, td { padding: .38rem .75rem .38rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { font-size: .85rem; color: var(--quiet); font-weight: 600; }
+#beast-table td:nth-child(3), #beast-table th { white-space: nowrap; }
 .note { padding: .8rem 1rem; background: var(--shade); }
-pre { overflow-x: auto; padding: .8rem 1rem; background: var(--shade); font: .9rem/1.5 ui-monospace, Consolas, Menlo, monospace; }
-code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
+pre { overflow-x: auto; padding: .8rem 1rem; background: var(--shade); font: .9rem/1.5 "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
+code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
+@page { size: letter; margin: .8in .9in .85in; @bottom-center { content: counter(page); font: 9pt Inter, sans-serif; color: #625e6a; } }
+@page cover { margin: 0; @bottom-center { content: none; } }
 @media print {
-  body { font-size: 11pt; background: #fff; color: #000; }
-  .page { display: block; } nav { position: static; max-height: none; }
-  figure, tr, .note { break-inside: avoid; } h2, h3 { break-after: avoid; }
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header { page: cover; height: 11in; }
+  nav, main { max-width: none; padding: 0; }
+  nav { break-before: page; break-after: page; }
+  h2, h3 { break-after: avoid; }
+  figure, tr, .note, pre, p, li, .wide:not(:has(tr:nth-child(11))) { break-inside: avoid; }
+  p:has(+ ul, + ol, + .wide) { break-after: avoid; }
+  .wide { overflow: visible; }
 }
 </style>
 </head>
 <body>
 <header>
-  <h1>Shadows</h1>
-  <p>The manual: how to live out there, find a place worth keeping, and hold on to it.</p>
+  <img src="cover.png" width="1506" height="1950" alt="Somebody walking with a card held up, out of a purple dawn and into the light of day" />
+  <div class="name"><h1>SHADOWS</h1><p>the manual</p></div>
+  <div class="about"><p>How to live out there, find a place worth keeping, and hold on to it.</p><p id="version"></p></div>
 </header>
-<div class="page">
 <nav aria-label="Contents">
   <h2>Contents</h2>
   <ol>
-    <li><a href="#start">Starting the game</a></li>
-    <li><a href="#first">Your first hour</a></li>
-    <li><a href="#keys">Controls</a></li>
-    <li><a href="#screen">What the screen shows</a></li>
-    <li><a href="#shadow">Walking through shadow</a></li>
-    <li><a href="#country">Kinds of country</a></li>
-    <li><a href="#sight">What you can see</a></li>
-    <li><a href="#build">Digging and building</a></li>
-    <li><a href="#make">Making things</a></li>
-    <li><a href="#you">Classes and attributes</a></li>
-    <li><a href="#carry">Carrying and storing</a></li>
-    <li><a href="#town">The town and its jobs</a></li>
-    <li><a href="#vendors">Vendors, and trading cards</a></li>
-    <li><a href="#beasts">Beasts and fighting</a></li>
-    <li><a href="#ruins">Ruins</a></li>
-    <li><a href="#bandits">Bandits</a></li>
-    <li><a href="#darkness">The darkness</a></li>
-    <li><a href="#claims">Claiming land</a></li>
-    <li><a href="#teams">Teams</a></li>
-    <li><a href="#machines">Buildings that move</a></li>
-    <li><a href="#power">Power</a></li>
-    <li><a href="#modes">Normal and hardcore</a></li>
-    <li><a href="#together">Playing together</a></li>
-    <li><a href="#files">Your worlds and your key</a></li>
-    <li><a href="#help">If something doesn’t work</a></li>
+    <li><a href="#start">Starting the game<i></i><b></b></a></li>
+    <li><a href="#first">Your first hour<i></i><b></b></a></li>
+    <li><a href="#keys">Controls<i></i><b></b></a></li>
+    <li><a href="#screen">What the screen shows<i></i><b></b></a></li>
+    <li><a href="#shadow">Walking through shadow<i></i><b></b></a></li>
+    <li><a href="#country">Kinds of country<i></i><b></b></a></li>
+    <li><a href="#sight">What you can see<i></i><b></b></a></li>
+    <li><a href="#build">Digging and building<i></i><b></b></a></li>
+    <li><a href="#make">Making things<i></i><b></b></a></li>
+    <li><a href="#you">Classes and attributes<i></i><b></b></a></li>
+    <li><a href="#carry">Carrying and storing<i></i><b></b></a></li>
+    <li><a href="#town">The town and its jobs<i></i><b></b></a></li>
+    <li><a href="#vendors">Vendors, and trading cards<i></i><b></b></a></li>
+    <li><a href="#beasts">Beasts and fighting<i></i><b></b></a></li>
+    <li><a href="#ruins">Ruins<i></i><b></b></a></li>
+    <li><a href="#bandits">Bandits<i></i><b></b></a></li>
+    <li><a href="#darkness">The darkness<i></i><b></b></a></li>
+    <li><a href="#claims">Claiming land<i></i><b></b></a></li>
+    <li><a href="#teams">Teams<i></i><b></b></a></li>
+    <li><a href="#machines">Buildings that move<i></i><b></b></a></li>
+    <li><a href="#power">Power<i></i><b></b></a></li>
+    <li><a href="#modes">Normal and hardcore<i></i><b></b></a></li>
+    <li><a href="#together">Playing together<i></i><b></b></a></li>
+    <li><a href="#files">Your worlds and your key<i></i><b></b></a></li>
+    <li><a href="#help">If something doesn’t work<i></i><b></b></a></li>
   </ol>
 </nav>
 <main>
@@ -102,6 +111,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li><b>Play alone</b> goes straight in.</li>
   <li><b>Play, and let others join you</b> and <b>Join someone</b> are for <a href="#together">playing together</a>.</li>
 </ul>
+<figure><img src="title.png" width="1280" height="720" alt="The title screen, with your name, your world, and how to play" /></figure>
 <p>The first time you enter a world you choose what you are and how you look. You choose your class only once, so if you aren’t sure, press <kbd>Esc</kbd> to leave it for later and <kbd>K</kbd> when you are ready. How you look can be changed as often as you like.</p>
 <figure><img src="classes.png" width="1280" height="720" alt="Four classes side by side: fighter, warden, smith and builder, with what each starts with" /><figcaption>What you are. The second page is how you look.</figcaption></figure>
 </section>
@@ -109,6 +119,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <section id="first">
 <h2>Your first hour</h2>
 <p>You start in the town with nothing but a claim stone. One way to begin:</p>
+<figure><img src="first.png" width="1520" height="600" alt="Somebody cutting down a tree outside the town, with a bird in the grass close by" /><figcaption>Your first tree. The small white square is what you are cutting.</figcaption></figure>
 <ol>
   <li><b>Talk to people.</b> Stand beside someone and press <kbd>V</kbd>. Wick explains how things work. Marrow and Tansy have jobs, and each one you finish widens the land you can claim. Take up to three.</li>
   <li><b>Walk out of town</b> and hold the left mouse button on a tree trunk to cut it down. Your bare hands will do.</li>
@@ -182,7 +193,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <p>People have always walked from one to another. Nobody will tell you how it is done, because finding out is part of the game. It takes nothing but your own two feet, and you can’t break anything by trying. If you get lost, a card brings you back.</p>
 <h3 id="cards">Cards</h3>
 <p>Press <kbd>N</kbd> to snap the place you are in. The picture turns into a card and goes into your deck.</p>
-<figure><img src="cards.png" width="1280" height="720" alt="A fan of cards, each a picture of a place, with giant fungus in front" /></figure>
+<figure><img src="cards.png" width="1025" height="470" alt="A fan of cards, each a picture of a place, with giant fungus in front" /></figure>
 <p>To go back there:</p>
 <ol>
   <li>Press <kbd>F</kbd> to take out your cards.</li>
@@ -249,8 +260,10 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>silver</td><td>an iron pick</td></tr>
 <tr><td>gold</td><td>a silver pick</td></tr>
 <tr><td>crystal</td><td>a gold pick</td></tr>
+<tr><td>umbrite</td><td>a crystal pick</td></tr>
 </tbody></table></div>
-<p>Rarer metals lie deeper. The further you go from the town, the nearer they come to the top.</p>
+<p>Rarer metals lie deeper. The further you go from the town, the nearer they come to the top. <b>Umbrite</b> is what any ore turns into once <a href="#umbrite">the darkness has it</a>.</p>
+<figure><img src="digging.png" width="1440" height="570" alt="Somebody in a cave with two lamps, breaking into a vein of silver" /><figcaption>Digging into silver. Lamps stay where you hang them.</figcaption></figure>
 <ul>
   <li><b>Doors</b> are one square high, so stack three. On your own land they open only to you and your team. Beasts can’t open any.</li>
   <li><b>Ladders</b> hold you wherever you stop. A hole one square wide is enough to climb through.</li>
@@ -263,7 +276,6 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <section id="make">
 <h2>Making things</h2>
 <p>Everything is made at a bench. Set one down, stand within five squares and press <kbd>T</kbd>. <kbd>Tab</kbd> goes to the next bench near you. Click a thing to make it, or hold <kbd>Shift</kbd> to make five. The panel shows everything a bench will ever make, and what is missing in red.</p>
-<figure><img src="making.png" width="1280" height="720" alt="The panel of an advanced work bench, with tools in ten grades and the cost of the next level" /><figcaption>An advanced work bench, halfway through its levels.</figcaption></figure>
 <h3>The work bench</h3>
 <p>It makes tools of wood and stone, chests, and all the other benches.</p>
 <div class="wide"><table id="made-work">
@@ -279,6 +291,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <h3>Making a bench better</h3>
 <p>At level 1 the work bench makes wooden tools, the advanced work bench copper ones, the weapon bench weapons of wood, stone and enhanced stone, and the armor bench armor of hide and enhanced hide.</p>
 <p>To upgrade one, press <kbd>U</kbd> with its panel open. A bench keeps its level when you dig it up and move it.</p>
+<figure><img src="making.png" width="1000" height="475" alt="The panel of an advanced work bench, with tools in twelve grades, what an umbrite axe takes, and the cost of the next level" /><figcaption>An advanced work bench, one level short of umbrite.</figcaption></figure>
 <div class="wide"><table id="upgrades">
 <thead><tr><th>Bench</th><th>To level</th><th>Takes</th><th>Then it makes</th></tr></thead>
 <tbody>
@@ -295,11 +308,14 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>advanced work bench</td><td>8</td><td>12 gold, 8 coal</td><td>enhanced gold</td></tr>
 <tr><td>advanced work bench</td><td>9</td><td>10 gold, 12 crystal</td><td>crystal</td></tr>
 <tr><td>advanced work bench</td><td>10</td><td>12 crystal, 8 coal</td><td>enhanced crystal</td></tr>
+<tr><td>advanced work bench</td><td>11</td><td>10 crystal, 12 umbrite</td><td>umbrite</td></tr>
+<tr><td>advanced work bench</td><td>12</td><td>12 umbrite, 8 coal</td><td>enhanced umbrite</td></tr>
 <tr><td>weapon or armor bench</td><td>2</td><td>20 stone, 12 copper</td><td>copper and enhanced copper</td></tr>
 <tr><td>weapon or armor bench</td><td>3</td><td>10 copper, 12 iron</td><td>iron and enhanced iron</td></tr>
 <tr><td>weapon or armor bench</td><td>4</td><td>10 iron, 12 silver</td><td>silver and enhanced silver</td></tr>
 <tr><td>weapon or armor bench</td><td>5</td><td>10 silver, 12 gold</td><td>gold and enhanced gold</td></tr>
 <tr><td>weapon or armor bench</td><td>6</td><td>10 gold, 12 crystal</td><td>crystal and enhanced crystal</td></tr>
+<tr><td>weapon or armor bench</td><td>7</td><td>10 crystal, 12 umbrite</td><td>umbrite and enhanced umbrite</td></tr>
 </tbody></table></div>
 <h3 id="gear">Tools, weapons and armor</h3>
 <p>The advanced work bench makes metal tools, the weapon bench swords and spears, and the armor bench helms, mail and boots. Each piece takes the same amounts whatever it is made of:</p>
@@ -315,7 +331,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>mail</td><td>10 metal, 3 hide</td><td>15 metal, 3 hide, 5 coal</td><td>toughness</td></tr>
 <tr><td>boots</td><td>4 metal, 1 hide</td><td>6 metal, 1 hide, 2 coal</td><td>agility</td></tr>
 </tbody></table></div>
-<p>Wood, stone and hide go by the same amounts in place of the metal. Hide is enhanced with shell and not with coal.</p>
+<p>Wood, stone and hide go by the same amounts in place of the metal. Hide is enhanced with shell and not with coal. <b>Wood won’t hold umbrite.</b> Its tools and weapons take as much bone where others take wood, and only skeletons leave bone.</p>
 <div class="wide"><table id="grades">
 <thead><tr><th>Grade</th><th>Tools dig</th><th>A sword hits for</th><th>A whole suit takes off</th><th>Asks for</th></tr></thead>
 <tbody>
@@ -334,8 +350,11 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>enhanced gold</td><td>×4.7</td><td>40</td><td>71%</td><td>11</td></tr>
 <tr><td>crystal</td><td>×5.3</td><td>45</td><td>75%</td><td>12</td></tr>
 <tr><td>enhanced crystal</td><td>×6</td><td>50</td><td>78%</td><td>13</td></tr>
+<tr><td>umbrite</td><td>×6.8</td><td>56</td><td>80%</td><td>14</td></tr>
+<tr><td>enhanced umbrite</td><td>×7.6</td><td>62</td><td>82%</td><td>15</td></tr>
 </tbody></table></div>
 <p>Digging is against a wooden tool. <b>Asks for</b> is how much skill it takes to make, and how much of the attribute in the table before it takes to use. A spear hits a tenth less than a sword and is slower, but reaches further. Armor takes its share off every blow.</p>
+<figure><img src="armed.png" width="1560" height="660" alt="Somebody in a green helm and mail with a long green sword, facing a skeleton with a rusty one" /><figcaption>A helm, mail and sword of umbrite. It was skeletons like that one who left the bone for it.</figcaption></figure>
 <p><b>Enhanced metal is a master’s work.</b> Only a smith can enhance metal tools, a fighter metal weapons and a warden metal armor. Anyone who is good enough can use them, so make a friend.</p>
 <h3>The builder’s bench</h3>
 <div class="wide"><table id="made-builder">
@@ -391,7 +410,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>skill</td><td>you can make better things</td><td>picks, axes and shovels</td></tr>
 </tbody></table></div>
 <p>You learn from every beast you help bring down and from every job you finish. Each level brings two points, and the last level is 15. Press <kbd>K</kbd> to spend them. You can’t take them back.</p>
-<figure><img src="character.png" width="1280" height="720" alt="A smith’s attributes, with points to spend" /></figure>
+<figure><img src="character.png" width="1045" height="450" alt="A smith’s attributes, with points to spend" /></figure>
 </section>
 
 <section id="carry">
@@ -406,16 +425,16 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li>A place stays with its kind of thing. When you run out it fades, and is there again when you have more.</li>
   <li><kbd>Shift</kbd> makes you run as well, so its row shows whenever you run.</li>
 </ul>
-<figure><img src="rows.png" width="1280" height="720" alt="What somebody carries, sorted into rows for Shift, Ctrl and Alt" /></figure>
+<figure><img src="rows.png" width="975" height="455" alt="What somebody carries, sorted into rows for Shift, Ctrl and Alt" /></figure>
 <h3>Chests</h3>
 <p>A chest has 20 places for piles of up to 100. Set two side by side and they become one with 40. Right click to open one, or press <kbd>V</kbd> beside it. Click a thing to move a pile across, right click to move one, or hold <kbd>Shift</kbd> and click to move it all.</p>
 <p>On your land a chest opens only to you and your team. On wild land it opens to anyone.</p>
-<figure><img src="storage.png" width="1280" height="720" alt="A double chest, open over the house it stands in" /></figure>
+<figure><img src="storage.png" width="975" height="455" alt="A double chest, open, with what is in it above and what somebody carries below" /></figure>
 </section>
 
 <section id="town">
 <h2>The town and its jobs</h2>
-<figure><img src="town.png" width="1280" height="720" alt="The town, with Marrow, Wick and Tansy" /></figure>
+<figure><img src="town.png" width="1280" height="500" alt="The town, with Marrow, Wick and Tansy" /></figure>
 <ul>
   <li><b>Marrow</b>, the huntmaster, wants beasts hunted.</li>
   <li><b>Tansy</b>, the quartermaster, wants things gathered.</li>
@@ -429,7 +448,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <section id="vendors">
 <h2>Vendors, and trading cards</h2>
 <p>Vendors wander from place to place with things to trade. One passes through the town now and then, and is gone again in minutes. But if you have a room for them, they will come and stay with you.</p>
-<figure><img src="vendor.png" width="1280" height="720" alt="A tinker, with four things to trade and what they want for each" /></figure>
+<figure><img src="vendor.png" width="1000" height="460" alt="A tinker, with four things to trade and what they want for each" /></figure>
 <h3>A room for a vendor</h3>
 <p>Build it on your own land:</p>
 <ul>
@@ -457,11 +476,12 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li>The sealed one is in your pack. Hand it over by laying it down: press <kbd>F</kbd>, flip to it and press <kbd>Delete</kbd>. Or leave it in a chest.</li>
 </ol>
 <p>Whoever picks it up sees it at the end of their own cards, with a red seal on it. <kbd>Enter</kbd> breaks the seal and puts the card in their deck, if there is room for it.</p>
-<figure><img src="sealed.png" width="1280" height="720" alt="A fan of cards with a sealed one in front, from Sorrel" /></figure>
+<figure><img src="sealed.png" width="1070" height="460" alt="A fan of cards with a sealed one in front, from Sorrel" /></figure>
 </section>
 
 <section id="beasts">
 <h2>Beasts and fighting</h2>
+<figure><img src="beasts.png" width="1560" height="570" alt="A tusker, a skitter, a lampmoth, a gloamhound and a husk, with somebody in the middle of them" /><figcaption>From the left: a tusker, a skitter, a lampmoth in the air, a gloamhound and a husk.</figcaption></figure>
 <div class="wide"><table id="beast-table">
 <thead><tr><th>Beast</th><th>Where</th><th>Leaves</th><th>Health</th><th>Hits for</th></tr></thead>
 <tbody>
@@ -470,6 +490,12 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>lampmoth</td><td>In woods and marshes, and where fungus grows like trees.</td><td>2 glow dust</td><td>18</td><td>7</td></tr>
 <tr><td>gloamhound</td><td>Out in the open, where the sun is down.</td><td>2 hide</td><td>30</td><td>11</td></tr>
 <tr><td>husk</td><td>In burnt land, among crystals, or far below ground.</td><td>4 shell</td><td>80</td><td>20</td></tr>
+<tr><td>rabbit</td><td>Anywhere, all day and all night.</td><td>1 hide</td><td>6</td><td>3</td></tr>
+<tr><td>mouse</td><td>Anywhere, all day and all night.</td><td>1 plant fiber</td><td>3</td><td>2</td></tr>
+<tr><td>bird</td><td>Anywhere, all day and all night.</td><td>1 plant fiber</td><td>5</td><td>3</td></tr>
+<tr><td>butterfly</td><td>Anywhere, all day and all night.</td><td>1 glow dust</td><td>2</td><td>2</td></tr>
+<tr><td>skeleton</td><td>In any ruin that the darkness has got to.</td><td>2 bone</td><td>48</td><td>14</td></tr>
+<tr><td>ghast</td><td>In any ruin that the darkness has got to.</td><td>3 glow dust</td><td>36</td><td>12</td></tr>
 </tbody></table></div>
 <p>Those numbers are for near the town. The further from it you go, the stronger beasts are.</p>
 <ul>
@@ -482,12 +508,16 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li><b>To get away, walk into shadow.</b> Beasts can’t follow.</li>
 </ul>
 <p>If you fall you wake at your claim stone, at your team’s if yours isn’t standing, or in town.</p>
+<h3 id="small">Rabbits, mice, birds and butterflies</h3>
+<p>There are some wherever you go, in every land and on your own doorstep. Birds, mice and butterflies live underground too. <b>They never start a fight.</b> But hurt one and it comes for you, and only you, so finish what you start.</p>
+<figure><img src="animals.png" width="1320" height="822" alt="Above, rabbits, mice, birds and butterflies round somebody in a meadow. Below, the same ones in the same meadow, black and spiked, with violet edges and green cracks" /><figcaption>The same meadow, before and after the darkness.</figcaption></figure>
+<p><b>Where the darkness does you harm, it has got into them as well.</b> Those are black, with thorns and green eyes, and they come for anyone they see. They take four times as much to bring down, and hit two and a half times as hard. A detector that looks for beasts takes no notice of a small animal, unless it is one of these or somebody has hurt it.</p>
 </section>
 
 <section id="ruins">
 <h2>Ruins</h2>
 <p>People lived out there once, and built things, and left things behind. Most lands have something of theirs in them, and the further from the town you go the more there is to find.</p>
-<figure><img src="fortress.png" width="1280" height="720" alt="Somebody in a hall deep in a fortress, with a chest in front of them and fire coming out of the floor behind them" /></figure>
+<figure><img src="fortress.png" width="895" height="300" alt="Somebody in a hall deep in a fortress, with a chest in front of them and fire coming out of the floor behind them" /></figure>
 <div class="wide"><table id="ruin-table">
 <thead><tr><th>What it is</th><th>What to expect</th></tr></thead>
 <tbody>
@@ -504,6 +534,16 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li><b>What is in a chest is there once,</b> for whoever opens it first. The deeper the chest, the better it is, and in some there is a sealed card of another ruin.</li>
   <li>Nobody can claim a ruin.</li>
 </ul>
+<h3 id="dead">When the darkness has got to one</h3>
+<p>Its stones are black, with green running through them. And whoever died in there gets up again, to guard what is left.</p>
+<figure><img src="haunted.png" width="1620" height="630" alt="A hall in a ruin with black along its ceiling, a ghast in the air, and a skeleton swinging a sword at somebody beside a jet of fire" /></figure>
+<ul>
+  <li><b>Skeletons</b> go for whoever comes near, on foot, with old swords.</li>
+  <li><b>Ghasts</b> go through walls as if there were none. They keep off, throw cold fire, and now and then come straight at you. The fire doesn’t go through walls, so get behind one.</li>
+  <li>A fountain has two of them, a shrine three and a watchtower four. A mine has nine and a fortress twelve. One is always close to the best chest.</li>
+  <li>They don’t follow you far, and <b>whoever you bring down stays down</b>. When the last of them is gone, it is quiet in there for good.</li>
+  <li>It is worth the trouble. There is more in the chests than there was, and umbrite with it.</li>
+</ul>
 <h3>Traps</h3>
 <p>They still work. Every one of them gives you a moment’s warning, and every one can be got past by somebody who looks where they are going.</p>
 <div class="wide"><table id="trap-table">
@@ -517,13 +557,13 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <p>With a pick you can take a trap to pieces, if you can stand to be near it for that long.</p>
 <h3>Riding a mine cart</h3>
 <p>The cart waits in the shed at the top, with coal in it. Stand on it and press the button on the wall behind you, with a right click or <kbd>V</kbd>. It goes to the next stop, and there is a button there too. If it has gone without you, the button calls it back.</p>
-<figure><img src="mine.png" width="1280" height="720" alt="Somebody riding a cart down a steep track into an old mine" /></figure>
+<figure><img src="mine.png" width="1160" height="620" alt="Somebody riding a cart down a steep track into an old mine" /></figure>
 </section>
 
 <section id="bandits">
 <h2>Bandits</h2>
 <p>There are none near the town. Further out there are parts of shadow that belong to them, and parts where you may never see one.</p>
-<figure><img src="hold.png" width="1280" height="720" alt="A bandit running out of the gate of a hold, at somebody with a sword" /></figure>
+<figure><img src="hold.png" width="1280" height="450" alt="A bandit running out of the gate of a hold, at somebody with a sword" /></figure>
 <div class="wide"><table id="bandit-table">
 <thead><tr><th>Who</th><th>Health</th><th>Hits for</th></tr></thead>
 <tbody>
@@ -531,12 +571,13 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>bandit archer</td><td>30</td><td>10</td></tr>
 <tr><td>bandit chief</td><td>150</td><td>19</td></tr>
 </tbody></table></div>
-<p>As with beasts, those numbers are for near the town, and they are stronger further off. <b>Once the darkness has got into them they are a good deal worse:</b> nearly twice as hard to bring down, quicker, and they hit half as hard again. You can tell by their eyes, which are green.</p>
+<p>As with beasts, those numbers are for near the town, and they are stronger further off. <b>Once the darkness has got into them they are a good deal worse:</b> nearly twice as hard to bring down, quicker, and they hit half as hard again. You can’t mistake them. They are black from head to foot, with thorns, violet edges, and green cracks that glow in the dark.</p>
 <h3>Their holds</h3>
 <p>Each band lives in a hold, with walls, archers on the towers and a chief in the hall. It is built the way you would build one, so you can dig your way in. Whoever you bring down stays down. <b>When the chief is dead the hold has fallen, for good:</b> no more raids come from it, what is in its chests is yours, and you can claim the land. Until then nobody can live there but them.</p>
-<h3>Raids</h3>
+<h3 id="raids">Raids</h3>
 <p>Bandits raid only strongholds that are close to them in shadow. If there are any near yours, you are told so when you set your stone down, and then it is up to you: move, build good walls, or go and find their hold.</p>
-<figure><img src="raid.png" width="1280" height="720" alt="Three bandits running up a hill at somebody in the gate of their stronghold, with an arrow in the air" /></figure>
+<p><b>Those the darkness has got into come from much further off.</b> So a place that was safe when you settled there may not stay that way. If that happens you are told.</p>
+<figure><img src="raid.png" width="1280" height="440" alt="Three bandits running up a hill at somebody in the gate of their stronghold, with an arrow in the air" /></figure>
 <ul>
   <li>They come only while somebody is at home. You have at least ten minutes there before the first raid, and twenty before each one after that.</li>
   <li>You are told that they are coming, and from which side.</li>
@@ -546,6 +587,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li>Bring down whoever is running and you have it back. If they get away, <b>it is in the chests of their hold</b>.</li>
   <li>Their leader has a card of the way to their hold.</li>
 </ul>
+<figure><img src="tainted.png" width="1280" height="380" alt="Five black, thorny bandits with green cracks in them running into somebody’s stronghold" /><figcaption>Bandits that the darkness has got into, at the door.</figcaption></figure>
 </section>
 
 <section id="darkness">
@@ -556,13 +598,22 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <p>It takes a land one piece at a time. One day the grass is black. Then it may be the trees, or the water, or the sky. It has taken nearly everything far away before it takes anything near the town, and the town’s own pieces are the last to go.</p>
 <ul>
   <li><b>It is no harm at first.</b> Once more than two pieces of a land are gone it begins to hurt to be there, and the more is gone the worse it is: up to 2 health a second, whatever you wear.</li>
+  <li><b>It gets into whatever lives there:</b> <a href="#small">small animals</a>, <a href="#bandits">bandits</a>, and <a href="#dead">whoever died in a ruin</a>.</li>
   <li><b>A lamp keeps it off for 7 squares</b> around, and you can see how far that goes, so bring plenty.</li>
   <li><b>Once it has half of a land,</b> nobody can claim any of that. In a normal world, land that is claimed already is safe from it. In a hardcore one it isn’t.</li>
   <li><b>The whole world has 24 hours of play</b> from its beginning, if nobody does anything about it. The menu says how it is doing, under <b>This world</b>.</li>
 </ul>
-<figure><img src="taken.png" width="1280" height="720" alt="The town with its sky and its grass gone black, and green lightning in the ground" /><figcaption>The town, when it has begun to go.</figcaption></figure>
+<figure><img src="taken.png" width="1280" height="480" alt="The town with its sky and its grass gone black, and green lightning in the ground" /><figcaption>The town, when it has begun to go.</figcaption></figure>
+<h3 id="umbrite">What it does to ore</h3>
+<p>Once it has the ore of a land, coal, copper, iron, silver, gold and crystal all turn into the same thing: <b>umbrite</b>, which is black and green. Nothing is better than what is made of umbrite. You have to dig it, or find it in the chests of a ruin that the darkness has got to.</p>
+<figure><img src="umbrite.png" width="1616" height="560" alt="Somebody beside a vein of iron in a cave, and beside the same vein once it has turned black and green" /><figcaption>The same vein of iron, before and after.</figcaption></figure>
+<ul>
+  <li>You need a crystal pick to break it, and bone from skeletons to make tools and weapons of it.</li>
+  <li>What you have in a chest, and any ore that somebody has set down as a block, stays what it is.</li>
+  <li>Beat the darkness and what is still in the ground turns back.</li>
+</ul>
 <h3>The heart</h3>
-<p>The heart is the part you can hurt. The nearer you come to it the darker it is, and the more gold and crystal there is in the ground. Go with others, in the best gear you can use.</p>
+<p>The heart is the part you can hurt. The nearer you come to it the darker it is, and all the ore in the ground there is umbrite. Go with others, in the best gear you can use.</p>
 <ol>
   <li><b>Watch the ground.</b> Glowing marks show where lightning is about to strike, and one of them is always where you are. Step off it, or stand under a roof.</li>
   <li><b>Wait until it is spent.</b> After three bursts it sinks to the ground for five seconds.</li>
@@ -604,13 +655,12 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 </ul>
 <p><b>Claim stones that touch become one stronghold.</b> Corners count. Set yours to the east of the others and all its land is added on the east, or to the west and it is added there. Above, below or between them, it adds to both sides. A stronghold can be at most half as wide as the land it is in.</p>
 <p>If one stone is broken, only the land that it added is lost.</p>
-<figure><img src="team.png" width="1280" height="720" alt="A team of four, and what each of their claim stones adds" /></figure>
+<figure><img src="team.png" width="1045" height="390" alt="A team of four, and what each of their claim stones adds" /></figure>
 </section>
 
 <section id="machines">
 <h2>Buildings that move</h2>
 <p>Only a builder can put these up. Anyone who may build on the land can use them.</p>
-<figure><img src="works.png" width="1280" height="720" alt="A drawbridge on its way up, a windmill, an elevator, and the wire that joins it all" /></figure>
 <h3 id="wire">Wire</h3>
 <p>Take a wire cutter in hand. <b>Left click lays wire, and right click takes it up.</b> Wire can be seen only while the cutter is in your hand.</p>
 <ul>
@@ -618,6 +668,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li>Wire that touches wire is all one wire. Keep wires that do different things a square apart.</li>
   <li>It needs a wall behind it, or something for it to run through. Indoors and underground there is always a wall. Out of doors, put up <b>back wall</b> first.</li>
 </ul>
+<figure><img src="works.png" width="860" height="360" alt="A drawbridge on its way up, a windmill, an elevator, and the wire that joins it all" /></figure>
 <p>A <b>button</b> sets off its wire when it is pressed. A <b>detector</b> does it by itself while somebody is within five squares. A builder can right click a detector to change what it looks for: anybody, friends, strangers or beasts.</p>
 <p>When a block would join something that moves, its outline is gold. Hold <kbd>S</kbd> to build there without joining. One machine carries up to 80 blocks.</p>
 <h3>An elevator</h3>
@@ -785,6 +836,5 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 </section>
 
 </main>
-</div>
 </body>
 </html>

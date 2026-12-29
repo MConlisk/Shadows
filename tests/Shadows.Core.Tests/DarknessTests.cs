@@ -190,17 +190,17 @@ public class DarknessTests(ITestOutputHelper output)
         var (full, here) = (ash.Journey.Health, ash.Journey.Here);
         var harm = realm.Lands.Blight.HarmAt(here, 700);
         Assert.InRange(harm, 0.5, 1);
-        Stand(realm, ash, 10);
+        Stand(realm, ash, 10, isAlone: true);
         Assert.Equal(full - 10 * Darkness.Wither * harm, ash.Journey.Health, 0.5);
         Assert.Single(told, n => n.Kind == NoticeKind.Blighted);
         var (x, y) = (ash.Journey.Body.Column + 3, ash.Journey.ColumnAt(ash.Journey.Body.Column + 3).Surface - 1);
         realm.Lands.Change(here, x, y, Tile.Lamp);
-        Stand(realm, ash, 0.5);
+        Stand(realm, ash, 0.5, isAlone: true);
         var before = ash.Journey.Health;
-        Stand(realm, ash, 8);
+        Stand(realm, ash, 8, isAlone: true);
         Assert.True(ash.Journey.Health > before);
         realm.Lands.Change(here, x, y, Tile.Air);
-        Stand(realm, ash, 90);
+        Stand(realm, ash, 90, isAlone: true);
         Assert.Contains(told, n => n == new Notice(NoticeKind.Fell));
         // Two pieces gone is only sad.
         Gen.Select(Any.Id, Gen.Double[0, Blight.Most]).Sample((id, reach) =>
@@ -378,7 +378,8 @@ public class DarknessTests(ITestOutputHelper output)
     }
 
     /// <param name="isSafe">Nothing that hurts them matters.</param>
-    private static void Stand(Realm realm, Traveller who, double seconds, bool isSafe = false, Heart? strikeAt = null)
+    /// <param name="isAlone">Whatever comes near is dead at once.</param>
+    private static void Stand(Realm realm, Traveller who, double seconds, bool isSafe = false, Heart? strikeAt = null, bool isAlone = false)
     {
         for (var n = 0; n < Math.Max(1, Math.Round(seconds / Tick)); n++)
         {
@@ -390,6 +391,7 @@ public class DarknessTests(ITestOutputHelper output)
                 Strike = strikeAt is null ? null : new Spot((int)Math.Floor(body.X + way), (int)Math.Floor(strikeAt.Row)), Holding = strikeAt is null ? default : new Item(Gear.Sword, Grade.Crystal),
             });
             realm.Step();
+            if (isAlone) foreach (var beast in realm.Beasts.ToArray()) realm.Wound(beast, 1e6, "nobody");
             if (isSafe) who.Journey.Correct(who.Journey.Character.FullHealth, 0);
         }
     }

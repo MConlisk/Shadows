@@ -11,6 +11,8 @@ public enum Good : byte
     Dust,
     /// <summary>Tough stems, from wherever grass is dug up. Copper is wound round them to make wire.</summary>
     Fiber,
+    /// <summary>From whoever has got up again after they were dead. Nothing else holds umbrite, which eats through wood.</summary>
+    Bone,
 }
 
 /// <summary>Things made to be used and not to build with. Stored as a byte: add new ones at the end.</summary>
@@ -46,6 +48,9 @@ public enum Grade : byte
     EnhancedGold,
     Crystal,
     EnhancedCrystal,
+    /// <summary>There is nothing better, and no way to come by it but to go where the corruption is.</summary>
+    Umbrite,
+    EnhancedUmbrite,
 }
 
 /// <summary>
