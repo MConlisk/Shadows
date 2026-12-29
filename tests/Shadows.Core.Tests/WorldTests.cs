@@ -139,10 +139,10 @@ public class WorldTests
         Assert.Equal(ash.Belt, Back(Bytes(realm)).Belt);
         // One thing in two places, and something there isn't.
         var bad = Bytes(realm);
-        Assert.Equal((byte)Tile.Wood, bad[^94]);
-        bad[^92] = (byte)Tile.Wood;
+        Assert.Equal((byte)Tile.Wood, bad[^95]);
+        bad[^93] = (byte)Tile.Wood;
         Assert.Throws<InvalidDataException>(() => Back(bad));
-        bad[^92] = 250;
+        bad[^93] = 250;
         Assert.Throws<InvalidDataException>(() => Back(bad));
 
         static Traveller Back(byte[] save)

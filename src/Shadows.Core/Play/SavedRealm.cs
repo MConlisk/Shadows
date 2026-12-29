@@ -10,7 +10,7 @@ public static class SavedRealm
     /// <summary>"SHW". The byte after it is the version.</summary>
     private const uint Mark = 0x574853;
     /// <summary>Goes up whenever what a save holds changes. No other version is read: see rule 1 in CLAUDE.md.</summary>
-    private const uint Version = 60;
+    private const uint Version = 61;
     private const int Most = 1 << 24;
 
     public static void Write(Stream to, Realm realm)
@@ -54,6 +54,7 @@ public static class SavedRealm
             WriteQuests(w, r.Finished, r.Quests);
             WriteCharacter(w, r.Character);
             WriteBelt(w, r.Belt ?? Belt.Empty);
+            WriteSnapshots(w, r.Snapshots ?? []);
         }
         w.Write(realm.Bundles.Count);
         foreach (var bundle in realm.Bundles)
@@ -122,7 +123,7 @@ public static class SavedRealm
                 var state = ReadCharacter(r);
                 var character = new Character();
                 Demand(character.TryRestore(state) && health > 0 && health <= character.FullHealth, "A player's health is damaged.");
-                Demand(realm.Recall(new Remembered(key, name, here, x, feet, health, pack, finished, quests, state, ReadBelt(r))), "Two players conflict.");
+                Demand(realm.Recall(new Remembered(key, name, here, x, feet, health, pack, finished, quests, state, ReadBelt(r), ReadSnapshots(r))), "Two players conflict.");
             }
             for (var n = Count(r); n > 0; n--)
             {
@@ -216,6 +217,25 @@ public static class SavedRealm
         var places = new Item[Belt.Places];
         for (var n = 0; n < places.Length; n++) Demand(Item.TryRead(r.ReadUInt16(), out places[n]), "A belt is damaged.");
         return Belt.From(places) ?? throw new InvalidDataException("Nobody could arrange a belt like that.");
+    }
+
+    internal static void WriteSnapshots(BinaryWriter w, IReadOnlyList<Snapshot> snapshots)
+    {
+        w.Write((byte)snapshots.Count);
+        foreach (var (id, x, row) in snapshots)
+        {
+            w.Write(id.Code);
+            w.Write((ushort)x);
+            w.Write((ushort)row);
+        }
+    }
+
+    internal static Snapshot[] ReadSnapshots(BinaryReader r)
+    {
+        var snapshots = new Snapshot[Math.Min((int)r.ReadByte(), Album.Most)];
+        for (var n = 0; n < snapshots.Length; n++) snapshots[n] = new(Id(r), r.ReadUInt16(), r.ReadUInt16());
+        Demand(snapshots.Length < Album.Most && Array.TrueForAll(snapshots, s => s.IsSound), "An album is damaged.");
+        return snapshots;
     }
 
     internal static Looks ReadLooks(BinaryReader r) => Looks.TryRead(r.ReadUInt64(), out var looks) ? looks : throw new InvalidDataException("Nobody could look like that.");

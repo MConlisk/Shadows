@@ -8,7 +8,6 @@ namespace Shadows.Core.Worlds;
 public readonly record struct Glimpse
 {
     private const int Seen = 0x80, Lit = 0x40, Indoors = 0x20, Under = 0x10, Crown = 0x07, Spare = 0x08;
-    private const int TreeKinds = 5;
 
     private readonly byte _how;
 
@@ -49,7 +48,7 @@ public readonly record struct Glimpse
     {
         glimpse = new((Tile)from[0], new Fitting(from[1]), from[2]);
         if (glimpse == default) return true;
-        return glimpse.IsSeen && Enum.IsDefined(glimpse.Tile) && (glimpse._how & Spare) == 0 && (glimpse._how & Crown) <= TreeKinds
+        return glimpse.IsSeen && Enum.IsDefined(glimpse.Tile) && (glimpse._how & Spare) == 0 && (glimpse._how & Crown) <= Land.TreeKinds
             && !glimpse.Fitting.HasWire && (glimpse.Fitting.IsNothing || glimpse.Fitting.IsSound);
     }
 }

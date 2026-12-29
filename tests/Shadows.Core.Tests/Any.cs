@@ -8,13 +8,14 @@ namespace Shadows.Core.Tests;
 internal static class Any
 {
     public static readonly Land Land = new(1);
-    public static readonly DimensionId Middle = DimensionId.Parse("7772-7987-7777");
+    /// <summary>Somewhere quiet, a good way off from the town.</summary>
+    public static readonly DimensionId Middle = DimensionId.Parse("3E42-1351-0644");
 
     public static readonly Gen<DimensionId> Id = Gen.ULong[0, DimensionId.Count - 1].Select(c => new DimensionId(c));
     public static readonly Gen<Dial> Dial = Gen.Int[0, DimensionId.Dials - 1].Select(d => (Dial)d);
 
-    /// <summary>A click that really moves, whatever the dial is at.</summary>
-    public static DimensionId Click(DimensionId id, Dial dial) => id.Turn(dial, id[dial] < 8 ? 1 : -1);
+    /// <summary>One click along a dial, which from its last notch is the first.</summary>
+    public static DimensionId Click(DimensionId id, Dial dial) => id.Turn(dial, 1);
 
     /// <summary>A realm whose newcomers arrive somewhere quiet, and whose beasts do the same thing every time.</summary>
     public static Realm NewRealm(DimensionId? at = null, int x = 0, Mode mode = Mode.Normal) => new(random: new Random(7), mode: mode) { Arrivals = (at ?? Middle, x) };

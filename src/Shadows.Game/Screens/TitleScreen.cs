@@ -36,7 +36,7 @@ internal sealed class TitleScreen : IScreen
     private string? _message;
     private int _at;
     private double _time;
-    private Turning _turning = new(Dial.Grass, 1);
+    private Dial _turning = Dial.Grass;
 
     public TitleScreen(Shell shell, string? message = null)
     {
@@ -192,7 +192,7 @@ internal sealed class TitleScreen : IScreen
     private void Wander()
     {
         var journey = _walker.Journey;
-        if (_dice.Next(400) == 0) _turning = new Turning((Dial)_dice.Next(DimensionId.Dials), _dice.Next(2) * 2 - 1);
+        if (_dice.Next(400) == 0) _turning = (Dial)_dice.Next(DimensionId.Dials);
         _behind.Act(_walker, new Intent { Walk = 0.55f, Turning = _turning, Jump = _time > 1 && (journey.Body.SpeedX == 0 || journey.Body.SpeedY < 0) });
     }
 }

@@ -56,6 +56,7 @@ public sealed class Host : IDisposable
         public int PackSent { get; set; } = -1;
         public int QuestsSent { get; set; } = -1;
         public int CharacterSent { get; set; } = -1;
+        public int AlbumSent { get; set; } = -1;
         public (Chest? Chest, int Changes) ChestSent { get; set; }
         public int CompanySent { get; set; } = -1;
         /// <summary>How far each machine near them had got when they were last told, and which tick that was.</summary>
@@ -233,6 +234,9 @@ public sealed class Host : IDisposable
             case Ask.PartWith part: Realm.PartWith(t, part.Who); break;
             case Ask.Work work: Realm.Work(t, work.At); break;
             case Ask.Arrange arrange: Realm.Arrange(t, arrange.Belt); break;
+            case Ask.Capture: Realm.Capture(t); break;
+            case Ask.LookInto look: Realm.LookInto(t, look.Which); break;
+            case Ask.Discard discard: Realm.Discard(t, discard.Which); break;
             case Ask.Say say when _tick - s.LastSpoke > 20:
                 var words = new string([.. say.Words.Where(c => !char.IsControl(c)).Take(Wire.LongestSaying)]).Trim();
                 if (words.Length == 0) break;
@@ -281,8 +285,13 @@ public sealed class Host : IDisposable
             s.QuestsSent = t.Quests.Changes;
             s.Send(new Tell.QuestsAre(t.Quests.Finished, t.Quests.Taken));
         }
+        if (s.AlbumSent != t.Journey.Album.Changes)
+        {
+            s.AlbumSent = t.Journey.Album.Changes;
+            s.Send(new Tell.AlbumIs(t.Journey.Album.Taken));
+        }
         if (!s.IsOwner && _tick % Beat != 0) return;
-        s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, Moved(s, t), [.. Realm.Around(t).Take(Wire.MostAtOnce)]));
+        s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, t.Journey.Looking is var (which, left) ? (which, (float)left) : null, Moved(s, t), [.. Realm.Around(t).Take(Wire.MostAtOnce)]));
     }
 
     /// <summary>

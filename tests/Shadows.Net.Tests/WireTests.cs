@@ -18,7 +18,7 @@ public class WireTests
         {
             var want = Wire.AsSent(new Intent
             {
-                Walk = walk, Run = (flags & 1) != 0, Jump = (flags & 2) != 0, Down = (flags & 64) != 0, Holding = Things[tile], Turning = (flags & 4) != 0 ? new Turning((Dial)dial, (flags & 1) == 0 ? 1 : -1) : null,
+                Walk = walk, Run = (flags & 1) != 0, Jump = (flags & 2) != 0, Down = (flags & 64) != 0, Holding = Things[tile], Turning = (flags & 4) != 0 ? (Dial)dial : null,
                 Dig = (flags & 8) != 0 ? a : null, Place = (flags & 16) != 0 ? b : null, Strike = (flags & 32) != 0 ? c : null,
             });
             var back = Assert.IsType<Ask.Act>(Wire.ReadAsk(Wire.Write(new Ask.Act(77, [want, want]))));
@@ -35,9 +35,10 @@ public class WireTests
             (int, Motion)[] moving = [(12, new Motion(new Spot(4095, 300)) { Way = -1, Progress = split / 200.0, Speed = 7.25, Goal = new Spot(4090, 299), IsSettled = false }),
                 (2, new Motion(new Spot(7, 1)) { IsSettled = false, IsTurned = true, Progress = 0.5 }), (3, new Motion(new Spot(7, 1)) { Way = -1, IsTurned = true, Progress = 1 }), (4, new Motion(new Spot(0, 1023)))];
             var sent = new Tell.Moment(9, new BodyState(x, 301.5, -3, 0.25, true, -1),
-                new CurtainState((int)x, 5, -1, b, true, [.. Enumerable.Range(0, Curtain.Span).Select(n => n < split ? a : b)]), 55.5f, 0, moving, others);
+                new CurtainState((int)x, split % 23 - 11, kind == 0 ? null : (Dial)(split % 12), b, true, [.. Enumerable.Range(0, Curtain.Span).Select(n => n < split ? a : b)]), 55.5f, 0, kind == 1 ? null : (kind, 1.25f), moving, others);
             var back = Assert.IsType<Tell.Moment>(Wire.ReadTell(Wire.Write(sent)));
             Assert.Equal(sent.Body, back.Body);
+            Assert.Equal(sent.Looking, back.Looking);
             Assert.Equal(sent.Curtain.Stamps, back.Curtain.Stamps);
             Assert.Equal(sent.Curtain with { Stamps = back.Curtain.Stamps }, back.Curtain);
             Assert.Equal(others, back.Others);
@@ -119,8 +120,22 @@ public class WireTests
         }, iter: 300);
 
     [Fact]
+    public void An_album_arrives_as_it_was_sent_unless_nobody_could_have_it()
+    {
+        Snapshot[] taken = [new(Table.Middle, 4095, 300), new(DimensionId.Bottom, 0, 1)];
+        Assert.Equal(taken, Assert.IsType<Tell.AlbumIs>(Wire.ReadTell(Wire.Write(new Tell.AlbumIs(taken)))).Taken);
+        // The one of the town isn't sent, so there is room for one fewer.
+        Assert.Equal(Album.Most - 1, Assert.IsType<Tell.AlbumIs>(Wire.ReadTell(Wire.Write(new Tell.AlbumIs([.. Enumerable.Repeat(taken[0], Album.Most - 1)])))).Taken.Count);
+        foreach (var bad in new Snapshot[][] { [.. Enumerable.Repeat(taken[0], Album.Most)], [taken[0] with { X = 4096 }], [taken[0] with { Row = 0 }], [taken[0] with { Row = 5000 }] })
+            Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(new Tell.AlbumIs(bad))));
+        Assert.IsType<Ask.Capture>(Wire.ReadAsk(Wire.Write(new Ask.Capture())));
+        Assert.Equal(new Ask.LookInto(11), Wire.ReadAsk(Wire.Write(new Ask.LookInto(11))));
+        Assert.Equal(new Ask.Discard(3), Wire.ReadAsk(Wire.Write(new Ask.Discard(3))));
+    }
+
+    [Fact]
     public void No_bytes_from_a_stranger_can_do_worse_than_be_refused() =>
-        Gen.Select(Gen.Byte[0, 23], Gen.Byte.Array[0, 200]).Sample((kind, rest) =>
+        Gen.Select(Gen.Byte[0, 27], Gen.Byte.Array[0, 200]).Sample((kind, rest) =>
         {
             byte[] message = [kind, .. rest];
             try { Wire.ReadAsk(message); }
@@ -131,7 +146,7 @@ public class WireTests
 
     [Fact]
     public void A_host_survives_whatever_a_guest_sends() =>
-        Gen.Select(Gen.Byte[0, 23], Gen.Byte.Array[0, 90]).Array[1, 12].Sample(messages =>
+        Gen.Select(Gen.Byte[0, 27], Gen.Byte.Array[0, 90]).Array[1, 12].Sample(messages =>
         {
             using var table = new Table();
             var honest = table.Seat("honest");

@@ -145,6 +145,9 @@ public sealed class Guest : IDisposable
     public void TeamUp(string with) => Say(new Ask.TeamUp(with));
     public void PartWith(string who) => Say(new Ask.PartWith(who));
     public void Work(Spot at) => Say(new Ask.Work(at));
+    public void Capture() => Say(new Ask.Capture());
+    public void LookInto(int which) => Say(new Ask.LookInto(which));
+    public void Discard(int which) => Say(new Ask.Discard(which));
 
     /// <summary>Has what you use where you want it. That is for nobody else to decide, so it is so at once.</summary>
     public void Arrange(Belt belt) => _keeper.Arrange(belt);
@@ -213,6 +216,7 @@ public sealed class Guest : IDisposable
                 break;
             case Tell.Moment m: Settle(m); break;
             case Tell.BeltIs m when Journey is null: _keeper = new BeltKeeper(_beltKept = m.Belt); break;
+            case Tell.AlbumIs m: _snapshots = m.Taken; Journey?.Album.Restore(m.Taken); break;
             case Tell.PackIs m: _pack = m.Pack; Journey?.Pack.Replace(m.Pack); break;
             case Tell.CharacterIs m: Demand(_character.TryRestore(m.Character)); break;
             case Tell.ChestIs m when _opening: Journey?.Correct(m.Chest); break;
@@ -227,6 +231,7 @@ public sealed class Guest : IDisposable
     /// <summary>What the host calls you.</summary>
     public string Named { get; private set; } = "";
     private IReadOnlyCollection<(Item Item, int Count)> _pack = [];
+    private IReadOnlyList<Snapshot> _snapshots = [];
     private readonly Character _character = new();
 
     private void Enter(Tell.Hello hello)
@@ -252,10 +257,11 @@ public sealed class Guest : IDisposable
         {
             Journey = journey = new Journey(Named, Lands, Claims, m.Curtain.Heading, m.Body.X, m.Body.Feet, new Pack(), character: _character);
             journey.Pack.Replace(_pack);
+            journey.Album.Restore(_snapshots);
             _asTold = new Curtain(m.Curtain.Heading, m.Curtain.Centre, Claims);
             State = GuestState.Inside;
         }
-        journey.Correct(m.Health, m.Fallen);
+        journey.Correct(m.Health, m.Fallen, m.Looking);
 
         while (_steps.Count > 0 && _steps.Peek().Tick < m.Upto) _steps.Dequeue();
         _asTold!.State = m.Curtain;

@@ -198,7 +198,8 @@ public class PowerTests
         lands.Build(MachineKind.Platform, Any.Middle, new Spot(0, ground - 20), [((0, 0), Tile.Platform)]);
         Assert.Equal((Idle.None, Idle.None), (Wind(9), Sun(9)));
 
-        var night = Any.Middle.Turn(Dial.Light, 1);
+        var night = Any.Middle.With(Dial.Light, Dimensions.Sun.UntilSunset + 1);
+        Assert.True(Dimensions.Sun.IsUp(night.Turn(Dial.Light, -1)));
         Assert.Equal((Idle.None, Idle.TooDark), (Engines.WhyIdle(lands, night, High(night), Part.WindGenerator), Engines.WhyIdle(lands, night, High(night), Part.SolarPanel)));
 
         Assert.Equal(Idle.Dry, Water(9));

@@ -17,6 +17,11 @@ public sealed class Journey
 
     /// <summary>How far away a bench can be used, in squares to either side and up or down.</summary>
     public const int BenchReach = 5;
+    /// <summary>
+    /// Seconds to stand still, looking into a snapshot, before you are in the place it shows. Long enough that it is no way
+    /// out of a fight.
+    /// </summary>
+    public const double LookingIn = 3;
     private const double LieStill = 3.5, Unhurt = 0.34, UnhurtByBeasts = 0.7, BeforeHealing = 6, HealingRate = 5;
 
     private readonly Lands _lands;
@@ -35,6 +40,7 @@ public sealed class Journey
         (Name, _lands, _claims, _chests, Pack, Character) = (name, lands, claims, chests ?? new ChestBook(), pack, character ?? new Character());
         (Body, Health) = (new Body(x, feet), health ?? Character.FullHealth);
         Curtain = new Curtain(start, Body.Column, claims);
+        Album = new Album(lands.Town);
         Body.LiftClear(PassableAt);
     }
 
@@ -43,6 +49,7 @@ public sealed class Journey
     public Curtain Curtain { get; }
     public Pack Pack { get; }
     public Character Character { get; }
+    public Album Album { get; }
 
     /// <summary>The dimension underfoot. In mid-shadow this is not yet <see cref="Curtain.Heading"/>.</summary>
     public DimensionId Here => Curtain.At(Body.Column);
@@ -51,6 +58,12 @@ public sealed class Journey
 
     /// <summary>Seconds left lying where you fell, before you wake somewhere safe.</summary>
     public double Fallen { get; private set; }
+
+    /// <summary>The snapshot you are looking into, by its place in the album, and the seconds left until you are there.</summary>
+    public (int Which, double Left)? Looking { get; private set; }
+
+    /// <summary>What came of looking into a snapshot, if that ended this step.</summary>
+    internal (bool Arrived, Stronghold? Barred)? Looked { get; private set; }
 
     /// <summary>How far through a swing you are, 0 to 1. At rest it is 1.</summary>
     public double Swing => Math.Min(1, _sinceSwing / _swingTime);
@@ -107,11 +120,11 @@ public sealed class Journey
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dt);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(dt, LongestStep);
-        (Claimed, DugEcho, Unclaimed, Emptied) = (null, false, null, null);
+        (Claimed, DugEcho, Unclaimed, Emptied, Looked) = (null, false, null, null, null);
         Move(want, dt);
         if (Fallen > 0)
         {
-            (Digging, Opened) = (null, null);
+            (Digging, Opened, Looking) = (null, null, null);
             if ((Fallen -= dt) <= 0) Wake();
             return;
         }
@@ -119,6 +132,7 @@ public sealed class Journey
         Dig(want.Dig, dt);
         if (want.Place is { } spot) TryPlace(spot, want.Holding, isApart: want.Down);
         if (Opened is { } chest && !IsStillOpen(chest)) Opened = null;
+        if (Looking is var (which, left)) LookIn(which, left - dt, isStill: want is { Walk: 0, Jump: false, Down: false, Dig: null, Place: null, Strike: null } && _sinceHurt > dt);
     }
 
     /// <summary>
@@ -151,7 +165,7 @@ public sealed class Journey
     /// <summary>Takes the server's word for where they are.</summary>
     internal void Correct(BodyState body, CurtainState curtain) => (Body.State, Curtain.State) = (body, curtain);
 
-    internal void Correct(double health, double fallen) => (Health, Fallen) = (health, fallen);
+    internal void Correct(double health, double fallen, (int Which, double Left)? looking) => (Health, Fallen, Looking) = (health, fallen, looking);
 
     /// <summary>And for what is in the chest they have open.</summary>
     internal void Correct(Chest? opened) => Opened = opened;
@@ -194,16 +208,45 @@ public sealed class Journey
     internal bool TryLeaveLand()
     {
         if (Fallen > 0 || Ground is not { IsCommon: false } land || IsTheirs(land)) return false;
-        var (id, x, way) = (land.Dimension, Body.Column, Land.Around(Body.Column - land.First) < land.Wide / 2 ? -1 : 1);
+        ArriveOutside(land, Body.Column);
+        return true;
+    }
+
+    /// <summary>Puts them down past the nearer border of land they are kept out of.</summary>
+    private void ArriveOutside(Stronghold land, int x)
+    {
+        var (id, way) = (land.Dimension, Land.Around(x - land.First) < land.Wide / 2 ? -1 : 1);
         for (var past = 0; past < Land.Width; past++, x += way)
         {
             if (_claims.At(id, x) is { IsCommon: false } held && !IsTheirs(held)) continue;
             Arrive(id, Land.Around(x), StandingAt(_lands, id, x));
-            return true;
+            return;
         }
         // It is claimed all the way round, so there is nowhere left in it to be put down.
         Arrive(WakesAt.Id, WakesAt.X, WakesAt.Row);
-        return true;
+    }
+
+    /// <summary>Takes a snapshot of where they stand. False if they have as many as anyone can.</summary>
+    internal bool TryCapture() => Fallen <= 0 && Album.TryAdd(new Snapshot(Here, Land.Around(Body.Column), Math.Clamp((int)Math.Ceiling(Body.Feet - 0.01), 1, Column.Height)));
+
+    /// <summary>Starts to look into a snapshot, or with none, looks away.</summary>
+    internal void LookInto(int? which) => Looking = Fallen <= 0 && which is { } n && n >= 0 && n < Album.All.Count ? (n, LookingIn) : null;
+
+    /// <summary>
+    /// Goes on looking into a snapshot, until they are there. A claim's border is the only way in, whatever way they come:
+    /// if the place is on land that keeps them out, they are just outside it.
+    /// </summary>
+    private void LookIn(int which, double left, bool isStill)
+    {
+        Looking = isStill ? (which, left) : null;
+        if (!isStill) Looked = (false, null);
+        if (Looking is null || left > 0) return;
+        Looking = null;
+        var (id, x, row) = Album.All[which];
+        var barred = _claims.At(id, x) is { IsCommon: false } land && !IsTheirs(land) ? land : null;
+        if (barred is not null) ArriveOutside(barred, x);
+        else Arrive(id, x, row);
+        Looked = (true, barred);
     }
 
     private void Arrive(DimensionId id, int x, double feet)

@@ -44,6 +44,11 @@ public abstract record Ask
     public sealed record Work(Spot At) : Ask;
     /// <summary>Keep this for me: it is how I have what I use arranged.</summary>
     public sealed record Arrange(Belt Belt) : Ask;
+    /// <summary>Take a snapshot of where I am.</summary>
+    public sealed record Capture : Ask;
+    /// <summary>I am looking into this one of my snapshots, to go there.</summary>
+    public sealed record LookInto(int Which) : Ask;
+    public sealed record Discard(int Which) : Ask;
 }
 
 /// <summary>Something the host says to a guest.</summary>
@@ -73,11 +78,14 @@ public abstract record Tell
     /// <summary>Everyone in your team, and everyone else who is here.</summary>
     public sealed record CompanyIs(IReadOnlyList<Person> People) : Tell;
     /// <summary>How things stood after the host had done everything you wanted up to a tick.</summary>
+    /// <param name="Looking">Which snapshot you are looking into, and for how much longer, if you are.</param>
     /// <param name="Moving">Where everything nearby is that has moved since the last of these, by its number.</param>
-    public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, IReadOnlyList<(int Number, Motion Motion)> Moving, IReadOnlyList<Sighting> Others) : Tell;
+    public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, (int Which, float Left)? Looking, IReadOnlyList<(int Number, Motion Motion)> Moving, IReadOnlyList<Sighting> Others) : Tell;
     public sealed record CharacterIs(CharacterState Character) : Tell;
     /// <summary>How you had what you use arranged when you were last here. It is said once, before you are told what you carry.</summary>
     public sealed record BeltIs(Belt Belt) : Tell;
+    /// <summary>Every snapshot you have taken. The one of the town goes without saying.</summary>
+    public sealed record AlbumIs(IReadOnlyList<Snapshot> Taken) : Tell;
     public sealed record PackIs(IReadOnlyCollection<(Item Item, int Count)> Pack) : Tell;
     /// <summary>What is in the chest you have open, or null if you no longer have one open.</summary>
     public sealed record ChestIs(Chest? Chest) : Tell;
@@ -91,7 +99,7 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 11;
+    public const int Protocol = 12;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
@@ -129,6 +137,9 @@ public static class Wire
             case Ask.PartWith m: w.Write((byte)20); w.Write(m.Who); break;
             case Ask.Work m: w.Write((byte)21); w.Write(m.At.X); w.Write(m.At.Row); break;
             case Ask.Arrange m: w.Write((byte)22); SavedRealm.WriteBelt(w, m.Belt); break;
+            case Ask.Capture: w.Write((byte)23); break;
+            case Ask.LookInto m: w.Write((byte)24); w.Write((byte)m.Which); break;
+            case Ask.Discard m: w.Write((byte)25); w.Write((byte)m.Which); break;
             default: throw new ArgumentOutOfRangeException(nameof(ask));
         }
     });
@@ -157,6 +168,7 @@ public static class Wire
             case Tell.MachinesAre m: w.Write((byte)18); w.Write((ushort)m.Machines.Count); foreach (var one in m.Machines) { w.Write(one.Number); SavedRealm.WriteMachine(w, one, one.Motion); } break;
             case Tell.MachineGone m: w.Write((byte)19); w.Write(m.Number); break;
             case Tell.BeltIs m: w.Write((byte)20); SavedRealm.WriteBelt(w, m.Belt); break;
+            case Tell.AlbumIs m: w.Write((byte)21); SavedRealm.WriteSnapshots(w, m.Taken); break;
             default: throw new ArgumentOutOfRangeException(nameof(tell));
         }
     });
@@ -185,6 +197,9 @@ public static class Wire
         20 => new Ask.PartWith(r.ReadString()),
         21 => new Ask.Work(Place(r)),
         22 => new Ask.Arrange(SavedRealm.ReadBelt(r)),
+        23 => new Ask.Capture(),
+        24 => new Ask.LookInto(r.ReadByte()),
+        25 => new Ask.Discard(r.ReadByte()),
         _ => throw new InvalidDataException("Nobody asks that."),
     });
 
@@ -210,6 +225,7 @@ public static class Wire
         18 => new Tell.MachinesAre(Many(r, r.ReadUInt16(), MostAtOnce, r => SavedRealm.ReadMachine(r, r.ReadInt32()))),
         19 => new Tell.MachineGone(r.ReadInt32()),
         20 => new Tell.BeltIs(SavedRealm.ReadBelt(r)),
+        21 => new Tell.AlbumIs(SavedRealm.ReadSnapshots(r)),
         _ => throw new InvalidDataException("No host says that."),
     });
 
@@ -219,11 +235,7 @@ public static class Wire
         w.Write((byte)flags);
         w.Write((sbyte)MathF.Round(Math.Clamp(want.Walk, -1, 1) * 127));
         w.Write(want.Holding.Code);
-        if (want.Turning is { } turn)
-        {
-            w.Write((byte)turn.Dial);
-            w.Write((sbyte)Math.Sign(turn.Way));
-        }
+        if (want.Turning is { } dial) w.Write((byte)dial);
         foreach (var spot in new[] { want.Dig, want.Place, want.Strike })
         {
             if (spot is not { } s) continue;
@@ -236,12 +248,7 @@ public static class Wire
     {
         var flags = r.ReadByte();
         var want = new Intent { Run = (flags & 1) != 0, Jump = (flags & 2) != 0, Down = (flags & 64) != 0, Walk = Math.Max(-127, (int)r.ReadSByte()) / 127f, Holding = Thing(r) };
-        if ((flags & 4) != 0)
-        {
-            var (dial, way) = (r.ReadByte(), Math.Sign(r.ReadSByte()));
-            if (dial >= DimensionId.Dials || way == 0) throw new InvalidDataException("There is no such dial.");
-            want = want with { Turning = new Turning((Dial)dial, way) };
-        }
+        if ((flags & 4) != 0) want = want with { Turning = Turned(r) };
         Spot? Next(int flag) => (flags & flag) == 0 ? null : Place(r);
         return want with { Dig = Next(8), Place = Next(16), Strike = Next(32) };
     }
@@ -256,8 +263,9 @@ public static class Wire
         w.Write(m.Body.Grounded);
         w.Write((sbyte)m.Body.Facing);
         w.Write(m.Curtain.Centre);
-        w.Write((byte)m.Curtain.Run);
-        w.Write((sbyte)m.Curtain.Way);
+        w.Write((sbyte)m.Curtain.Run);
+        w.Write(m.Curtain.Held is not null);
+        if (m.Curtain.Held is { } dial) w.Write((byte)dial);
         w.Write(m.Curtain.HeldByClaim);
         w.Write(m.Curtain.Heading.Code);
         // Nearly always one or two dimensions, so runs of them are far shorter than a list.
@@ -271,6 +279,12 @@ public static class Wire
         }
         w.Write(m.Health);
         w.Write(m.Fallen);
+        w.Write(m.Looking is not null);
+        if (m.Looking is var (which, left))
+        {
+            w.Write((byte)which);
+            w.Write(left);
+        }
         w.Write((ushort)m.Moving.Count);
         foreach (var (number, motion) in m.Moving)
         {
@@ -303,7 +317,9 @@ public static class Wire
     {
         var upto = r.ReadUInt32();
         var body = new BodyState(Real(r.ReadDouble()), Real(r.ReadDouble()), Real(r.ReadDouble()), Real(r.ReadDouble()), r.ReadBoolean(), r.ReadSByte() < 0 ? -1 : 1);
-        var (centre, run, way, held, heading) = (Within(r.ReadInt32()), r.ReadByte(), Math.Sign(r.ReadSByte()), r.ReadBoolean(), SavedRealm.Id(r));
+        var (centre, run, dial) = (Within(r.ReadInt32()), r.ReadSByte(), r.ReadBoolean() ? Turned(r) : (Dial?)null);
+        if (Math.Abs((int)run) >= Curtain.ColumnsPerClick) throw new InvalidDataException("That curtain doesn't fit.");
+        var (held, heading) = (r.ReadBoolean(), SavedRealm.Id(r));
         var stamps = new List<DimensionId>(Curtain.Span);
         while (stamps.Count < Curtain.Span)
         {
@@ -312,6 +328,7 @@ public static class Wire
             stamps.AddRange(Enumerable.Repeat(id, length));
         }
         var (health, fallen) = ((float)Real(r.ReadSingle()), (float)Real(r.ReadSingle()));
+        var looking = r.ReadBoolean() ? (r.ReadByte(), (float)Real(r.ReadSingle())) : ((int, float)?)null;
         var moving = Many(r, r.ReadUInt16(), MostAtOnce, r => (r.ReadInt32(), SavedRealm.ReadMotion(r)));
         var others = Many(r, r.ReadUInt16(), MostAtOnce, r =>
         {
@@ -326,7 +343,7 @@ public static class Wire
                 Outfit = kind == 0 ? new Outfit(Thing(r), Worn(r), Worn(r), Worn(r)) : default, Looks = kind == 0 ? SavedRealm.ReadLooks(r) : default,
             };
         });
-        return new Tell.Moment(upto, body, new CurtainState(centre, run, way, heading, held, stamps), health, fallen, moving, others);
+        return new Tell.Moment(upto, body, new CurtainState(centre, run, dial, heading, held, stamps), health, fallen, looking, moving, others);
     }
 
     private static byte[] Write(Action<BinaryWriter> write)
@@ -376,6 +393,8 @@ public static class Wire
         var value = (T)Enum.ToObject(typeof(T), r.ReadByte());
         return Enum.IsDefined(value) ? value : throw new InvalidDataException($"There is no such {typeof(T).Name}.");
     }
+
+    private static Dial Turned(BinaryReader r) => r.ReadByte() is var dial && dial < DimensionId.Dials ? (Dial)dial : throw new InvalidDataException("There is no such dial.");
 
     private static Spot Place(BinaryReader r) => new(Within(r.ReadInt32()), Within(r.ReadInt32()));
 

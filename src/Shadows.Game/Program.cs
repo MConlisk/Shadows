@@ -34,13 +34,13 @@ Func<Sitting>? sit = null;
 
 if (args.Contains("--example"))
 {
-    var clicks = int.TryParse(After("--example"), out var away) ? Math.Clamp(away, 0, 15) : 0;
+    var clicks = int.TryParse(After("--example"), out var away) ? Math.Clamp(away, 0, DimensionId.HalfWay) : 0;
     sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Example(Town.Dimension, clicks, mode)), profile);
 }
 else if (args.Contains("--yard")) sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Works(Town.Dimension, mode)), profile);
 else if (After("--visit") is { } visit)
 {
-    if (!DimensionId.TryParse(visit, out var place)) return Refuse($"'{visit}' is not a combination. One looks like 3802-7987-7777: twelve digits, each 0 to 9 or A to F.");
+    if (!DimensionId.TryParse(visit, out var place)) return Refuse($"'{visit}' is not a combination. One looks like 0000-0000-0000, which is the town's: twelve digits, each 0 to 9 or A to F.");
     sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.At(place, int.TryParse(After(visit), out var x) ? x : 40, mode)), profile);
 }
 else if (After("--join") is { } address)

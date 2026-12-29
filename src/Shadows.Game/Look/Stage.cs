@@ -10,6 +10,7 @@ internal sealed class Stage : IDisposable
     private readonly SpriteBatch _batch;
     private readonly Sheet _sheet;
     private readonly People _people;
+    private readonly Pictures _pictures;
     private RenderTarget2D? _frame;
 
     public Stage(GraphicsDevice device)
@@ -20,13 +21,15 @@ internal sealed class Stage : IDisposable
         Pen = new Pen(_batch, _sheet);
         _people = new People(device, _batch, _sheet);
         Scene = new Scene(device, _batch, _sheet, Pen, _people);
-        Hud = new Hud(_batch, _sheet, Pen);
+        _pictures = new Pictures(device);
+        Hud = new Hud(_batch, _sheet, Pen, _pictures);
         Workshop = new Workshop(_batch, _sheet, Pen);
         ChestPanel = new ChestPanel(_batch, _sheet, Pen);
         PackPanel = new PackPanel(_batch, _sheet, Pen);
         CharacterPanel = new CharacterPanel(_batch, _sheet, Pen, _people);
         Creator = new Creator(_batch, _sheet, Pen, _people);
         TeamPanel = new TeamPanel(Pen);
+        AlbumPanel = new AlbumPanel(_batch, Pen, _pictures, Scene.PaletteOf);
     }
 
     public View View { get; } = new();
@@ -39,13 +42,15 @@ internal sealed class Stage : IDisposable
     public CharacterPanel CharacterPanel { get; }
     public Creator Creator { get; }
     public TeamPanel TeamPanel { get; }
+    public AlbumPanel AlbumPanel { get; }
     /// <summary>Everything a key opens over the land.</summary>
-    public IReadOnlyList<IPanel> Panels => [Workshop, PackPanel, CharacterPanel, Creator, TeamPanel];
+    public IReadOnlyList<IPanel> Panels => [Workshop, PackPanel, CharacterPanel, Creator, TeamPanel, AlbumPanel];
     public RenderTarget2D Frame => _frame ?? throw new InvalidOperationException("The stage isn't set yet.");
 
     public void Set()
     {
         _people.Tidy();
+        _pictures.Next();
         View.Fit(new Point(_device.PresentationParameters.BackBufferWidth, _device.PresentationParameters.BackBufferHeight));
         if (_frame is not null && _frame.Bounds.Size == View.Size) return;
         _frame?.Dispose();
@@ -67,6 +72,7 @@ internal sealed class Stage : IDisposable
         Scene.Dispose();
         Pen.Dispose();
         _people.Dispose();
+        _pictures.Dispose();
         _sheet.Dispose();
         _batch.Dispose();
     }

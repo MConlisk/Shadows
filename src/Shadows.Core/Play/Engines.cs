@@ -30,8 +30,6 @@ public static class Upkeep
     public const int CoalTime = 120, CoalWay = 100;
     /// <summary>Squares above the ground before there is wind enough for a generator. A windmill makes do with less, being so much bigger.</summary>
     public const int Windy = 5;
-    /// <summary>The last notch of Light at which the sun is up.</summary>
-    public const int LastDay = 7;
     /// <summary>Seconds that one block of a windmill's sails would take to grind something once.</summary>
     public const int Toil = 24;
 }
@@ -61,7 +59,7 @@ internal sealed class Engines(Lands lands, ChestBook chests)
         return part switch
         {
             Part.WindGenerator => !IsUnderSky(column, at.Row, t => t.IsSolid()) ? Idle.Covered : at.Row > column.Surface - Upkeep.Windy ? Idle.TooLow : Idle.None,
-            Part.SolarPanel => !IsUnderSky(column, at.Row, t => t.IsDark()) ? Idle.Covered : id[Dial.Light] > Upkeep.LastDay ? Idle.TooDark : Idle.None,
+            Part.SolarPanel => !IsUnderSky(column, at.Row, t => t.IsDark()) ? Idle.Covered : Sun.IsUp(id) ? Idle.None : Idle.TooDark,
             Part.WaterWheel => Around(at).Append(at).Any(s => lands.At(id, s.X)[s.Row] == Tile.Water) ? Idle.None : Idle.Dry,
             Part.Grinder => lands.LayoutOf(id).CircuitAt(at) is { } circuit && SailsOn(lands, id, circuit) > 0 ? Idle.None : Idle.Still,
             _ => Idle.None,

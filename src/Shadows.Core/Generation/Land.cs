@@ -14,12 +14,14 @@ public sealed class Land(ulong seed)
 
     private const int BedrockRow = Column.Height - 6;
     private const int TreeSpacing = 5;
+    /// <summary>Oak, pine, bare, cap and crystal, in the order that the Trees dial comes to them.</summary>
+    public const int TreeKinds = 5;
 
     /// <summary>Half the height of the tightest passage worth making. Someone three squares tall has to fit.</summary>
     private const float NarrowestTunnel = 1.6f;
 
     /// <summary>Bump this whenever the same combination starts to give different land, so old strongholds can be moved or refused.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     private readonly Lazy<Town> _town = new(() => Generation.Town.Found(new Land(seed)));
 
@@ -29,6 +31,9 @@ public sealed class Land(ulong seed)
     public Town Town => _town.Value;
 
     public Survey Survey(DimensionId id) => new(seed, id);
+
+    /// <summary>Which kind of tree there is most of in a dimension.</summary>
+    public static int TreesOf(DimensionId id) => (int)MathF.Round(id[Dial.Trees] * TreeKinds / (float)DimensionId.Notches) % TreeKinds;
 
     /// <summary>Folds any position onto the ring.</summary>
     public static int Around(int x)
@@ -92,7 +97,7 @@ public sealed class Land(ulong seed)
     /// <summary>The row where solid ground would begin if nothing overhung and nothing was hollow.</summary>
     internal float GroundRow(Survey s, int x) =>
         Datum
-        - s.RangeHeight * Wildness(s, x) * (0.68f * Flat(s, Layer.Range, x, 256) + 0.42f * Flat(s, Layer.Hill, x, 128))
+        - s.RangeHeight * Wildness(s, x) * (0.56f * Heaped(s, Layer.Range, x, 256) + 0.34f * Heaped(s, Layer.Hill, x, 128))
         - s.RiseHeight * Flat(s, Layer.Rise, x, 64)
         - s.RoughHeight * Flat(s, Layer.Rough, x, 16);
 
@@ -108,8 +113,8 @@ public sealed class Land(ulong seed)
 
     private bool IsGround(Survey s, int x, int row, float ground) => row - ground + s.OverhangReach * Solid(s, Layer.Overhang, x, row, 32, 22) >= 0;
 
-    /// <summary>So one dimension has both its plains and its mountains: 0.3 where it is calm, up to 1.7 where it isn't.</summary>
-    private float Wildness(Survey s, int x) => 0.3f + 1.4f * Step(-0.45f, 0.5f, Flat(s, Layer.Region, x, 512));
+    /// <summary>So one dimension has both its plains and its mountains: 0.3 where it is calm, up to 1.5 where it isn't.</summary>
+    private float Wildness(Survey s, int x) => 0.3f + 1.2f * Step(-0.45f, 0.5f, Flat(s, Layer.Region, x, 512));
 
     /// <summary>Fills in raw rock and returns the first solid row. With enough crags the face leans out over itself.</summary>
     private int Shape(Survey s, int x, float ground, int reach, Span<Tile> tiles)
@@ -207,15 +212,24 @@ public sealed class Land(ulong seed)
         var plot = x / TreeSpacing;
         if (x % TreeSpacing != (int)(Noise.Unit(seed, plot, 501) * (TreeSpacing - 1)) || earth < 1) return;
         if (Noise.Unit(seed, plot, 502) > s.Growth || column[column.Surface] != Tile.Turf) return;
-        var kinds = s.TreeKind * 4;
-        var kind = Math.Min((int)kinds, 3);
-        column.TreeKind = (byte)(kinds - kind > Noise.Unit(seed, plot, 503) ? kind + 1 : kind);
+        var kind = (int)s.TreeKind;
+        column.TreeKind = (byte)(s.TreeKind - kind > Noise.Unit(seed, plot, 503) ? (kind + 1) % TreeKinds : kind);
         var tall = 4 + (int)(Noise.Unit(seed, plot, 504) * 6);
         for (var row = column.Surface - 1; row >= column.Surface - tall; row--)
         {
             if (column[row] != Tile.Air) break;
             column.Set(row, Tile.Trunk);
         }
+    }
+
+    /// <summary>Several ranges of hills on top of each other, as much of each as the dimension has.</summary>
+    private float Heaped(Survey s, Layer layer, int x, int length)
+    {
+        var height = 0f;
+        var shares = s.Shares(layer);
+        for (var n = 0; n < shares.Length; n++)
+            height += shares[n] * Noise.At(seed + (ulong)layer * 7919 + (ulong)n * 104729, (float)x / length, 0.4f, Width / length);
+        return height;
     }
 
     private float Flat(Survey s, Layer layer, int x, int length) =>

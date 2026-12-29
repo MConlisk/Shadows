@@ -40,7 +40,7 @@ internal sealed class SlowLink(ILink link, Func<int> ticks) : ILink
 /// <summary>A host and some guests around one table, all moved by the same clock.</summary>
 internal sealed class Table : IDisposable
 {
-    public static readonly DimensionId Middle = DimensionId.Parse("7772-7987-7777");
+    public static readonly DimensionId Middle = DimensionId.Parse("3E42-1351-0644");
 
     private readonly List<(Guest Guest, SlowLink? Link)> _guests = [];
     private readonly List<Identity> _keys = [];

@@ -58,14 +58,13 @@ internal sealed class Controls(Input input)
         var arrows = busy != Busy.Choosing;
         // Wire goes on with the left button and off with the right. Everything else is the other way about.
         var isWiring = Held.Item == Item.Cutter;
-        var turn = (input.Down(Keys.R) ? 1 : 0) - (input.Down(Keys.F) ? 1 : 0);
         return new Intent
         {
             Walk = (input.Down(Keys.D) || (arrows && input.Down(Keys.Right)) ? 1 : 0) - (input.Down(Keys.A) || (arrows && input.Down(Keys.Left)) ? 1 : 0),
             Run = input.Down(Keys.LeftShift, Keys.RightShift) && arrows,
             Jump = input.Down(Keys.Space, Keys.W) || (arrows && input.Down(Keys.Up)),
             Down = input.Down(Keys.S) || (arrows && input.Down(Keys.Down)),
-            Turning = turn == 0 ? null : new Turning(Dial, turn),
+            Turning = input.Down(Keys.R) ? Dial : null,
             Dig = (isWiring ? input.Right : input.Left) && !Held.Fights ? Aim : null,
             Strike = input.Left && Held.Fights ? Aim : null,
             // You lay a row of squares by holding the button, but set the claim stone down once.

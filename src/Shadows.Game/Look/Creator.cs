@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Shadows.Core.Dimensions;
+using Shadows.Core.Generation;
 using Shadows.Core.Play;
 using Shadows.Core.Worlds;
 using Shadows.Game.Hands;
@@ -127,7 +128,7 @@ internal sealed class Creator(SpriteBatch batch, Sheet sheet, Pen pen, People pe
         var ground = place.Bottom - Ground;
         DrawBackdrop(place, ground, p);
         batch.Draw(sheet.Texture, new Rectangle(place.X + 24, place.Y + 18, 36, 36), Sheet.Disc, new Color(255, 244, 214) * (0.85f - 0.6f * p.HazeDepth));
-        var kind = Math.Clamp((int)MathF.Round(journey.Here.Share(Dial.Trees) * 4), 0, 4);
+        var kind = Land.TreesOf(journey.Here);
         for (var n = 1; n <= 4; n++) batch.Draw(sheet.Texture, new Rectangle(place.X + 24, ground - 16 * n, 16, 16), Sheet.Trunk((uint)n), Color.White);
         DrawWithin(place, new Rectangle(place.X + 32 - Sheet.CrownWide, ground - 132, 2 * Sheet.CrownWide, 2 * Sheet.CrownTall), Sheet.Crown(kind, 1), p.Leaf);
 

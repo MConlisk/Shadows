@@ -121,7 +121,8 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li><b>Make a work bench.</b> With 12 wood, press <kbd>T</kbd>. Choose the bench on your belt and right click the ground to set it down.</li>
   <li><b>Make a wooden pick</b> for 9 wood: stand near the bench and press <kbd>T</kbd> again. Then dig some stone. You don’t have to choose tools: the best one you have is used by itself.</li>
   <li><b>Upgrade the bench.</b> Stand near it, press <kbd>T</kbd> and then <kbd>U</kbd>. For 6 wood and 20 stone it makes stone tools, and a stone pick breaks copper.</li>
-  <li><b>Go looking for somewhere to live.</b> Hold <kbd>R</kbd> or <kbd>F</kbd> while you walk, and the land ahead changes. Let go when you like what you see, and walk on until you are all the way in.</li>
+  <li><b>Go looking for somewhere to live.</b> Hold <kbd>R</kbd> while you walk, and the land ahead changes. Let go when you like what you see, and walk on until you are all the way in.</li>
+  <li><b>Take a snapshot of it.</b> Press <kbd>F</kbd> and then <kbd>N</kbd>. Now you can come straight back here from anywhere.</li>
   <li><b>Claim it.</b> Press <kbd>C</kbd> to take out your claim stone, and right click where you want it. The green lights show how far your land will reach.</li>
   <li><b>Build a house</b> around the stone, with a door and a chest. From now on you wake here if you fall, and <kbd>B</kbd> shows the way back.</li>
 </ol>
@@ -139,7 +140,8 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td><kbd>Shift</kbd></td><td>run</td></tr>
 <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>up and down a ladder</td></tr>
 <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>choose a dial</td></tr>
-<tr><td><kbd>R</kbd> <kbd>F</kbd></td><td>hold while walking, to turn the dial up or down and walk through shadow</td></tr>
+<tr><td><kbd>R</kbd></td><td>hold while walking, to turn the dial and walk through shadow: right is counterclockwise, left is clockwise</td></tr>
+<tr><td><kbd>F</kbd></td><td>your snapshots, to take one or to step into one</td></tr>
 <tr><td>Left click</td><td>dig, or swing the weapon in your hand</td></tr>
 <tr><td>Right click</td><td>build with what is in your hand. On a chest, a button or a machine, use it</td></tr>
 <tr><td><kbd>1</kbd> to <kbd>9</kbd>, <kbd>0</kbd>, wheel</td><td>choose what is in your hand. The number of what you hold already puts it away, to dig</td></tr>
@@ -164,12 +166,12 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 
 <section id="screen">
 <h2>What the screen shows</h2>
-<figure><img src="together.png" width="1280" height="720" alt="The game: twelve dials along the top, health and the combination at the lower left, the belt along the bottom" /><figcaption>Rowan’s house. Sorrel is fighting a tusker. Rowan is two clicks away in shadow, so you can see through them.</figcaption></figure>
+<figure><img src="together.png" width="1280" height="720" alt="The game: twelve dials along the top, health and how far it is to town at the lower left, the belt along the bottom" /><figcaption>Rowan’s house. You are here with Sorrel, and a tusker is after you. Rowan is two clicks away in shadow, so you can see through them.</figcaption></figure>
 <ul>
-  <li><b>Along the top</b> are the twelve dials. The one you have chosen is gold, and its setting is named below.</li>
-  <li><b>Under the dials,</b> while <kbd>B</kbd> is on, is how far to turn each one: <b>+3</b> is three up, <b>-2</b> two down, and <b>=</b> is right already.</li>
+  <li><b>Along the top</b> are the twelve dials. The one you have chosen is gold. Below it is what it is set to, with what is one click to the left and one click to the right.</li>
+  <li><b>Under the dials,</b> while <kbd>B</kbd> is on, is which way to walk with each one: <b>3 &gt;</b> is three clicks to the right, <b>&lt; 2</b> two to the left, and <b>=</b> is right already.</li>
   <li><b>At the lower left</b> is your health in red. The thin line under it fills as you load up. Beside them is whose land you are on.</li>
-  <li><b>Below that</b> is the combination of the dimension you are in. If another number is over it, that is what you are walking into.</li>
+  <li><b>Below that</b> is how many clicks you are from town. If there is another line over it, that is where you are walking into.</li>
   <li><b>Along the bottom</b> are the ten things to hand, with the name of what you hold above them.</li>
   <li><b>On the left</b> are the jobs you have taken, and <b>on the right</b> anything waiting for you to decide.</li>
 </ul>
@@ -177,41 +179,60 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 
 <section id="shadow">
 <h2>Walking through shadow</h2>
-<p>Every dimension is a combination of twelve dials, with sixteen notches each: 0 to 9, then A to F. That makes about 281 trillion dimensions, and each is a real place that is the same for everyone who opens it.</p>
-<p>To travel, choose a dial with <kbd>Q</kbd> and <kbd>E</kbd>, and hold <kbd>R</kbd> or <kbd>F</kbd> while you walk.</p>
+<p>Every dimension is a combination of twelve dials. Each is a circle with sixteen numbers on it, like the face of a clock. That makes about 281 trillion dimensions, and each is a real place that is the same for everyone who finds it.</p>
+<p>To travel, choose a dial with <kbd>Q</kbd> and <kbd>E</kbd>, and hold <kbd>R</kbd> while you walk:</p>
+<ul>
+  <li><b>Walk to the right</b> and the dial turns counterclockwise. Its number goes down, and from 1 it goes round to 16.</li>
+  <li><b>Walk to the left</b> and it turns clockwise. Its number goes up.</li>
+</ul>
+<p>Dials turn one at a time, and only by walking. You can’t set them to a combination and be there.</p>
+<h3>How it works</h3>
 <ul>
   <li><b>Nothing changes while you look at it.</b> The new dimension begins past the edge of what is in view, and you walk into it. For a while you may see several side by side.</li>
-  <li><b>You have to keep walking somewhere new.</b> A dial turns one notch for every 12 squares that come into view. Pacing up and down does nothing.</li>
-  <li><b>Let go to stay.</b> Walk without <kbd>R</kbd> or <kbd>F</kbd> and you stay in one dimension, to explore, dig and build.</li>
+  <li><b>A click takes 12 squares.</b> Walk back the way you came and you are back where you were, so pacing up and down does nothing.</li>
+  <li><b>Let go to stay.</b> Walk without <kbd>R</kbd> and you stay in one dimension, to explore, dig and build.</li>
   <li><b>One click changes little.</b> The ground moves by about a square. Forty clicks away you wouldn’t know it.</li>
   <li><b>Claimed land is closed to shadow.</b> A change waits for the far side of it. The town is the same.</li>
 </ul>
 <figure><img src="clicks.png" width="1200" height="980" alt="The same stretch of land in five dimensions, more and more unlike the first" /><figcaption>The same land, and then 1, 4, 12 and 40 clicks away.</figcaption></figure>
+<h3 id="snapshots">Snapshots</h3>
+<p>Press <kbd>F</kbd> to see your snapshots, and <kbd>N</kbd> to take one of where you are. Click one to step into it. Stand still for three seconds, and you are where you took it.</p>
+<figure><img src="album.png" width="1280" height="720" alt="Six snapshots, each a small picture of a place, with how far it is from town" /></figure>
+<ul>
+  <li><b>You start with one of the town.</b> However lost you are, it takes you back. It can’t be thrown away.</li>
+  <li>You can have twelve. Press <kbd>Delete</kbd> twice, or right click twice, to throw one away.</li>
+  <li>They cost nothing, and you keep them when you fall.</li>
+  <li>If you move or are hurt before you are through, you stay where you are. In a fight, walk into shadow instead.</li>
+  <li>If the place is on somebody else’s land by now, you are put down just outside it.</li>
+</ul>
+<h3>The town and the darkness</h3>
+<p>The town is at the top of every dial, at number 1 on all twelve. With every click you are further from it, until a dial is half way round. Go on past that, and you are on your way back up.</p>
+<p>At the bottom, at 9 on all twelve, is where the darkness lives. It is 96 clicks from town, and nowhere is further. The nearer you come to it the darker it is, the stronger the beasts are, and the more gold and crystal there is in the ground.</p>
 <h3>Finding your way back</h3>
-<p>Press <kbd>B</kbd>. The numbers under the dials lead home, or to town if you press it again, and at the lower right is how far to walk once you are there. A dimension is 4,096 squares round and joins up with itself, so you can’t fall off the end.</p>
-<p>To meet a friend, or to find a place again, all you need is its combination. The town is <code>3802-7987-7777</code>. <b>Think before you tell anyone yours:</b> the combination is all that keeps strangers from your door.</p>
+<p>Press <kbd>B</kbd>. What is under the dials leads home, or to town if you press it again, and at the lower right is how far to walk once you are there. A dimension is 4,096 squares round and joins up with itself, so you can’t fall off the end.</p>
+<p>To meet a friend somewhere, ask for the twelve numbers on their dials, and walk until yours are the same. <b>Think before you tell anyone yours:</b> those numbers are all that keeps strangers from your door.</p>
 <h3>People in other dimensions</h3>
 <p>You can see people and beasts up to four clicks away, fainter with each click. You can’t touch them and they can’t touch you until you are in the same dimension.</p>
 </section>
 
 <section id="dials">
 <h2>The twelve dials</h2>
-<p>They are in the order they are written in a combination.</p>
+<p>They are in the order they have on the screen. On each one the town is at 1 and the darkness at 9.</p>
 <div class="wide"><table id="dial-table">
-<thead><tr><th>Dial</th><th>At 0</th><th>At F</th><th>Turn it to find</th></tr></thead>
+<thead><tr><th>Dial</th><th>At 1</th><th>At 5</th><th>At 9</th><th>At 13</th><th>Turn it to find</th></tr></thead>
 <tbody>
-<tr><td>Light</td><td>high noon</td><td>starlight</td><td>tuskers at 7 or less, gloamhounds at 8 or more. The sun is up at 7 or less, for solar panels</td></tr>
-<tr><td>Air</td><td>blind haze</td><td>drifting land</td><td>husks at 3 or less, islands in the sky from about C</td></tr>
-<tr><td>Grass</td><td>green</td><td>olive</td><td>the color you like, by way of blue, violet, red and gold</td></tr>
-<tr><td>Trees</td><td>oak</td><td>crystal</td><td>pine, bare trees, giant mushrooms and crystal</td></tr>
-<tr><td>Growth</td><td>open plain</td><td>wildwood</td><td>wood, and lampmoths at 8 or more</td></tr>
-<tr><td>Hills</td><td>flat</td><td>roof of the world</td><td>level ground to build on, or mountains</td></tr>
-<tr><td>Crags</td><td>smooth</td><td>shattered</td><td>cliffs and overhangs</td></tr>
-<tr><td>Caves</td><td>solid</td><td>honeycomb</td><td>ways down, and skitters</td></tr>
-<tr><td>Water</td><td>desert</td><td>sea</td><td>sand, and somewhere for a water wheel</td></tr>
-<tr><td>Soil</td><td>bare rock</td><td>bottomless</td><td>stone near the top when low, earth when high</td></tr>
-<tr><td>Stone</td><td>slate</td><td>marble</td><td>the color of rock you want to build with</td></tr>
-<tr><td>Ore</td><td>coal</td><td>crystal</td><td>coal and copper when low, silver, gold and crystal when high</td></tr>
+<tr><td>Light</td><td>noon</td><td>sunset</td><td>no light at all</td><td>sunrise</td><td>tuskers by day and gloamhounds by night. The sun is up from 13 round to 5, for solar panels</td></tr>
+<tr><td>Air</td><td>clear</td><td>drifting land</td><td>thick haze</td><td>haze</td><td>islands in the sky, most at 5, and husks in the haze, 8 to 12</td></tr>
+<tr><td>Grass</td><td>green</td><td>blue</td><td>ash</td><td>amber</td><td>the color you like</td></tr>
+<tr><td>Trees</td><td>oak</td><td>pine, some bare</td><td>cap and bare</td><td>crystal, some cap</td><td>pine at 4, bare trees at 7, giant mushrooms at 10 and crystal at 14</td></tr>
+<tr><td>Growth</td><td>copses</td><td>deep forest</td><td>woodland</td><td>lone trees</td><td>wood, most at 6. There are lampmoths from 3 to 9</td></tr>
+<tr><td>Hills</td><td>low hills</td><td>mountains</td><td>mountains</td><td>low hills</td><td>mountains, highest at 7, or level ground to build on at 15</td></tr>
+<tr><td>Crags</td><td>soft</td><td>rough</td><td>overhangs</td><td>bluffs</td><td>cliffs and overhangs, most at 10</td></tr>
+<tr><td>Caves</td><td>caves</td><td>hollow</td><td>warrens</td><td>few caves</td><td>ways down and skitters, most at 6</td></tr>
+<tr><td>Water</td><td>lakes</td><td>desert</td><td>lakes</td><td>sea</td><td>the sea at 13 and desert at 5, or somewhere for a water wheel</td></tr>
+<tr><td>Soil</td><td>deep</td><td>deep</td><td>shallow</td><td>shallow</td><td>deep earth at 3, or stone near the top at 11</td></tr>
+<tr><td>Stone</td><td>greystone</td><td>greenstone</td><td>black glass</td><td>red sandstone</td><td>the color of rock you want to build with</td></tr>
+<tr><td>Ore</td><td>coal and copper</td><td>iron and silver</td><td>gold and crystal</td><td>iron and silver</td><td>metal: the nearer to 9, the rarer</td></tr>
 </tbody></table></div>
 </section>
 
@@ -419,11 +440,11 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <div class="wide"><table id="beast-table">
 <thead><tr><th>Beast</th><th>Where</th><th>Leaves</th><th>Health</th><th>Hits for</th></tr></thead>
 <tbody>
-<tr><td>tusker</td><td>in the open, Light 7 or less. It charges in a straight line, so step aside</td><td>3 hide</td><td>44</td><td>13</td></tr>
+<tr><td>tusker</td><td>in the open by day, 13 to 5 on Light. It charges in a straight line, so step aside</td><td>3 hide</td><td>44</td><td>13</td></tr>
 <tr><td>skitter</td><td>in caves. Small and quick</td><td>1 shell</td><td>20</td><td>8</td></tr>
-<tr><td>lampmoth</td><td>in the open, Growth 8 or more. It flies</td><td>2 glow dust</td><td>18</td><td>7</td></tr>
-<tr><td>gloamhound</td><td>in the open, Light 8 or more. Fast, and it leaps</td><td>2 hide</td><td>30</td><td>11</td></tr>
-<tr><td>husk</td><td>in the open where Air is 3 or less, and very deep down. Slow, and hard to stop</td><td>4 shell</td><td>80</td><td>20</td></tr>
+<tr><td>lampmoth</td><td>in thick woods, 3 to 9 on Growth. It flies</td><td>2 glow dust</td><td>18</td><td>7</td></tr>
+<tr><td>gloamhound</td><td>in the open by night, 6 to 12 on Light. Fast, and it leaps</td><td>2 hide</td><td>30</td><td>11</td></tr>
+<tr><td>husk</td><td>in thick haze, 8 to 12 on Air, and very deep down. Slow, and hard to stop</td><td>4 shell</td><td>80</td><td>20</td></tr>
 </tbody></table></div>
 <p>Those numbers are for near the town. Beasts get stronger with every click away from it: thirty clicks out they take twice as much to bring down.</p>
 <ul>
@@ -616,8 +637,10 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <p>The game doesn’t have any yet.</p>
 <h3>I can’t dig</h3>
 <p>If your weapon is out, press <kbd>X</kbd> to put it away. If the game says that the rock is too hard, you need a <a href="#build">better pick</a>, and enough skill to use it. In a normal world you can’t dig on anybody else’s land, or anywhere in town.</p>
-<h3>I hold R or F and nothing happens</h3>
-<p>You have to be walking, and toward land that isn’t in view yet. In town and on claimed land shadow waits until you are past the edge. A dial also stops at 0 and at F.</p>
+<h3>I hold R and nothing happens</h3>
+<p>You have to be walking, and keep going the same way: turning back turns the dial back. What changes is past the edge of what is in view. In town and on claimed land it waits until you are past the border.</p>
+<h3>I am lost</h3>
+<p>Press <kbd>F</kbd> and step into your snapshot of the town.</p>
 <h3>I can’t set down my claim stone</h3>
 <p>Walk on until one dimension is all you can see. It needs an open square on the ground or against a wall, away from the town and from other people’s land.</p>
 <h3>I am shut in on somebody’s land</h3>

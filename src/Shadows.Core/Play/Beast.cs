@@ -49,9 +49,10 @@ public static class Bestiary
             if (depth >= Deep) yield return BeastKind.Husk;
             yield break;
         }
-        yield return id[Dial.Light] < 8 ? BeastKind.Tusker : BeastKind.Gloamhound;
-        if (id[Dial.Growth] >= 8) yield return BeastKind.Lampmoth;
-        if (id[Dial.Air] < 4) yield return BeastKind.Husk;
+        yield return Sun.IsUp(id) ? BeastKind.Tusker : BeastKind.Gloamhound;
+        // In the thickest of the woods, and in the thickest of the haze.
+        if (id.Nearness(Dial.Growth, 5) >= 0.625f) yield return BeastKind.Lampmoth;
+        if (id.Nearness(Dial.Air, 9) >= 0.75f) yield return BeastKind.Husk;
     }
 
     /// <summary>How much stronger beasts are, the further from the town. Twice as hard to bring down thirty clicks out.</summary>

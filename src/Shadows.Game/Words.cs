@@ -41,7 +41,7 @@ internal static class Words
         NoticeKind.Made when ItemOf(n.A).AsTile?.IsBench() == true => $"Made {Some(ItemOf(n.A), n.B)}. Choose it on your belt and right click to set it down.",
         NoticeKind.Made => $"Made {Some(ItemOf(n.A), n.B)}.",
         NoticeKind.Upgraded => $"Your {Of((Station)n.A)} is now level {n.B}.",
-        NoticeKind.Dropped => $"All you carried is lying where you fell, in {n.Who}. Anyone can take it.",
+        NoticeKind.Dropped => $"All you carried is lying where you fell, in {(DimensionId.TryParse(n.Who, out var where) ? DialWords.Of(where) : n.Who)}. Anyone can take it.",
         NoticeKind.Found when n.A == 2 => "You can't carry any more. Put something down, or be stronger.",
         NoticeKind.Found => $"You pick up {(n.A == 1 ? "some of " : "")}{(n.Who == you ? "your" : $"{n.Who}'s")} things{(n.A == 1 ? ", all that you can carry" : "")}.",
         NoticeKind.Spilled => "You can't carry it all. The rest is at your feet: Z picks things up, I shows what you carry.",
@@ -61,6 +61,10 @@ internal static class Words
             1 => "There is no power for it. Nothing that is wired to it can run: a burner needs coal, and the others need wind, sun or water.",
             _ => $"There isn't power enough. All that is wired to it can make {n.B}, a lamp takes 1, and an elevator needs {Upkeep.Lift} to spare.",
         },
+        NoticeKind.Captured => $"Taken. You have {n.A} of {Album.Most} snapshots, and can step into any of them from anywhere: press F.",
+        NoticeKind.AlbumFull => $"You have {Album.Most} snapshots, and that is all you can have. Throw one away to take another.",
+        NoticeKind.LookedAway => "You looked away. To step into a snapshot, stand still until you are there.",
+        NoticeKind.Barred => $"The place in that snapshot is {n.Who}'s land now. You are just outside it.",
         NoticeKind.NoFuel => $"The cart hasn't the coal to come. It needs {n.A} more: right click the cart to put it in.",
         NoticeKind.Noticing => (Part)n.A switch
         {
@@ -337,7 +341,7 @@ internal static class Words
     {
         Idle.Covered => part == Part.SolarPanel ? "Something over it keeps the sun off." : "Something over it keeps the wind off.",
         Idle.TooLow => $"There is no wind so near the ground. It has to be {Upkeep.Windy} squares up.",
-        Idle.TooDark => $"The sun never comes up here. It does where Light is {Upkeep.LastDay} or less.",
+        Idle.TooDark => $"The sun never comes up here. It does in the upper half of the Light dial: {SunIsUp}.",
         Idle.Dry => "There is no water to turn it. It has to be in some, or right beside it.",
         Idle.Still => "Nothing is turning it. It needs a windmill on its wire: a wall spinner with sails, going round in the open.",
         _ when power is null => $"It has all it needs here, but it touches no wire. It would make {part.Power()}.",
@@ -438,17 +442,17 @@ internal static class Words
     /// <summary>Where something is found, as a dial to turn.</summary>
     public static string Where(Quest quest) => quest.Beast switch
     {
-        BeastKind.Tusker => "In the open, where Light is 7 or less.",
-        BeastKind.Gloamhound => "In the open, where Light is 8 or more.",
-        BeastKind.Lampmoth => "In the open, where Growth is 8 or more.",
-        BeastKind.Husk => "Where Air is 3 or less, or far below ground.",
+        BeastKind.Tusker => $"In the open, by day: {SunIsUp} on Light.",
+        BeastKind.Gloamhound => $"In the open, by night: {Number(Sun.UntilSunset + 1)} to {Number(-Sun.UntilSunset - 1)} on Light.",
+        BeastKind.Lampmoth => "In the thickest woods: 3 to 9 on Growth.",
+        BeastKind.Husk => "In thick haze, 8 to 12 on Air, or far below ground.",
         BeastKind.Skitter => "In caves, anywhere.",
         _ => quest.Tile switch
         {
-            Tile.Wood => "Cut trees. Turn Growth up to find more.",
+            Tile.Wood => "Cut trees. There are most where Growth is at 6.",
             Tile.Stone => "Under the soil, anywhere.",
-            Tile.Sand => "By water. Turn Water up to find more.",
-            _ => "Underground. Turn Ore up to find more.",
+            Tile.Sand => "By water. There is most where Water is at 13.",
+            _ => "Underground. The rarer it is, the nearer Ore has to be to 9.",
         },
     };
 
@@ -465,8 +469,11 @@ internal static class Words
         "A bench can be bettered where it stands, and dug up and carried off without losing a thing. Stone needs coal to be made better, and so does every metal.",
         "A chest on your own land opens only to you and your team. Put two side by side and they're one big one. Out in the wild, anybody can help themselves.",
         "Each metal breaks the next one down: stone for copper, copper for iron, iron for silver, silver for gold, and gold for crystal.",
-        "Twelve dials, sixteen notches each. Hold a dial and walk and it turns, but only past the edge of what you can see. Nothing changes while you look at it.",
-        "Remember your combination. It is the only way back, and the only thing between your door and everyone else.",
+        "Twelve dials, sixteen ticks each, and one turns at a time. Hold it and walk: right takes it counterclockwise, left takes it clockwise. Walk back the way you came and you're back where you were.",
+        "Nothing changes while you look at it. A dial turns all the same, but only the land past the edge of what you can see goes with it.",
+        "You can't set the dials to a place you'd like to be. You walk there, or you step into a snapshot of it. So before you leave anywhere worth coming back to, press F and take one. You have one of this town already.",
+        "This town is at the top of every dial. Go down either side and you're leaving us, until you're half way round. Go on past that and you're on your way back up.",
+        "At the bottom of every dial, nine on all twelve, is where the darkness lives. The nearer you come to it, the darker and the richer the land, and the worse what walks there. Somebody will have to stop it one day.",
         "Two claim stones side by side hold as much as both. Press P and find somebody to team up with. Set yours to the east of theirs and the land grows east, to the west and it grows west.",
         "Dig up grass and you'll find tough stems in it. Wind copper round those and that's wire. It takes a builder to lay it, and a builder to see it.",
         "A builder can hang a platform on a track and ride it, swing a bridge down and turn a gate edge on. Wire them all to one button, or to something that watches for you.",
@@ -486,8 +493,22 @@ internal static class Words
         _ => anyTaken ? "Shelves won't fill themselves. What have you got?" : "We are short of everything. Pick something you can carry.",
     };
 
+    /// <summary>The numbers on the Light dial between which the sun is up.</summary>
+    private static string SunIsUp => $"{Number(-Sun.UntilSunset)} to {Number(Sun.UntilSunset)}";
+
+    private static int Number(int notch) => DialWords.Number(notch);
+
     /// <summary>What to hold down to reach a row of the belt.</summary>
     public static string KeyFor(int row) => row switch { 0 => "Shift", 1 => "Ctrl", 2 => "Alt", _ => "" };
+
+    /// <summary>Where in all of shadow a dimension is.</summary>
+    public static string Whereabouts(DimensionId id) =>
+        id == DimensionId.Top ? "the town's dimension" : id == DimensionId.Bottom ? "where the darkness lives" : $"{Count(id.ClicksTo(DimensionId.Top), "click")} from town";
+
+    /// <summary>What to call a snapshot: whose land it is on if it is theirs, and otherwise what it is like there.</summary>
+    /// <param name="isTheirs">It is on land of their own, or their team's.</param>
+    public static string Of(Snapshot snapshot, Town town, bool isTheirs) =>
+        town.Covers(snapshot.Dimension, snapshot.X) ? "the town" : isTheirs ? "your stronghold" : $"{DialWords.Of(Dial.Grass, snapshot.Dimension[Dial.Grass])}, {DialWords.Of(Dial.Light, snapshot.Dimension[Dial.Light])}";
 
     public static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
 }

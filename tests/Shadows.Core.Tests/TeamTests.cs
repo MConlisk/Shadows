@@ -239,7 +239,7 @@ public class TeamTests
                 for (var left = Math.Abs(by); left > 0; left--)
                 {
                     at += Math.Sign(by);
-                    curtain.Follow(at, way == 0 ? null : new Turning(Dial.Grass, way));
+                    curtain.Follow(at, way == 0 ? null : Dial.Grass);
                     for (var c = at - Curtain.Reach; c < at + Curtain.Reach; c++) Assert.False(claims.Cuts(curtain.At(c), c, curtain.At(c + 1), c + 1), $"cut at {c}, standing at {at}");
                 }
         }, iter: 200);

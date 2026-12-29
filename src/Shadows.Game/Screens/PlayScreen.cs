@@ -53,6 +53,7 @@ internal sealed class PlayScreen : IScreen
             return _shell.Input.Tapped(Keys.Escape) ? new TitleScreen(_shell, _sitting.Leave()) : this;
         if (!_begun) Begin(guest);
         Stage.PackPanel.Know(guest.Belt);
+        Stage.AlbumPanel.Know(lands, s => guest.Claims.At(s.Dimension, s.X) is { } land && journey.IsTheirs(land));
         Stage.TeamPanel.Know(guest.Company, Home(guest) is { } at ? guest.Claims.StrongholdOf(at.Holder) : null);
 
         if (_draft is not null) Type(guest);
@@ -75,7 +76,7 @@ internal sealed class PlayScreen : IScreen
             else if (_shell.Input.Tapped(Keys.Enter)) _draft = "";
             // With a wire cutter in hand, that is for taking up wire.
             else if (_shell.Input.RightClicked && _controls.Held.Item != Item.Cutter) TryUse(guest, journey, Stage.View.SpotAt(_shell.Input.Mouse));
-            foreach (var (key, opens) in new (Keys, IPanel)[] { (Keys.T, Stage.Workshop), (Keys.I, Stage.PackPanel), (Keys.K, Stage.CharacterPanel), (Keys.P, Stage.TeamPanel) })
+            foreach (var (key, opens) in new (Keys, IPanel)[] { (Keys.T, Stage.Workshop), (Keys.I, Stage.PackPanel), (Keys.K, Stage.CharacterPanel), (Keys.P, Stage.TeamPanel), (Keys.F, Stage.AlbumPanel) })
             {
                 if (!_shell.Input.Tapped(key) || journey.Fallen > 0) continue;
                 var wasOpen = opens.IsOpen;
@@ -130,7 +131,7 @@ internal sealed class PlayScreen : IScreen
         var home = Home(guest);
         Stage.Hud.Draw(journey, view, new HudState
         {
-            Dial = _controls.Dial, Turning = _want.Turning, Belt = guest.Belt, Row = _controls.Row, Held = _controls.Held, Place = _controls.PlaceInHand(guest.Belt), Mode = guest.Mode, Panel = Panel, Chest = journey.Opened is null ? null : Stage.ChestPanel, Quests = guest.Quests,
+            Dial = _controls.Dial, IsTurning = _want.Turning is not null, Lands = lands, Belt = guest.Belt, Row = _controls.Row, Held = _controls.Held, Place = _controls.PlaceInHand(guest.Belt), Mode = guest.Mode, Panel = Panel, Chest = journey.Opened is null ? null : Stage.ChestPanel, Quests = guest.Quests,
             Goal = _guide switch
             {
                 Guide.Home when home is not null => new Goal("Home", home.Dimension, home.X),
@@ -238,6 +239,15 @@ internal sealed class PlayScreen : IScreen
             if (with is not null) guest.TeamUp(with);
             if (without is not null) guest.PartWith(without);
         }
+        else if (panel is AlbumPanel album)
+        {
+            var (isTaken, into, away) = album.Step(_shell.Input, Stage.View, journey);
+            if (isTaken) guest.Capture();
+            if (away is { } gone) guest.Discard(gone);
+            if (into is not { } which) return;
+            panel.Close();
+            guest.LookInto(which);
+        }
         else if (panel is PackPanel pack)
         {
             var (item, count, belt) = pack.Step(_shell.Input, Stage.View, journey);
@@ -276,7 +286,7 @@ internal sealed class PlayScreen : IScreen
     private void TurnGuide(Guest guest)
     {
         _guide = _guide switch { Guide.Off when Home(guest) is not null => Guide.Home, Guide.Off or Guide.Home => Guide.Town, _ => Guide.Off };
-        Say(_guide switch { Guide.Home => "The numbers under the dials lead home.", Guide.Town => "The numbers under the dials lead to town.", _ => "The way is hidden." });
+        Say(_guide switch { Guide.Home => "The arrows under the dials lead home: which way to walk, and how many clicks.", Guide.Town => "The arrows under the dials lead to town: which way to walk, and how many clicks.", _ => "The way is hidden." });
     }
 
     private void Converse(Guest guest, Journey journey, Town town)

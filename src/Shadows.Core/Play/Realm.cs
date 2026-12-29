@@ -73,6 +73,14 @@ public enum NoticeKind : byte
     NoPower,
     /// <summary>You pressed a button, and a cart hasn't the coal to come. A: how much more it needs.</summary>
     NoFuel,
+    /// <summary>You took a snapshot. A: how many you have now.</summary>
+    Captured,
+    /// <summary>You have as many snapshots as anyone can.</summary>
+    AlbumFull,
+    /// <summary>You moved, or were hurt, before you were through the snapshot you were looking into.</summary>
+    LookedAway,
+    /// <summary>You are through a snapshot, but outside the land that the place in it is on now. Who: whoever's that is.</summary>
+    Barred,
 }
 
 /// <summary>How someone stands with you.</summary>
@@ -106,7 +114,7 @@ public sealed class Traveller
 }
 
 /// <summary>What is kept of a player between visits.</summary>
-internal sealed record Remembered(string Key, string Name, DimensionId Here, double X, double Feet, double Health, IReadOnlyList<(Item Item, int Count)> Pack, int Finished, IReadOnlyList<(Quest Quest, int Slain)> Quests, CharacterState Character = default, Belt? Belt = null);
+internal sealed record Remembered(string Key, string Name, DimensionId Here, double X, double Feet, double Health, IReadOnlyList<(Item Item, int Count)> Pack, int Finished, IReadOnlyList<(Quest Quest, int Slain)> Quests, CharacterState Character = default, Belt? Belt = null, IReadOnlyList<Snapshot>? Snapshots = null);
 
 public enum Entry
 {
@@ -222,6 +230,7 @@ public sealed class Realm
             character.TryRestore(r.Character);
             journey = new Journey(clean, Lands, Claims, r.Here, r.X, r.Feet, pack, r.Health, Chests, character);
             quests.Restore(r.Finished, r.Quests);
+            journey.Album.Restore(r.Snapshots ?? []);
         }
         else
         {
@@ -255,7 +264,7 @@ public sealed class Realm
     {
         var (id, x) = Arrivals ?? (Town.Dimension, Town.Middle);
         return t.Journey.Here == id && Math.Abs(Land.Between(x, t.Journey.Body.X)) < 100 && t.Quests is { Finished: 0, Taken.Count: 0 }
-            && Claims.Of(t.Name) is null && t.Journey.Team.Count == 0 && Gifts.Count == 0 && t.Journey.Pack.Counts.Count == 0 && t.Journey.Character is { Experience: 0, Class: CharacterClass.None };
+            && Claims.Of(t.Name) is null && t.Journey.Team.Count == 0 && t.Journey.Album.Taken.Count == 0 && Gifts.Count == 0 && t.Journey.Pack.Counts.Count == 0 && t.Journey.Character is { Experience: 0, Class: CharacterClass.None };
     }
 
     /// <summary>One tick of one player doing what they want.</summary>
@@ -287,6 +296,11 @@ public sealed class Realm
             if (on is not null && !Claims.IsTheirs(t.Name, on))
                 foreach (var robbed in _here.Where(o => Claims.IsTheirs(o.Name, on))) Told?.Invoke(robbed, new(NoticeKind.Robbed, t.Name));
         }
+        if (journey.Looked is var (arrived, barred))
+        {
+            if (!arrived) Told?.Invoke(t, new(NoticeKind.LookedAway));
+            else if (barred is not null) Told?.Invoke(t, new(NoticeKind.Barred, barred.Claims[0].Holder));
+        }
         Spill(t);
         if (journey.Swung is { } at) Strike(t, at);
     }
@@ -309,6 +323,23 @@ public sealed class Realm
     public void Dress(Traveller t, Looks looks) => t.Journey.Character.Dress(looks);
 
     public void Arrange(Traveller t, Belt belt) => t.Belt = belt;
+
+    /// <summary>Takes a snapshot of where someone is.</summary>
+    public void Capture(Traveller t)
+    {
+        if (t.Journey.Fallen > 0) return;
+        var isTaken = t.Journey.TryCapture();
+        Told?.Invoke(t, isTaken ? new(NoticeKind.Captured, A: t.Journey.Album.All.Count) : new(NoticeKind.AlbumFull));
+    }
+
+    /// <summary>Has someone look into one of their snapshots. If nothing disturbs them they are soon in the place it shows.</summary>
+    public void LookInto(Traveller t, int which) => t.Journey.LookInto(which);
+
+    /// <summary>Throws one of someone's snapshots away. Whatever they were looking into, they look away.</summary>
+    public void Discard(Traveller t, int which)
+    {
+        if (t.Journey.Album.TryDiscard(which)) t.Journey.LookInto(null);
+    }
 
     /// <summary>Puts one of someone's points into an attribute.</summary>
     public void Raise(Traveller t, AttributeKind kind) => t.Journey.Character.TryRaise(kind);
@@ -634,5 +665,5 @@ public sealed class Realm
     private static Remembered Remember(Traveller t) => Remember(t, t.Journey.Fallen > 0 ? (t.Journey.WakesAt.Id, t.Journey.WakesAt.X + 0.5, t.Journey.WakesAt.Row) : (t.Journey.Here, t.Journey.Body.X, t.Journey.Body.Feet));
 
     private static Remembered Remember(Traveller t, (DimensionId Id, double X, double Feet) at) => new(t.Key, t.Name, at.Id, at.X, at.Feet,
-        t.Journey.Fallen > 0 ? t.Journey.Character.FullHealth : t.Journey.Health, t.Journey.Pack.List, t.Quests.Finished, [.. t.Quests.Taken], t.Journey.Character.State, t.Belt);
+        t.Journey.Fallen > 0 ? t.Journey.Character.FullHealth : t.Journey.Health, t.Journey.Pack.List, t.Quests.Finished, [.. t.Quests.Taken], t.Journey.Character.State, t.Belt, t.Journey.Album.Taken);
 }

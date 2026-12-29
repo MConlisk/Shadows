@@ -82,6 +82,9 @@ public class TownTests
         Assert.All(Enumerable.Range(Town.West - 30, Town.Wide + 60), x => Assert.True(lands.At(far, x).Raw.SequenceEqual(Any.Land.Raise(Any.Land.Survey(far), x).Raw)));
     }
 
+    /// <summary>Where the darkness lives, and as near to it as there is any day.</summary>
+    private static readonly DimensionId[] FarOff = [DimensionId.Bottom, DimensionId.Bottom.With(Dial.Light, Sun.UntilSunset)];
+
     [Fact]
     public void Offers_are_a_choice_that_stays_put_and_can_really_be_done() =>
         Gen.Select(Gen.String[Gen.Char.AlphaNumeric, 1, 12], Gen.Int[0, 60]).Sample((name, finished) =>
@@ -100,13 +103,9 @@ public class TownTests
                     // Nobody is asked for more than the weakest could bring.
                     Assert.True(offer.Beast is not null || offer.Count * ((Item)offer.Tile).Weight <= new Character().Carries);
                     // Whatever they ask to have hunted lives somewhere at least that far off.
-                    if (offer.Beast is { } beast) Assert.Contains(Far(offer.Far), id => id.ClicksTo(Town.Dimension) >= offer.Far && (Bestiary.LivingIn(id, 0).Contains(beast) || Bestiary.LivingIn(id, 200).Contains(beast)));
+                    if (offer.Beast is { } beast) Assert.Contains(FarOff, id => id.ClicksTo(Town.Dimension) >= offer.Far && (Bestiary.LivingIn(id, 0).Contains(beast) || Bestiary.LivingIn(id, 200).Contains(beast)));
                 }
             }
-
-            static IEnumerable<DimensionId> Far(int clicks) =>
-                from light in new[] { 0, 15 }
-                select Town.Dimension.With(Dial.Growth, 15).With(Dial.Light, light).With(Dial.Ore, Math.Min(15, clicks)).With(Dial.Stone, 15).With(Dial.Soil, 15).With(Dial.Water, 15).With(Dial.Trees, 15).With(Dial.Grass, 15);
         }, iter: 300);
 
     [Fact]

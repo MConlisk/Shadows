@@ -35,8 +35,8 @@ public class LandTests(ITestOutputHelper output)
     /// is what made it fail, something in the generator isn't rounding the same everywhere.
     /// </summary>
     [Theory]
-    [InlineData("7772-7987-7777", "CB1A80B8CD81583E")]
-    [InlineData("0F3A-C5F9-B2E8", "634A627643877FC1")]
+    [InlineData("3E42-1351-0644", "0151B5D359D17417")]
+    [InlineData("0F3A-C5F9-B2E8", "06FB4255ABE8F79D")]
     public void The_same_combination_is_the_same_land_everywhere_forever(string combination, string expected)
     {
         var survey = Any.Land.Survey(DimensionId.Parse(combination));
@@ -59,22 +59,31 @@ public class LandTests(ITestOutputHelper output)
     [Fact]
     public void One_click_never_leaves_your_neighbour_in_mid_air()
     {
-        var moves = Gen.Select(Any.Id, Any.Dial).Array[300].Single().AsParallel().SelectMany(p =>
+        var moves = Gen.Select(Any.Id, Any.Dial).Array[2000].Single().AsParallel().SelectMany(p =>
         {
             var (a, b) = (Any.Land.Survey(p.Item1), Any.Land.Survey(Any.Click(p.Item1, p.Item2)));
             return Enumerable.Range(0, 64).Select(n => Math.Abs(Any.Land.GroundRow(a, n * 64) - Any.Land.GroundRow(b, n * 64))).ToArray();
         }).Order().ToArray();
         output.WriteLine($"one click: half of columns move under {moves[moves.Length / 2]:0.0}, 99 in 100 under {moves[moves.Length * 99 / 100]:0.0}, the worst {moves[^1]:0.0}");
         Assert.True(moves[moves.Length * 99 / 100] < 5.5);
-        // Over four million clicks the worst single column moved 17.9, so this is a cliff that isn't there today.
+        // The worst single column of many thousands moved 14.6, so this is a cliff that isn't there today.
         Assert.True(moves[^1] < 20);
+    }
+
+    /// <summary>A dial joins up with itself, but the two ways round it are different country.</summary>
+    [Fact]
+    public void The_two_ways_round_a_dial_are_never_the_same_land()
+    {
+        foreach (var dial in new[] { Dial.Light, Dial.Grass, Dial.Hills, Dial.Stone })
+            for (var clicks = 2; clicks < DimensionId.HalfWay; clicks++)
+                Assert.True(Difference(Any.Middle.With(dial, clicks), Any.Middle.With(dial, DimensionId.Notches - clicks)) > 0.05, $"{dial} at {clicks} and at {DimensionId.Notches - clicks}");
     }
 
     [Fact]
     public void The_further_you_walk_through_shadow_the_stranger_the_ground()
     {
         var random = new Random(7);
-        var starts = Any.Id.Array[60].Single();
+        var starts = Any.Id.Array[240].Single();
         var by = new[] { 1, 4, 12, 40 }.Select(clicks => starts.Average(id => Difference(id, Stray(id, Math.Min(clicks, 40), random)))).ToArray();
         output.WriteLine(string.Join(", ", by.Select(d => $"{d:0.0}")));
         for (var n = 1; n < by.Length; n++) Assert.True(by[n] > by[n - 1] * 1.3, $"step {n}: {by[n - 1]:0.0} then {by[n]:0.0}");
@@ -87,7 +96,7 @@ public class LandTests(ITestOutputHelper output)
         // Light, Grass and Stone are colours, which are the client's business; the rest must move squares.
         foreach (var dial in Enum.GetValues<Dial>())
         {
-            var (low, high) = (Any.Land.Survey(Any.Middle.With(dial, 0)), Any.Land.Survey(Any.Middle.With(dial, 15)));
+            var (low, high) = (Any.Land.Survey(Any.Middle.With(dial, 0)), Any.Land.Survey(Any.Middle.With(dial, DimensionId.HalfWay)));
             var changed = Enumerable.Range(0, 40).Sum(n =>
             {
                 var (a, b) = (Any.Land.Raise(low, n * 100), Any.Land.Raise(high, n * 100));

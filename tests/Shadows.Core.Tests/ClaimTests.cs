@@ -64,7 +64,7 @@ public class ClaimTests
                 for (var left = Math.Abs(by); left > 0; left--)
                 {
                     at += Math.Sign(by);
-                    curtain.Follow(at, way == 0 ? null : new Turning(dial == 0 ? Dial.Light : Dial.Grass, way));
+                    curtain.Follow(at, way == 0 ? null : dial == 0 ? Dial.Light : Dial.Grass);
                     for (var x = at - Curtain.Reach; x < at + Curtain.Reach; x++)
                         Assert.False(claims.Cuts(curtain.At(x), x, curtain.At(x + 1), x + 1), $"cut between {x} and {x + 1}, standing at {at}");
                 }
@@ -81,11 +81,11 @@ public class ClaimTests
         {
             var claims = new ClaimBook();
             if (claimed) claims.Place("birch", Any.Middle, 100, 300);
-            var next = Any.Middle.Turn(Dial.Grass, 1);
+            var next = Any.Middle.Turn(Dial.Grass, -1);
             // Close enough that the claim's near half is already in sight, and settled, before the dial is touched.
             var curtain = new Curtain(next, 40, claims);
             var x = 40;
-            while (curtain.Heading != Any.Middle) curtain.Follow(--x, new Turning(Dial.Grass, -1));
+            while (curtain.Heading != Any.Middle) curtain.Follow(--x, Dial.Grass);
             // In at the front door, in the wrong dimension, and on until the dimension underfoot changes.
             while (curtain.At(x) == next && x < 300) curtain.Follow(++x, null);
             return x is > 76 and < 124;
@@ -101,7 +101,7 @@ public class ClaimTests
         claims.Place("birch", Any.Middle, 300, 300);
         var curtain = new Curtain(Any.Middle.Turn(Dial.Grass, 1), 0, claims);
         var x = 0;
-        while (curtain.Heading != Any.Middle) curtain.Follow(++x, new Turning(Dial.Grass, -1));
+        while (curtain.Heading != Any.Middle) curtain.Follow(++x, Dial.Grass);
         while (x < 300) curtain.Follow(++x, null);
         Assert.Equal(Any.Middle, curtain.At(300));
     }
@@ -156,7 +156,7 @@ public class ClaimTests
     public void You_cannot_claim_a_place_you_are_only_passing_through()
     {
         var (journey, _, claims, _) = Any.NewJourney();
-        for (var n = 0; n < 400 && journey.Curtain.IsWhole; n++) journey.Step(new Intent { Walk = 1, Jump = n % 40 < 12, Turning = new Turning(Dial.Grass, 1) }, Tick);
+        for (var n = 0; n < 400 && journey.Curtain.IsWhole; n++) journey.Step(new Intent { Walk = 1, Jump = n % 40 < 12, Turning = Dial.Grass }, Tick);
         for (var n = 0; n < 60 && journey.Claimed is null; n++)
         {
             var x = journey.Body.Column + 3;

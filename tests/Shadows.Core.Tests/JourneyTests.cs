@@ -23,7 +23,7 @@ public class JourneyTests(ITestOutputHelper output)
                 while (at != target)
                 {
                     at += Math.Sign(target - at);
-                    curtain.Follow(at, way == 0 ? null : new Turning(dial, way));
+                    curtain.Follow(at, way == 0 ? null : dial);
                     foreach (var x in before.Keys.Where(x => Math.Abs(x - at) > Curtain.Reach).ToList()) before.Remove(x);
                     foreach (var (x, was) in before) Assert.Equal(was, curtain.At(x));
                 }
@@ -47,7 +47,7 @@ public class JourneyTests(ITestOutputHelper output)
     public void Holding_a_dial_while_standing_still_does_nothing()
     {
         var (journey, _, _, _) = Any.NewJourney();
-        for (var n = 0; n < 600; n++) journey.Step(new Intent { Turning = new Turning(Dial.Grass, 1) }, Tick);
+        for (var n = 0; n < 600; n++) journey.Step(new Intent { Turning = Dial.Grass }, Tick);
         Assert.Equal(Any.Middle, journey.Curtain.Heading);
     }
 
@@ -55,20 +55,52 @@ public class JourneyTests(ITestOutputHelper output)
     public void Pacing_on_the_spot_does_nothing()
     {
         var curtain = new Curtain(Any.Middle, 0, new ClaimBook());
-        for (var n = 0; n < 500; n++) curtain.Follow(n % 2 * 5, new Turning(Dial.Grass, 1));
+        for (var n = 0; n < 500; n++) curtain.Follow(n % 2 * 5, Dial.Grass);
         Assert.Equal(Any.Middle, curtain.Heading);
     }
 
+    /// <summary>The owner's rule: walk to the right and the dial goes counterclockwise, walk to the left and it goes clockwise.</summary>
     [Fact]
-    public void Any_combination_can_be_dialled_by_walking() =>
+    public void Walking_right_turns_a_dial_counterclockwise_and_walking_left_turns_it_clockwise() =>
+        Gen.Select(Any.Id, Any.Dial, Gen.Int[1, 40]).Sample((id, dial, clicks) =>
+        {
+            var (right, left) = (new Curtain(id, 0, new ClaimBook()), new Curtain(id, 0, new ClaimBook()));
+            right.Follow(clicks * Curtain.ColumnsPerClick, dial);
+            left.Follow(-clicks * Curtain.ColumnsPerClick, dial);
+            Assert.Equal((id.Turn(dial, -clicks), id.Turn(dial, clicks)), (right.Heading, left.Heading));
+        });
+
+    [Fact]
+    public void Walking_back_the_way_you_came_takes_you_back_to_where_you_were() =>
+        Gen.Select(Any.Id, Any.Dial, Gen.Int[-300, 300].Array[1, 12]).Sample((id, dial, turns) =>
+        {
+            var curtain = new Curtain(id, 0, new ClaimBook());
+            foreach (var x in turns) curtain.Follow(x, dial);
+            curtain.Follow(0, dial);
+            Assert.Equal((id, 0f), (curtain.Heading, curtain.TowardNext));
+        });
+
+    [Fact]
+    public void Taking_hold_of_another_dial_starts_it_from_its_own_notch()
+    {
+        var curtain = new Curtain(Any.Middle, 0, new ClaimBook());
+        curtain.Follow(Curtain.ColumnsPerClick - 1, Dial.Grass);
+        curtain.Follow(2 * Curtain.ColumnsPerClick - 2, Dial.Light);
+        Assert.Equal(Any.Middle, curtain.Heading);
+        curtain.Follow(2 * Curtain.ColumnsPerClick - 1, Dial.Light);
+        Assert.Equal(Any.Middle.Turn(Dial.Light, -1), curtain.Heading);
+    }
+
+    [Fact]
+    public void Any_combination_can_be_reached_by_walking_one_dial_at_a_time() =>
         Gen.Select(Any.Id, Any.Id).Sample((from, to) =>
         {
             var curtain = new Curtain(from, 0, new ClaimBook());
-            var x = 0;
+            var (x, steps) = (0, 0);
             foreach (var dial in Enum.GetValues<Dial>())
-                while (curtain.Heading[dial] != to[dial]) curtain.Follow(++x, new Turning(dial, Math.Sign(to[dial] - curtain.Heading[dial])));
+                for (; curtain.Heading.WayTo(to, dial) is not 0 and var way; steps++) curtain.Follow(x -= Math.Sign(way), dial);
             Assert.Equal(to, curtain.Heading);
-            Assert.Equal(from.ClicksTo(to) * Curtain.ColumnsPerClick, x);
+            Assert.Equal(from.ClicksTo(to) * Curtain.ColumnsPerClick, steps);
             curtain.Follow(x + 2 * Curtain.Reach + 1, null);
             Assert.True(curtain.IsWhole);
         }, iter: 60);
@@ -110,7 +142,7 @@ public class JourneyTests(ITestOutputHelper output)
                         Walk = random.Next(-1, 2),
                         Run = random.Next(2) == 0,
                         Jump = random.Next(3) == 0,
-                        Turning = random.Next(2) == 0 ? new Turning((Dial)random.Next(12), random.Next(2) * 2 - 1) : null,
+                        Turning = random.Next(2) == 0 ? (Dial)random.Next(12) : null,
                         Dig = random.Next(2) == 0 ? spot : null,
                         Place = random.Next(3) == 0 ? spot : null,
                         Holding = journey.Pack.Counts.Keys.FirstOrDefault(),
@@ -190,16 +222,18 @@ public class JourneyTests(ITestOutputHelper output)
     }
 
     /// <summary>Plays like a person with only the keys: hold a dial, walk, hop when stuck, dig when still stuck.</summary>
-    private static double Travel(Journey journey, DimensionId to, int way)
+    /// <param name="last">Which way to go on, once every dial is where it should be, until it is all round them.</param>
+    private static double Travel(Journey journey, DimensionId to, int last)
     {
-        var (stuck, last, ticks) = (0, journey.Body.X, 0);
+        var (stuck, was, ticks) = (0, journey.Body.X, 0);
         while (journey.Here != to || !journey.Curtain.IsWhole)
         {
             Assert.True(++ticks < 60 * 240, $"stuck at {journey.Body.X:0} heading for {to} with {journey.Curtain.Heading}");
             var heading = journey.Curtain.Heading;
             var dial = Enum.GetValues<Dial>().Cast<Dial?>().FirstOrDefault(d => heading[d!.Value] != to[d.Value]);
-            stuck = Math.Abs(journey.Body.X - last) < 0.02 ? stuck + 1 : 0;
-            last = journey.Body.X;
+            var way = dial is { } turning ? -Math.Sign(heading.WayTo(to, turning)) : last;
+            stuck = Math.Abs(journey.Body.X - was) < 0.02 ? stuck + 1 : 0;
+            was = journey.Body.X;
             // Stairs: room overhead to rise into, then a step cut in the wall ahead.
             Spot? dig = null;
             if (stuck > 60)
@@ -211,8 +245,7 @@ public class JourneyTests(ITestOutputHelper output)
             }
             journey.Step(new Intent
             {
-                Walk = way, Run = true, Dig = dig, Jump = stuck is > 2 and < 60 || journey.Body.SpeedY < 0,
-                Turning = dial is { } d ? new Turning(d, Math.Sign(to[d] - heading[d])) : null,
+                Walk = way, Run = true, Dig = dig, Jump = stuck is > 2 and < 60 || journey.Body.SpeedY < 0, Turning = dial,
             }, Tick);
         }
         return ticks * Tick;

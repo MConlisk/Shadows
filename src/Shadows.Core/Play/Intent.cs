@@ -3,9 +3,6 @@ using Shadows.Core.Worlds;
 
 namespace Shadows.Core.Play;
 
-/// <summary>A dial being held, and which way it is pushed.</summary>
-public readonly record struct Turning(Dial Dial, int Way);
-
 /// <summary>What a player wants this instant. Everything a player can do goes through here, so a server can replay it.</summary>
 public readonly record struct Intent
 {
@@ -16,8 +13,8 @@ public readonly record struct Intent
     public bool Jump { get; init; }
     /// <summary>Climb down.</summary>
     public bool Down { get; init; }
-    /// <summary>Null to walk within a dimension. Set to walk through shadow.</summary>
-    public Turning? Turning { get; init; }
+    /// <summary>The dial to walk through shadow with, one at a time, or null to walk within a dimension. Which way it goes is up to which way they walk.</summary>
+    public Dial? Turning { get; init; }
     public Spot? Dig { get; init; }
     public Spot? Place { get; init; }
     /// <summary>Swing whatever is in hand toward here.</summary>

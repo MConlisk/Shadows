@@ -126,7 +126,7 @@ internal sealed class TeamPanel(Pen pen) : IPanel
         if (!isLeaving)
         {
             pen.Text($"{(home.Claims.Count == 1 ? "One claim stone holds" : $"{home.Claims.Count} claim stones hold")} {home.Wide} squares", x, y, Pen.Ink);
-            var combination = $"{home.Dimension}";
+            var combination = DialWords.Of(home.Dimension);
             pen.Text(combination, x + wide - pen.Width(combination), y, Pen.Quiet);
         }
         y += Line + 4;

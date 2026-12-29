@@ -5,7 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Shadows.Core/Shadows.Core.csproj" />
     <!-- For the manual, which has to call things what the game calls them. -->
-    <Compile Include="../../src/Shadows.Game/Words.cs" />
+    <Compile Include="../../src/Shadows.Game/Words.cs;../../src/Shadows.Game/DialWords.cs" />
     <None Include="../../docs/manual.html;../../docs/*.png" Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
     <Using Include="CsCheck" />

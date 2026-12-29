@@ -30,7 +30,9 @@ internal sealed record HudState
     /// <summary>What is in the open chest, if one is.</summary>
     public ChestPanel? Chest { get; init; }
     public required QuestLog Quests { get; init; }
-    public Turning? Turning { get; init; }
+    /// <summary>The chosen dial is being held, so it turns as they walk.</summary>
+    public bool IsTurning { get; init; }
+    public required Lands Lands { get; init; }
     public Goal? Goal { get; init; }
     public Conversation? Talk { get; init; }
     public IReadOnlyList<(string Who, string Words, float Fade)> Said { get; init; } = [];
@@ -45,7 +47,7 @@ internal sealed record HudState
 }
 
 /// <summary>The lock along the top, the belt along the bottom, and words when there is something to say.</summary>
-internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
+internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen, Pictures pictures)
 {
     private const int DialWide = 40, Line = 16;
 
@@ -62,6 +64,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
             return;
         }
         if (journey.Fallen > 0) DrawFallen(journey, view, s);
+        if (journey.Looking is var (which, left)) DrawLooking(journey.Album.All[Math.Min(which, journey.Album.All.Count - 1)], left, view, s, paletteOf);
         DrawLock(journey, view, s, dt);
         DrawPlace(journey, view, s);
         DrawBelt(journey, view, s, paletteOf);
@@ -92,29 +95,27 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
             var dial = (Dial)n;
             var x = left + n * DialWide;
             var chosen = dial == s.Dial;
-            var target = heading[dial] + (chosen && s.Turning is { } t ? t.Way * journey.Curtain.TowardNext * 0.8 : 0);
-            _rolls[n] = _rolled ? _rolls[n] + (target - _rolls[n]) * (1 - Math.Exp(-dt * 12)) : target;
+            // The short way round from where the mark is, or it would go back all the way from the last tick to the first.
+            var target = heading[dial] + (chosen && s.IsTurning ? journey.Curtain.TowardNext * 0.85 : 0);
+            var off = Math.IEEERemainder(target - _rolls[n], DimensionId.Notches);
+            _rolls[n] = _rolled ? _rolls[n] + off * (1 - Math.Exp(-dt * 12)) : target;
 
-            pen.Centred(dial.ToString(), x + DialWide / 2, 2, chosen ? Pen.Lit : Pen.Quiet, Pen.Small);
-            var window = new Rectangle(x + 9, 14, DialWide - 18, 18);
-            pen.Box(window.X - 1, window.Y - 1, window.Width + 2, window.Height + 2, chosen ? Pen.Lit : new Color(70, 72, 92));
-            pen.Box(window.X, window.Y, window.Width, window.Height, new Color(26, 26, 40));
-            // The notches either side peek in as the tumbler rolls.
-            var near = (int)Math.Round(_rolls[n]);
-            for (var notch = near - 1; notch <= near + 1; notch++)
-            {
-                if (notch is < 0 or >= DimensionId.Notches) continue;
-                var off = (notch - _rolls[n]) * -15;
-                var fade = (float)Math.Clamp(1 - Math.Abs(off) / 11, 0, 1);
-                if (fade > 0.02) pen.Centred($"{notch:X}", x + DialWide / 2, window.Y + 1 + (int)Math.Round(off), (chosen ? Pen.Lit : Pen.Ink) * fade);
-            }
+            pen.Centred(dial.ToString(), x + DialWide / 2, -1, chosen ? Pen.Lit : Pen.Quiet, Pen.Small);
+            DialFace.Draw(pen, x + DialWide / 2, 9 + DialFace.Radius, _rolls[n], chosen);
+            pen.Centred($"{DialWords.Number(heading[dial])}", x + DialWide / 2 + 1, 13, chosen ? Pen.Lit : Pen.Ink);
             if (s.Goal is not { } goal) continue;
-            // Which way this dial must go to open the place you are looking for, and how far.
-            var apart = goal.Dimension[dial] - heading[dial];
-            pen.Centred(apart == 0 ? "=" : apart > 0 ? $"+{apart}" : $"{apart}", x + DialWide / 2, 35, apart == 0 ? Pen.Good * 0.7f : Pen.Good, Pen.Small);
+            // Which way to walk with this dial held to open the place you are looking for, and how many clicks.
+            var way = heading.WayTo(goal.Dimension, dial);
+            pen.Centred(way == 0 ? "=" : way > 0 ? $"< {way}" : $"{-way} >", x + DialWide / 2, 35, way == 0 ? Pen.Good * 0.7f : Pen.Good, Pen.Small);
         }
         _rolled = true;
-        pen.Centred($"{s.Dial}: {DialWords.Of(s.Dial, heading[s.Dial])}", view.Size.X / 2, s.Goal is null ? 34 : 44, Pen.Lit);
+        // What the next click either way would make of it, on the side to walk to.
+        var (name, y, notch) = ($"{s.Dial}: {DialWords.Of(s.Dial, heading[s.Dial])}", s.Goal is null ? 34 : 44, heading[s.Dial]);
+        var (half, quiet) = (pen.Width(name) / 2 + 18, s.IsTurning ? Pen.Lit * 0.75f : Pen.Quiet * 0.8f);
+        var next = $"< {DialWords.Of(s.Dial, notch + 1)}";
+        pen.Centred(name, view.Size.X / 2, y, Pen.Lit);
+        pen.Text(next, view.Size.X / 2 - half - pen.Width(next), y, quiet);
+        pen.Text($"{DialWords.Of(s.Dial, notch - 1)} >", view.Size.X / 2 + half, y, quiet);
     }
 
     /// <summary>Where you are, how you are, and which way to go.</summary>
@@ -122,8 +123,8 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
     {
         var here = journey.Here;
         var whose = journey.Ground is not { } land ? "wild" : land.IsCommon ? "the town" : !journey.IsTheirs(land) ? Words.Whose(land) : land.Claims.Count == 1 && land.Of(journey.Name) is not null ? "yours" : "your team's";
-        pen.Text($"{here}", 6, view.Size.Y - 19, Pen.Ink);
-        if (!journey.Curtain.IsWhole) pen.Text($"{journey.Curtain.Heading}  ahead", 6, view.Size.Y - 33, Pen.Quiet);
+        pen.Text(Words.Whereabouts(here), 6, view.Size.Y - 19, Pen.Ink);
+        if (!journey.Curtain.IsWhole) pen.Text($"ahead: {Words.Whereabouts(journey.Curtain.Heading)}", 6, view.Size.Y - 33, Pen.Quiet);
 
         const int wide = 100;
         var y = view.Size.Y - 45;
@@ -231,6 +232,17 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
             }
     }
 
+    /// <summary>The place in a snapshot comes up all round whoever is looking into it.</summary>
+    private void DrawLooking(Snapshot snapshot, double left, View view, HudState s, Func<DimensionId, Palette> paletteOf)
+    {
+        var share = (float)Math.Clamp(1 - left / Journey.LookingIn, 0, 1);
+        if (pictures.Of(snapshot, s.Lands, paletteOf) is { } picture) batch.Draw(picture, new Rectangle(0, 0, view.Size.X, view.Size.Y), Color.White * (0.15f + 0.8f * share * share));
+        const int wide = 200;
+        pen.Centred("Stepping in. Stand still.", view.Size.X / 2, 132, Pen.Ink);
+        pen.Box((view.Size.X - wide) / 2 - 1, 151, wide + 2, 5, Color.Black * 0.6f);
+        pen.Box((view.Size.X - wide) / 2, 152, (int)(wide * share), 3, Pen.Lit);
+    }
+
     private void DrawFallen(Journey journey, View view, HudState s)
     {
         pen.Box(0, 0, view.Size.X, view.Size.Y, new Color(40, 6, 14) * 0.55f);
@@ -281,9 +293,9 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
         string[] lines =
         [
             "A D  walk      Space  jump      Shift  run      W S  up and down a ladder",
-            "Q E  choose a dial",
-            "R F  hold while walking to turn it: walk through shadow",
-            "Walk without R or F to stay in this dimension",
+            "Q E  choose a dial      Walk without R to stay in this dimension",
+            "R  hold it and walk through shadow: right turns the dial counterclockwise",
+            "F  your snapshots: take one of this place, or step into one",
             "Left click  dig      Right click  build, or press a button",
             "1-0 or wheel  what is in hand.  Hold Shift, Ctrl or Alt  three more rows",
             "T  make things: start by cutting trees for a work bench",
@@ -298,6 +310,6 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen)
         var (w, h) = (472, lines.Length * Line + 14);
         var (x, y) = ((view.Size.X - w) / 2, (view.Size.Y - h) / 2 + 4);
         pen.Box(x, y, w, h, Pen.Panel * 0.84f);
-        for (var n = 0; n < lines.Length; n++) pen.Centred(lines[n], view.Size.X / 2, y + 7 + n * Line, n == 2 ? Pen.Lit : Pen.Ink);
+        for (var n = 0; n < lines.Length; n++) pen.Centred(lines[n], view.Size.X / 2, y + 7 + n * Line, n is 2 or 3 ? Pen.Lit : Pen.Ink);
     }
 }

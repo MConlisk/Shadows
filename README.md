@@ -3,9 +3,16 @@
 A side-on survival, crafting and building game where the world is a combination lock.
 
 Twelve dials describe a dimension: its light, air, grass, trees, growth, hills, crags, caves, water, soil, stone and ore.
-Each has sixteen notches, so there are 281,474,976,710,656 dimensions. Hold a dial while you walk and the land ahead
-changes notch by notch: you are walking through shadow. Let go and you stay where you are, to dig, build and make
-the place your own.
+Each goes round in a circle of sixteen, so there are 281,474,976,710,656 dimensions. Choose a dial, hold it and walk, and the land ahead
+changes click by click: you are walking through shadow. To the right the dial turns counterclockwise, and to the left it turns clockwise. Let go
+and you stay where you are, to dig, build and make the place your own.
+
+The town is at the top of every dial. Half way round all twelve of them, as far from it as anyone can go, is where the darkness lives.
+
+Dials turn one at a time, so there is no going straight to a combination. But take a snapshot of a place, and you can step back into it from
+anywhere. Everyone starts with one of the town:
+
+![Somebody's snapshots: the town, their stronghold, and four more places they have been](docs/album.png)
 
 You see only what your character can see. Walls, hills and shut doors hide what is behind them, people and beasts too:
 
@@ -24,9 +31,9 @@ fetch. Each job done widens the land you may claim.
 
 ![The town, with its huntmaster, lamplighter and quartermaster](docs/town.png)
 
-Rowan's house, on claimed land. Sorrel is here, fighting a tusker. Rowan is two clicks away in shadow, so you can see through them:
+Rowan's house, on claimed land. Sorrel and Ash are here, and a tusker is after them. Rowan is two clicks away in shadow, so you can see through them:
 
-![Three players near a house, one of them faded](docs/together.png)
+![Three players and a tusker near a house, one of the players faded](docs/together.png)
 
 Everything is made at a bench, and every bench can be upgraded. Tools, weapons, armor and building supplies go from wood
 and stone through copper, iron, silver and gold to crystal:
@@ -95,7 +102,8 @@ on your own computer or on a server online.
 | A D, Space, Shift | walk, jump, run |
 | W S | up and down a ladder |
 | Q E | choose a dial |
-| **R F, held while walking** | **turn it up or down: walk through shadow** |
+| **R, held while walking** | **turn it, and walk through shadow: right is counterclockwise, left is clockwise** |
+| F | your snapshots: take one of where you are, or step into one to go there |
 | Left click, right click | dig, build |
 | 1 to 9, 0 or wheel | choose what is in your hand. The number of what you hold already empties it, to dig |
 | Shift, Ctrl or Alt, held | the same keys choose from three more rows of ten |
@@ -110,7 +118,7 @@ on your own computer or on a server online.
 | V | in town, talk to whoever is beside you, for work or advice. Talking to them again hands in what you have done |
 | G | in a normal world, be let out of someone else's land |
 | P | your team, and who else is here. Ask someone to team up, or say yes to them. L there leaves the team |
-| B | show the way home, or to town: the number under each dial says how far to turn it |
+| B | show the way home, or to town: under each dial is which way to walk with it, and for how many clicks |
 | K | what you are: choose your class and how you look, and spend the points each level brings. L there changes how you look |
 | I | what you carry, and your four rows. Drag a thing to the place you want it, or point at it and press its number. Drag it out to put a pile of it down, with Shift for all. Right click puts down one |
 | Z | pick up whatever is lying here |

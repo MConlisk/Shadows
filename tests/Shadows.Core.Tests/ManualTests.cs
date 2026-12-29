@@ -25,7 +25,27 @@ public class ManualTests
     }
 
     [Fact]
-    public void It_has_every_dial_in_its_place() => Says("dial-table", Enum.GetNames<Dial>().Select(d => new[] { d }));
+    public void It_has_every_dial_in_its_place() => Says("dial-table", Enum.GetValues<Dial>().Select(d => (string[])[$"{d}", .. new[] { 1, 5, 9, 13 }.Select(number => DialWords.Of(d, number - 1))]));
+
+    /// <summary>What it says about where beasts live, checked against where they do.</summary>
+    [Fact]
+    public void It_says_on_which_numbers_each_beast_is_found()
+    {
+        foreach (var (beast, dial, from, to) in new[] { (BeastKind.Tusker, Dial.Light, 13, 5), (BeastKind.Gloamhound, Dial.Light, 6, 12), (BeastKind.Lampmoth, Dial.Growth, 3, 9), (BeastKind.Husk, Dial.Air, 8, 12) })
+        {
+            var where = Rows("beast-table").Single(r => r[0] == Words.Of(beast))[1];
+            Assert.Contains($"{from} to {to} on {dial}", where, StringComparison.Ordinal);
+            foreach (var notch in Enumerable.Range(0, DimensionId.Notches))
+            {
+                var number = DialWords.Number(notch);
+                Assert.Equal(from < to ? number >= from && number <= to : number >= from || number <= to, Bestiary.LivingIn(DimensionId.Top.With(dial, notch), 0).Contains(beast));
+            }
+        }
+    }
+
+    [Fact]
+    public void Every_notch_has_a_name_and_the_next_one_along_has_another_unless_nothing_can_be_told_between_them() =>
+        Assert.All(Enum.GetValues<Dial>(), dial => Assert.True(Enumerable.Range(0, DimensionId.Notches).Count(n => DialWords.Of(dial, n) == DialWords.Of(dial, n + 1)) <= 3, $"{dial}"));
 
     [Fact]
     public void It_says_what_each_kind_of_rock_takes() => Says("rock",

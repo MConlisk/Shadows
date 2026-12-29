@@ -26,8 +26,8 @@ public sealed record Villager(string Name, string Calling, Trade Trade, int X, i
 /// </summary>
 public sealed class Town
 {
-    /// <summary>Where everyone starts.</summary>
-    public static readonly DimensionId Dimension = DimensionId.Parse("3802-7987-7777");
+    /// <summary>Where everyone starts: the top of every dial.</summary>
+    public static readonly DimensionId Dimension = DimensionId.Top;
 
     /// <summary>How near you must stand to talk to someone.</summary>
     public const double EarShot = 5;

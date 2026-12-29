@@ -12,6 +12,11 @@
 - Anyone can host a world, on their own computer or on a server online. There is no official server.
 - Whatever is built shows in the dimensions around it, less like itself with every click.
 - Dimensions work like a combination lock. With enough dials and enough notches there are more than anyone could use up.
+- To walk through shadow you choose a dial and walk. To the right it turns counterclockwise, and to the left clockwise. Only one dial turns at a time, and there
+  is no way to set them all to a combination.
+- You can take a **snapshot** of a dimension, and use it to travel straight there. Everyone starts with one of the town.
+- Every dial is a full circle of 16 ticks. The town's dimension is the **top**, number 1 on all of them. Eight ticks round every dial is the furthest away there is,
+  and past it you are on your way back up. That opposite dimension is where **the darkness** lives, the end game boss that everyone is trying to stop.
 - Neighbouring dimensions differ slightly. The further you walk through shadow, the stranger the ground becomes.
 - You can walk without shifting. That is how you gather and build.
 - Every dimension is made from its combination alone, is a decent size, and has caves and land of its own.
@@ -29,20 +34,40 @@ land, on every computer. Average movement of the ground, measured by the tests:
 
 | Clicks apart | Squares the ground moves |
 |---|---|
-| 1 | 0.8 |
-| 4 | 1.9 |
-| 12 | 3.6 |
-| 40 | 9.5 |
+| 1 | 1.0 |
+| 4 | 2.0 |
+| 12 | 4.1 |
+| 40 | 9.9 |
 
 ![The same stretch of land, at home and then 1, 4, 12 and 40 clicks away](clicks.png)
 
 *The same 1,200 columns at home, then 1, 4, 12 and 40 clicks away.*
 
 Averages hide cliffs, so a second test looks at single columns: for one click, 99 in 100 move less than 5.5 squares.
-That is what keeps a player one click away standing on your ground and not above it. Tall mountains need the most care,
-and are why each pattern in `Survey` slides at its own pace.
+That is what keeps a player one click away standing on your ground and not above it. The taller a pattern is, the slower
+it slides, which is why each one in `Survey` has a pace of its own.
 
 Light, Grass and Stone also choose colours, and Trees the kinds of tree, but every dial moves the ground.
+
+## Round dials
+
+A dial joins up with itself: from the sixteenth tick to the first is a click like any other. So everything a dial changes has to come round again. What there can be more or less
+of, such as hills or water, is most at one tick and least at the one across from it, an even eighth more or less with every click. Colors and trees go round in a ring.
+
+The cut that each click slides through the land has to come back too. If all the patterns turned back at the same tick, three clicks one way would
+be the same place as three clicks the other. So each pattern turns at a tick of its own, and a test holds the two ways round apart.
+
+Mountains are the exception. They are so tall that they could only slide very slowly, and half way round a dial they would hardly have changed. So there are several ranges
+on top of each other, and every dial goes round between having more of one and having it upside down, peaks for valleys. Where the darkness lives, most of the town's hills
+are valleys.
+
+| | Number on every dial | Clicks from the town |
+|---|---|---|
+| The town, at the top | 1 | 0 |
+| The darkness, across from it | 9 | 96, which is as far as there is |
+
+Every dial has its dark end at 9: no light at all, ash for grass, dead trees, black glass for rock. Beasts are stronger the further you are from town, and the rarest metals are down there. So
+the way to the darkness needs no wall or gate. It gets worse with every click, whichever dials you turn first.
 
 ## Walking through shadow
 
@@ -50,10 +75,25 @@ One rule, kept from the prototype: **nothing changes while you look at it.** A c
 it comes into sight and stays there until it is out of sight. So for a while you can see several dimensions at once, side
 by side, and you walk from one into the next.
 
-- A dial turns one notch for every 12 new columns that come into sight. Pacing on the spot does nothing.
+- The dial you hold turns one notch for every 12 columns you walk: counterclockwise to the right, clockwise to the left. So pacing on the spot does nothing, and walking back the way you
+  came takes you back to where you were.
+- Taking hold of another dial starts it from its own notch. A click that was half made is lost.
 - Sight is 48 columns each way for everyone. A wide monitor sees no further, so it shifts no slower.
 - Digging and building change the dimension of the column they happen in, even in the middle of a shift.
 - You can only set down a claim stone when one dimension is all you can see.
+
+## Snapshots
+
+A snapshot is a dimension and the place in it where you stood. Look into one, stand still for three seconds, and you are there.
+
+- Everyone starts with one of the town, which can't be thrown away. With it, nobody is ever lost. There is room for eleven more.
+- They are in your head and not in your pack: taking and using them costs nothing, and you keep them when you fall, in hardcore too.
+- Moving, digging, building, fighting or being hurt breaks it off, so it is no way out of a fight. Walking into shadow still is.
+- **A claim's border is the only way in.** If the place is on somebody's land by the time you come back, you are put down just outside it. Otherwise anyone who had once stood
+  where your vault is could come and go.
+- The picture is painted from the land as your own computer knows it, and shows no caves or ore further off than you could have seen.
+
+Without them, the only way anywhere is on foot, one dial at a time.
 
 ## What you can see
 
@@ -453,7 +493,7 @@ What follows from that:
 
 ## The town
 
-Everyone starts at `3802-7987-7777`, on the most level stretch of dry land it has. The town is part of the land and not
+Everyone starts at the top of every dial, on the most level stretch of dry land there is in that dimension. The town is part of the land and not
 something built on it: it is never saved or sent, can be redrawn in a later version, and nobody can dig, build or claim there. It
 casts echoes like any other building, so whoever comes home through shadow meets a hill, then caves, then its empty twin.
 
@@ -471,10 +511,10 @@ Where a beast lives is read off the dials, so finding one means turning the righ
 
 | | Where | |
 |---|---|---|
-| Tusker | in the open, Light 0 to 7 | charges in a straight line: step aside |
-| Gloamhound | in the open, Light 8 to F | fast, and leaps |
-| Lampmoth | in the open, Growth 8 to F | flies |
-| Husk | in the open, Air 0 to 3, or very deep | slow, and very hard to stop |
+| Tusker | in the open by day, Light 13 to 5 | charges in a straight line: step aside |
+| Gloamhound | in the open by night, Light 6 to 12 | fast, and leaps |
+| Lampmoth | in thick woods, Growth 3 to 9 | flies |
+| Husk | in thick haze, Air 8 to 12, or very deep | slow, and very hard to stop |
 | Skitter | in caves | small and quick |
 
 - They follow the first rule too: none appears where anyone is looking. They walk in from past the edge of sight.
@@ -541,11 +581,11 @@ until there is a release a save may change whenever that helps, and nothing is w
 
 ## Where it stands
 
-Working: finding, shifting, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
+Working: finding, shifting, snapshots, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
 quests, beasts, fighting, seeing only what can be seen, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, four rows to arrange it in, teams, wire, buttons, detectors and
 everything they move, power, windmills that grind, both modes, hosting, joining, talking, saving.
 
-Not started: hunger, peaceful animals, flowing water, falling sand, sound.
+Not started: the darkness itself, which so far is only a place, hunger, peaceful animals, flowing water, falling sand, sound.
 
 Known limits:
 
@@ -560,6 +600,10 @@ Known limits:
 
 These are placeholders until they are chosen properly:
 
+- **How far it is to the darkness.** At a run a click takes about a second, so the 96 of them are a minute or two. That is `Curtain.ColumnsPerClick`.
+- **How snapshots work.** That you take them, travel by them and start with one of the town was chosen. Twelve at most, three seconds, no cost, and being
+  put down outside other people's land are guesses.
+- **What each tick of each dial is.** That it is round, with the town on top and the darkness across from it, was chosen. Where each thing is most, and the colors, are guesses.
 - **How strong a claim is.** In hardcore, six times slower to dig. 24 squares each side, growing to 256. All guesses until people raid.
 - **What everything costs to make,** how much better each grade is, and what the metals after iron are. The order of the first four
   levels was chosen; the rest carries it on.

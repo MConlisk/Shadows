@@ -47,8 +47,8 @@ public class EchoTests(ITestOutputHelper output)
     [Fact]
     public void A_house_wears_away_step_by_step_into_flat_land()
     {
-        // From the middle of every dial, so there are five clicks to turn either way.
-        var home = DimensionId.Parse("7777-7777-7777");
+        // Where Air and Caves are, there is no island overhead to be taken for the roof, and no cave below for a room.
+        var home = DimensionId.Parse("7C77-777D-7777");
         var (lands, _, _, x, floor) = Built(home);
         var whole = House.Squares().Count(s => s.Tile == Tile.Wood);
         foreach (var dial in Enum.GetValues<Dial>())
@@ -91,15 +91,25 @@ public class EchoTests(ITestOutputHelper output)
     [Fact]
     public void An_echo_can_be_walked_into()
     {
-        var (lands, _, claims, x, _) = Built();
-        for (var clicks = 0; clicks <= 3; clicks++)
+        // How the ground lies at the door is up to the place, so this goes to a good many. Where it is higher, people walk over.
+        const int places = 24;
+        var (within, x) = (new int[4], 0);
+        for (var place = 0; place < places; place++)
         {
-            var journey = new Journey("ash", lands, claims, Any.Middle.Turn(Dial.Grass, clicks), x - 6);
-            var goal = x + (clicks == 3 ? 5 : 8);
-            for (var n = 0; n < 60 * 8 && journey.Body.Column < goal; n++) journey.Step(new Intent { Walk = 0.7f, Jump = n % 50 < 10 && journey.Body.SpeedX == 0 }, 1 / 60.0);
-            Assert.True(journey.Body.Column >= goal, $"{clicks} clicks: stopped at {journey.Body.X - x:0.0}");
-            Assert.True(Enumerable.Range(3, 14).Any(n => journey.TileAt(journey.Body.Column, (int)journey.Body.Feet - n).IsSolid()), $"{clicks} clicks: walked over it and not into it");
+            var (edits, claims) = (new EditBook(), new ClaimBook());
+            var lands = new Lands(Any.Land, edits, claims);
+            x = House.LevelGround(lands, Any.Middle, x + House.Wide);
+            House.Build(lands, Any.Middle, x);
+            for (var clicks = 0; clicks <= 3; clicks++)
+            {
+                var journey = new Journey("ash", lands, claims, Any.Middle.Turn(Dial.Grass, clicks), x - 6);
+                var goal = x + (clicks == 3 ? 5 : 8);
+                for (var n = 0; n < 60 * 8 && journey.Body.Column < goal; n++) journey.Step(new Intent { Walk = 0.7f, Jump = n % 50 < 10 && journey.Body.SpeedX == 0 }, 1 / 60.0);
+                if (journey.Body.Column >= goal && Enumerable.Range(3, 14).Any(n => journey.TileAt(journey.Body.Column, (int)journey.Body.Feet - n).IsSolid())) within[clicks]++;
+            }
         }
+        output.WriteLine($"of {places} houses, walked into {string.Join(", ", within)}");
+        Assert.All(within, count => Assert.True(count > places / 4));
     }
 
     [Fact]

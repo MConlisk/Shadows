@@ -223,7 +223,8 @@ public class MachineTests
         using var table = new Table();
         var (lands, id) = (table.Realm.Lands, Table.Middle);
         const int side = 55, high = 20;
-        var floor = Enumerable.Range(-side, 2 * side + 1).Min(x => lands.At(id, x).Surface) - 5;
+        // Up in the air, over the tallest tree there could be.
+        var floor = Enumerable.Range(-side, 2 * side + 1).Min(x => lands.At(id, x).Surface) - 10;
         // One wire runs through every wheel, down to a button.
         for (var x = -side; x <= side; x++)
             for (var up = 3; up < 3 + high; up++)

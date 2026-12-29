@@ -135,8 +135,7 @@ internal static class Beginnings
                 if (tile == Tile.ClaimStone) claims.Place("Birch", home, column, row);
                 lands.Change(home, column, row, tile);
             }
-        var way = home[Dial.Grass] + clicks < DimensionId.Notches ? 1 : -1;
-        return new Realm(edits: edits, claims: claims, mode: mode) { Arrivals = (home.Turn(Dial.Grass, clicks * way), x - 9), Gifts = Plenty, Schooling = Schooled };
+        return new Realm(edits: edits, claims: claims, mode: mode) { Arrivals = (home.Turn(Dial.Grass, clicks), x - 9), Gifts = Plenty, Schooling = Schooled };
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using Shadows.Core.Dimensions;
 using Shadows.Core.Generation;
 using Shadows.Core.Worlds;
 
@@ -117,7 +118,7 @@ public sealed class QuestLog
     internal bool Restore(int finished, IEnumerable<(Quest Quest, int Slain)> taken)
     {
         var list = taken.ToList();
-        if (finished < 0 || list.Count > Most || list.Exists(t => t.Slain < 0 || t.Slain > t.Quest.Count || t.Quest.Count is < 1 or > 1000 || t.Quest.Land is < 1 or > 64 || t.Quest.Lamps is < 1 or > 1000 || t.Quest.Far is < 0 or > 180)) return false;
+        if (finished < 0 || list.Count > Most || list.Exists(t => t.Slain < 0 || t.Slain > t.Quest.Count || t.Quest.Count is < 1 or > 1000 || t.Quest.Land is < 1 or > 64 || t.Quest.Lamps is < 1 or > 1000 || t.Quest.Far is < 0 or > DimensionId.Furthest)) return false;
         if (list.Exists(t => t.Quest.Beast is { } kind ? !Enum.IsDefined(kind) : !t.Quest.Tile.IsPlaceable())) return false;
         Finished = finished;
         _taken.Clear();

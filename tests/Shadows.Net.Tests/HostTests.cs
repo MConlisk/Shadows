@@ -15,7 +15,7 @@ public class HostTests(ITestOutputHelper output)
         return new Intent
         {
             Walk = random.Next(3) == 0 ? -1 : 1, Run = random.Next(2) == 0, Jump = n % 25 < 12 && random.Next(2) == 0,
-            Turning = random.Next(2) == 0 ? new Turning((Dial)random.Next(12), random.Next(2) * 2 - 1) : null,
+            Turning = random.Next(2) == 0 ? (Dial)random.Next(12) : null,
         };
     }
 
@@ -64,6 +64,40 @@ public class HostTests(ITestOutputHelper output)
         Assert.Equal(truth.Body.X, told.Body.X, 3);
         Assert.Equal(truth.Body.Feet, told.Body.Feet, 3);
         Assert.Equal(truth.Curtain.Fingerprint, told.Curtain.Fingerprint);
+    }
+
+    [Fact]
+    public void Someone_far_away_can_take_a_snapshot_and_step_into_it_and_nobody_else_hears_of_it()
+    {
+        using var table = new Table();
+        var (ash, birch) = (table.Seat("ash", () => 5), table.Seat("birch", () => 3));
+        table.Run(60);
+        ash.Capture();
+        table.Run(30);
+        Assert.Equal((2, 1), (ash.Journey!.Album.All.Count, birch.Journey!.Album.All.Count));
+        Assert.Equal(table["ash"].Journey.Album.All, ash.Journey.Album.All);
+        Assert.Equal(Table.Middle, ash.Journey.Album.Taken[0].Dimension);
+
+        ash.LookInto(0);
+        table.Run(60);
+        Assert.Equal(0, ash.Journey.Looking?.Which);
+        table.Run(180);
+        Assert.Null(ash.Journey.Looking);
+        Assert.Equal(DimensionId.Top, ash.Journey.Here);
+        Assert.True(ash.Lands!.Town.Covers(ash.Journey.Here, ash.Journey.Body.Column));
+
+        // And back again, but not if they walk off.
+        ash.LookInto(1);
+        table.Run(60);
+        table.Run(30, (g, _) => new Intent { Walk = g == ash ? 1 : 0 });
+        table.Run(200);
+        Assert.Equal(DimensionId.Top, ash.Journey.Here);
+        ash.LookInto(1);
+        table.Run(240);
+        Assert.Equal((Table.Middle, Table.Middle), (ash.Journey.Here, table["ash"].Journey.Here));
+        ash.Discard(1);
+        table.Run(30);
+        Assert.Single(ash.Journey.Album.All);
     }
 
     [Fact]
