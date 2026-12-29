@@ -134,7 +134,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>have something in mind</td></tr>
 <tr><td><kbd>R</kbd></td><td>hold on to it as you walk</td></tr>
 <tr><td><kbd>N</kbd></td><td>snap the place you are in, for a card of it</td></tr>
-<tr><td><kbd>F</kbd></td><td>take out your cards, to hold one up. With one in hand, put it away</td></tr>
+<tr><td><kbd>F</kbd></td><td>take out your cards, to hold one up. With one in hand, go back to the others</td></tr>
 <tr><td>Left click</td><td>dig, or swing the weapon in your hand</td></tr>
 <tr><td>Right click</td><td>build with what is in your hand. On a chest, a button or a machine, use it</td></tr>
 <tr><td><kbd>1</kbd> to <kbd>9</kbd>, <kbd>0</kbd>, wheel</td><td>choose what is in your hand. The number of what you hold already puts it away, to dig</td></tr>
@@ -165,7 +165,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <h3>The menu</h3>
 <p>Press <kbd>Esc</kbd>. Choose with the mouse, or with the arrow keys and <kbd>Enter</kbd>. The world goes on while it is open.</p>
 <ul>
-  <li><b>Jobs</b> and <b>Messages</b> are there to read, and so is <b>Keys</b>.</li>
+  <li><b>Jobs</b> and <b>Messages</b> are there to read, and so is <b>Keys</b>. The wheel goes back to older messages.</li>
   <li><b>What you carry, Make things, You, Team</b> and <b>Cards</b> open the same panels as their keys do. A green one has something new for you. <kbd>Esc</kbd> brings you back to the menu.</li>
   <li><b>This world</b> says what kind of world it is, where you are and whose land that is, how the darkness is doing, and the address for others to join you at.</li>
   <li><b>On the screen</b> is where you choose what shows while you play. There is a box to tick for each thing.</li>
@@ -194,7 +194,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li><b>You start with one of the town.</b> However lost you are, it takes you back. It can’t be thrown away.</li>
   <li><b>You can have 12.</b> Press <kbd>Delete</kbd> twice, or right click twice, to throw away the one in front.</li>
   <li>They cost nothing, and you keep them when you fall.</li>
-  <li>With a card in hand you can’t dig, build or fight. Press <kbd>F</kbd> or <kbd>Esc</kbd> to put it away, or choose something else to hold.</li>
+  <li>With a card in hand you can’t dig, build or fight. Press <kbd>Esc</kbd> to put it away, <kbd>F</kbd> to choose another, or take something else in hand.</li>
   <li>A card doesn’t get you onto anybody’s land. You come out beside it.</li>
   <li>Nobody else can use a card of yours, unless you have <a href="#sealing">a copy sealed</a>.</li>
 </ul>
@@ -432,18 +432,19 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <p>Build it on your own land:</p>
 <ul>
   <li>It has to be shut in on every side, with <b>a door</b> and <b>a lamp</b>.</li>
-  <li>It needs at least 24 squares of air, and has to be 6 squares wide and 4 tall somewhere.</li>
+  <li>It needs at least 24 squares of air, and has to be 6 squares wide and 4 tall somewhere. More than 500 is a hall, and nobody wants to live in one.</li>
   <li>Each vendor wants a room to themselves. With several rooms you have several kinds of vendor.</li>
 </ul>
+<figure><img src="rooms.png" width="1280" height="340" alt="A house of three rooms with glass between them, and a cryptographer, a tinker and a trapper staying in it" /><figcaption>Three rooms, and somebody in each. Glass will do for walls.</figcaption></figure>
 <p>Sooner or later somebody comes. <b>They stay for about 2 hours</b> of play, and then they are off again. Nobody tells you when they come or go, so keep looking in.</p>
-<p>Stand beside one and press <kbd>V</kbd>. Everyone who can get to them can trade with them, not only you.</p>
-<div class="wide"><table>
-<thead><tr><th>Vendor</th><th>What they have</th></tr></thead>
+<p>Stand beside one and press <kbd>V</kbd>. Everyone who can get to them can trade with them, not only you. Each has four things to offer, different every time, and only so many of each.</p>
+<div class="wide"><table id="vendor-table">
+<thead><tr><th>Vendor</th><th>What they may have</th></tr></thead>
 <tbody>
-<tr><td>prospector</td><td>coal, metals and crystal</td></tr>
-<tr><td>trapper</td><td>hide, shell and glow dust, and sometimes a spear or boots</td></tr>
-<tr><td>gardener</td><td>lamps, plant fiber, wood, and earth of other kinds</td></tr>
-<tr><td>tinker</td><td>wire, buttons, doors and ladders, and sometimes an iron pick</td></tr>
+<tr><td>prospector</td><td>coal, copper, iron, silver, gold and crystal</td></tr>
+<tr><td>trapper</td><td>hide, shell and glow dust, and sometimes an iron spear or enhanced hide boots</td></tr>
+<tr><td>gardener</td><td>lamps, wood, plant fiber, glow dust, glass, clay and snow</td></tr>
+<tr><td>tinker</td><td>wire, buttons, doors, ladders, bricks and back walls, and sometimes an iron pick</td></tr>
 <tr><td>cryptographer</td><td>nothing at all. They seal cards</td></tr>
 </tbody></table></div>
 <h3 id="sealing">Trading cards</h3>
@@ -453,7 +454,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li>Press <kbd>Enter</kbd>, and pay what they ask. It is different each time. You keep your own card.</li>
   <li>The sealed one is in your pack. Hand it over by laying it down: press <kbd>F</kbd>, flip to it and press <kbd>Delete</kbd>. Or leave it in a chest.</li>
 </ol>
-<p>Whoever picks it up sees it at the end of their own cards, with a red seal on it. <kbd>Enter</kbd> breaks the seal and puts the card in their deck.</p>
+<p>Whoever picks it up sees it at the end of their own cards, with a red seal on it. <kbd>Enter</kbd> breaks the seal and puts the card in their deck, if there is room for it.</p>
 <figure><img src="sealed.png" width="1280" height="720" alt="A fan of cards with a sealed one in front, from Sorrel" /></figure>
 </section>
 

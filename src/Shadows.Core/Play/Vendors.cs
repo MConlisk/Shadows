@@ -200,7 +200,8 @@ internal sealed class Vendors(ulong seed, Lands lands, EditBook edits, ClaimBook
     private void Look()
     {
         _looks++;
-        var staying = _here.Where(v => v.Dimension != Town.Dimension).ToHashSet();
+        // Whoever is in the town is only passing through. Anywhere else in that land is as good as any.
+        var staying = _here.Where(v => !lands.Town.Covers(v.Dimension, v.At.X)).ToHashSet();
         foreach (var land in claims.Strongholds)
         {
             var rooms = Lodging.On(land, lands, edits).ToArray();

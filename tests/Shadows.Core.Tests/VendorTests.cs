@@ -11,16 +11,17 @@ public class VendorTests(ITestOutputHelper output)
     private const double Tick = 1 / 60.0;
 
     /// <summary>A house of their own for somebody, on their own land, with a door in it and a lamp.</summary>
-    private static (Realm Realm, Traveller Who, int X, int Floor) Home(ulong seed = Realm.Universe, Mode mode = Mode.Normal)
+    private static (Realm Realm, Traveller Who, int X, int Floor) Home(ulong seed = Realm.Universe, Mode mode = Mode.Normal, DimensionId? land = null)
     {
-        var realm = new Realm(seed, random: new Random(7), mode: mode) { Arrivals = (Any.Middle, 0) };
-        var x = House.LevelGround(realm.Lands, Any.Middle);
+        var at = land ?? Any.Middle;
+        var realm = new Realm(seed, random: new Random(7), mode: mode) { Arrivals = (at, 0) };
+        var x = House.LevelGround(realm.Lands, at);
         var ash = Any.Enter(realm, "ash");
-        var floor = House.Build(realm.Lands, Any.Middle, x);
-        Assert.Equal(ClaimOutcome.Granted, realm.Claims.Place("ash", Any.Middle, x + 11, floor - 1));
-        for (var up = 1; up <= 3; up++) realm.Lands.Change(Any.Middle, x + 1, floor - up, Tile.Door);
-        realm.Lands.Change(Any.Middle, x + 8, floor - 5, Tile.Lamp);
-        Send(ash, x + 14, floor);
+        var floor = House.Build(realm.Lands, at, x);
+        Assert.Equal(ClaimOutcome.Granted, realm.Claims.Place("ash", at, x + 11, floor - 1));
+        for (var up = 1; up <= 3; up++) realm.Lands.Change(at, x + 1, floor - up, Tile.Door);
+        realm.Lands.Change(at, x + 8, floor - 5, Tile.Lamp);
+        Send(ash, x + 14, floor, at);
         return (realm, ash, x, floor);
     }
 
@@ -112,6 +113,29 @@ public class VendorTests(ITestOutputHelper output)
         realm.Lands.Change(Any.Middle, x + 20, floor - 4, Tile.Air);
         Pass(realm, 21);
         Assert.DoesNotContain(realm.Vendors, v => v.Dimension == Any.Middle);
+    }
+
+    /// <summary>Somebody new is likely to build in the land they begin in. Only the town itself is where they just pass through.</summary>
+    [Fact]
+    public void A_house_out_of_town_in_the_land_the_town_is_in_has_one_to_stay_like_any_other()
+    {
+        var (realm, _, x, floor) = Home(land: Town.Dimension);
+        Vendor[] Staying() => [.. realm.Vendors.Where(v => !realm.Town.Covers(v.Dimension, v.At.X))];
+        var most = 0;
+        for (var second = 0; second < 60 * 60 * 6; second += 20)
+        {
+            Pass(realm, 20);
+            most = Math.Max(most, Staying().Length);
+        }
+        Assert.Equal(1, most);
+        for (var waited = 0; Staying().Length == 0; waited += 20)
+        {
+            Assert.InRange(waited, 0, 60 * 60 * 6);
+            Pass(realm, 20);
+        }
+        realm.Lands.Change(Town.Dimension, x + 20, floor - 4, Tile.Air);
+        Pass(realm, 21);
+        Assert.Empty(Staying());
     }
 
     [Fact]

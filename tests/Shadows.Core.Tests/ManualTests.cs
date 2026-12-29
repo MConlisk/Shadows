@@ -98,9 +98,19 @@ public class ManualTests
         Assert.Contains($"You can have {Deck.Most}.", cards, StringComparison.Ordinal);
         Assert.Contains($"{Lodging.Wide} squares wide and {Lodging.Tall} tall", vendors, StringComparison.Ordinal);
         Assert.Contains($"{Lodging.Least} squares", vendors, StringComparison.Ordinal);
+        Assert.Contains($"More than {Lodging.Most} is a hall", vendors, StringComparison.Ordinal);
         Assert.Contains($"about {Vendors.Stay / 3600} hours", vendors, StringComparison.Ordinal);
 
         static string Text(string id) => Manual.Descendants("section").Single(e => e.Attribute("id")!.Value == id).Value;
+    }
+
+    [Fact]
+    public void It_says_all_that_each_vendor_may_have()
+    {
+        var rows = Rows("vendor-table").ToDictionary(r => r[0], r => r[1]);
+        Assert.Equal(Enum.GetValues<VendorKind>().Select(Words.Of).Order(), rows.Keys.Order());
+        foreach (var kind in Enum.GetValues<VendorKind>())
+            foreach (var thing in Enumerable.Range(0, 200).SelectMany(visit => Wares.Of(1, kind, visit)).Select(d => Words.Of(d.Gives)).Distinct()) Assert.Contains(thing, rows[Words.Of(kind)], StringComparison.Ordinal);
     }
 
     [Fact]

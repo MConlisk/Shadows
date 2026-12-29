@@ -115,7 +115,7 @@ on your own computer or on a server online.
 | Q E | have something in mind |
 | R | hold on to it as you walk |
 | N | snap the place you are in. The picture turns into a card, and goes into your deck |
-| F | take out your cards. Q and E flip through them, and Enter or a click holds one up. Then walk, either way, to the place on it. F or Esc puts it away |
+| F | take out your cards. Q and E flip through them, and Enter or a click holds one up. Then walk, either way, to the place on it. Esc puts it away, and F goes back to the others |
 | Left click, right click | dig, build |
 | 1 to 9, 0 or wheel | choose what is in your hand. The number of what you hold already empties it, to dig |
 | Shift, Ctrl or Alt, held | the same keys choose from three more rows of ten |
