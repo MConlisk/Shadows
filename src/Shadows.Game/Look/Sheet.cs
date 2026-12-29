@@ -54,6 +54,14 @@ internal sealed class Sheet : IDisposable
     public static Rectangle Door(bool open) => Cell(open ? 18 : 17, 1);
     public static Rectangle Brick(bool bound) => Cell(bound ? 20 : 19, 1);
     public static Rectangle Glass => Cell(21, 1);
+    /// <summary>In greys, to be tinted.</summary>
+    public static Rectangle OldStone(uint roll) => Cell(22 + (int)(roll & 3) % 3, 1);
+    public static Rectangle OldBrick(uint roll) => Cell(25 + (int)(roll & 1), 1);
+    /// <summary>A trap that is waiting. Each can be told from the stone around it, by whoever looks.</summary>
+    public static Rectangle Trap(Tile kind) => Cell(27 + (kind - Tile.Spikes), 1);
+    public static Rectangle LooseStone => Trap(Tile.LooseStone);
+    public static Rectangle Spikes => Cell(31, 1);
+    public static Rectangle Boulder => Cell(15, 1);
 
     public static Rectangle Platform => Cell(0, 7);
     public static Rectangle Cart => Cell(1, 7);
@@ -232,6 +240,35 @@ internal sealed class Sheet : IDisposable
         Fill(19, 1, Bricks);
         Fill(20, 1, (x, y) => x is 1 or 6 ? (y is 1 or 5 ? new Color(226, 232, 240) : new Color(138, 146, 160)) : Bricks(x, y));
         Fill(21, 1, (x, y) => x + y is 5 or 6 && x > 0 && y > 0 ? Color.White * 0.62f : new Color(170, 214, 236) * 0.26f);
+
+        // Great blocks, dressed by somebody who meant them to stay. One in three or so has a mark cut in it.
+        for (var v = 0; v < 3; v++)
+        {
+            var n = v;
+            Fill(22 + n, 1, (x, y) => Grey(x == 7 || y == 7 ? 0.46f : x == 0 || y == 0 ? 1f : n == 2 && Math.Abs(x - 3) + Math.Abs(y - 3) == 2 ? 0.58f : 0.8f - (Roll(x + n * 9, y, 11) > 0.84f ? 0.12f : 0)));
+        }
+        Color? OldBricks(int x, int y, int n) => Roll(x / 2 + n * 9, y / 2, 12) > 0.9f ? new Color(84, 104, 66) : y is 3 or 7 || x == ((y < 3) == (n == 0) ? 7 : 3) ? new Color(74, 68, 72) : y is 0 or 4 ? new Color(150, 124, 114) : Roll(x + n * 9, y, 13) > 0.85f ? new Color(104, 86, 84) : new Color(128, 104, 98);
+        Fill(25, 1, (x, y) => OldBricks(x, y, 0));
+        Fill(26, 1, (x, y) => OldBricks(x, y, 1));
+        string[][] traps =
+        [
+            ["LkLkLkLL", "gkgkgkgd", "gdgdgdgd", "ggggggyd", "ggggggyd", "gggggggd", "gggggggd", "dddddddd"],
+            ["LLLLLLLL", "Lggyyggd", "LgykkygD", "LykkkkyD", "LykkkkyD", "LgykkygD", "Lggyyggd", "dddddddd"],
+            ["kRkRkRkR", "LkLkLkLk", "gRrRrRrd", "gkkkkkkd", "gggggggd", "gygggygd", "gggggggd", "dddddddd"],
+            ["kLLLkLLk", "LggkgggD", "gggkkggd", "ggkggkgd", "gkgggkgd", "ggggkggd", "kggkgggk", ".kd.kdk."],
+        ];
+        for (var n = 0; n < traps.Length; n++)
+        {
+            var rows = traps[n];
+            Fill(27 + n, 1, (x, y) => rows[y][x] switch
+            {
+                'L' => new Color(168, 168, 180), 'g' => new Color(128, 128, 142), 'd' or 'D' => new Color(78, 78, 92), 'k' => new Color(30, 28, 36), 'y' => new Color(196, 142, 74), 'R' => new Color(120, 74, 60), 'r' => new Color(74, 46, 42), _ => null,
+            });
+        }
+        string[] spikes = [".w..w..w", ".w..w..w", ".wS.wS.w", ".wS.wS.w", "swSswSsw", "swSswSsw", "swSswSsw", "swSswSsw"];
+        Fill(31, 1, (x, y) => spikes[y][x] switch { 'w' => new Color(236, 240, 248), 's' => new Color(178, 184, 198), 'S' => new Color(112, 116, 134), _ => null });
+        string[] boulder = ["..LLL...", ".LLggg..", "LLgggggd", "LggkgggD", "Lgggggdd", "gggkggdd", ".gggddd.", "..dddd.."];
+        Fill(15, 1, (x, y) => boulder[y][x] switch { 'L' => new Color(176, 174, 182), 'g' => new Color(132, 130, 142), 'd' or 'D' => new Color(84, 82, 96), 'k' => new Color(62, 60, 72), _ => null });
 
         static bool Speck(int x, int y, int n) => y >= 0 && ((x - 2 - n % 2) * (x - 2 - n % 2) + (y - 2) * (y - 2) < 3 || (x - 5) * (x - 5) + (y - 5 + n / 2) * (y - 5 + n / 2) < 3);
     }

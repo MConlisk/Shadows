@@ -33,6 +33,13 @@ internal static class Words
         NoticeKind.LogFull => $"You have {QuestLog.Most} jobs already. Finish one, or give one up.",
         NoticeKind.QuestDone => $"Well done! Your claim stone holds {2 * n.A} squares more from now on, and here {(n.B == 1 ? "is a lamp" : $"are {n.B} lamps")}.",
         NoticeKind.Fell when n.Who.Length > 0 => $"{n.Who} brought you down.",
+        NoticeKind.Fell when n.B > 0 => (Tile)n.B switch
+        {
+            Tile.Spikes => "You were brought down by spikes.",
+            Tile.DartThrower => "You were brought down by a dart out of a wall.",
+            Tile.FireVent => "You were brought down by fire out of the floor.",
+            _ => "You were brought down by a stone out of the ceiling.",
+        },
         NoticeKind.Fell when n.A == 0 => "The darkness brought you down.",
         NoticeKind.Fell => $"A {Of((BeastKind)(n.A - 1))} brought you down.",
         NoticeKind.Felled => $"You brought down {n.Who}.",
@@ -78,6 +85,18 @@ internal static class Words
         NoticeKind.HomeCard => "You have a card of your home now. F takes out your cards.",
         NoticeKind.Sealed => "The sealed one is in your pack, and anyone can use it. You still have your own.",
         NoticeKind.Unsealed => $"{(n.Who == you ? "Your own" : $"{n.Who}'s")} card is in your deck now.",
+        NoticeKind.Ruined => TooOld,
+        NoticeKind.Lawless => TheirLand,
+        NoticeKind.BanditsNear => "There are bandits living close by in shadow. Sooner or later they will come for what you have here.",
+        NoticeKind.RaidComing => $"Bandits are coming from the {(n.A < 0 ? "west" : "east")}!{(n.B == 1 ? " The darkness has got into them." : "")}",
+        NoticeKind.Plundered => "The bandits have been at a chest of yours, and are making off with what was in it!",
+        NoticeKind.RaidOver => n.A switch
+        {
+            0 => "That was the last of the bandits. There will be more of them some day, unless somebody sees to their chief.",
+            1 => "The bandits have got away with things of yours. They will be in a chest in their hold.",
+            _ => "The bandits have had enough, and are gone.",
+        },
+        NoticeKind.HoldFallen => "Their chief is dead, and the hold has fallen. Nobody will come raiding from here again.",
         NoticeKind.NoFuel => $"The cart hasn't the coal to come. It needs {n.A} more: right click the cart to put it in.",
         NoticeKind.Noticing => (Part)n.A switch
         {
@@ -90,13 +109,27 @@ internal static class Words
         _ => "",
     };
 
-    public static string Of(BeastKind kind) => kind.ToString().ToLowerInvariant();
+    /// <summary>Why nobody can claim a ruin, or anywhere near one.</summary>
+    private const string TooOld = "There is a ruin here, or too near. Nobody can claim one.";
+    private const string TheirLand = "Bandits have this land, or some too near it. It can be claimed once their chief is dead.";
+
+    public static string Of(BeastKind kind) => kind switch
+    {
+        BeastKind.BanditArcher => "bandit archer",
+        BeastKind.BanditChief => "bandit chief",
+        _ => kind.ToString().ToLowerInvariant(),
+    };
 
     public static string Many(BeastKind kind) => $"{Of(kind)}s";
 
     public static string Of(Tile tile) => tile switch
     {
         Tile.ClaimStone => "claim stone",
+        Tile.OldStone => "old stone",
+        Tile.OldBrick => "old brick",
+        Tile.DartThrower => "dart thrower",
+        Tile.FireVent => "fire vent",
+        Tile.LooseStone => "loose stone",
         Tile.BoundBrick => "bound brick",
         Tile.ChestWest or Tile.ChestEast => Of(Tile.Chest),
         _ when tile.Bench() is var (station, level) => level == 1 ? Of(station) : $"{Of(station)}, level {level}",
@@ -439,6 +472,8 @@ internal static class Words
         ClaimOutcome.Widest => "Your team's stronghold is as wide as one can be.",
         ClaimOutcome.InShadow => "You are between dimensions here. Walk on before you claim.",
         ClaimOutcome.Blighted => TooBlack,
+        ClaimOutcome.Ruined => TooOld,
+        ClaimOutcome.Lawless => TheirLand,
         _ => "",
     };
 
@@ -463,6 +498,7 @@ internal static class Words
         BeastKind.Lampmoth => "In woods and marshes, and where fungus grows like trees.",
         BeastKind.Husk => "In burnt land, among crystals, or far below ground.",
         BeastKind.Skitter => "In caves, anywhere, and in hot sand.",
+        BeastKind.Bandit or BeastKind.BanditArcher or BeastKind.BanditChief => "In holds of their own.",
         _ => quest.Tile switch
         {
             Tile.Wood => "Cut trees.",

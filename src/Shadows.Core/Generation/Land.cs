@@ -21,11 +21,14 @@ public sealed class Land(ulong seed)
     private const float NarrowestTunnel = 1.6f;
 
     /// <summary>Bump this whenever the same combination starts to give different land, so old strongholds can be moved or refused.</summary>
-    public const int Version = 3;
+    public const int Version = 4;
 
     private readonly Lazy<Town> _town = new(() => Generation.Town.Found(new Land(seed)));
 
     public ulong Seed => seed;
+
+    /// <summary>Nobody ever built anything in it but the town. For looking at the land by itself.</summary>
+    internal bool IsWild { get; init; }
 
     /// <summary>The one place that was here before any player.</summary>
     public Town Town => _town.Value;

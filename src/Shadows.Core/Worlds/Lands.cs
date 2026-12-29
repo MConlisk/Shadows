@@ -4,7 +4,7 @@ using Shadows.Core.Generation;
 namespace Shadows.Core.Worlds;
 
 /// <summary>
-/// Every dimension as it stands now: land made on demand, then the echoes of what is built nearby in shadow, then what
+/// Every dimension as it stands now: land made on demand with whatever ruins there are on it, then the echoes of what is built nearby in shadow, then what
 /// people have really done here, and then whatever machines are at rest on it. Each layer covers the one before.
 /// </summary>
 public sealed class Lands
@@ -37,6 +37,7 @@ public sealed class Lands
     {
         (_land, _edits, _claims, _roomy) = (land, edits, claims, roomy);
         claims.Reserve(land.Town.Plot);
+        claims.Sites = Sites = new SiteBook(land);
         Blight = new Blight(claims, land);
         // Claimed land shuts echoes out, so what is there changes when it is claimed and when it is let go.
         claims.Changed += (_, land) => Refresh(land.First, land.Wide, id => id == land.Dimension);
@@ -55,6 +56,9 @@ public sealed class Lands
     internal event Action<Machine>? Dismantled;
 
     public Town Town => _land.Town;
+
+    /// <summary>The ruins, and the strongholds of bandits.</summary>
+    public SiteBook Sites { get; }
 
     /// <summary>What the land is made from, and everything else that is left to chance.</summary>
     public ulong Seed => _land.Seed;
@@ -209,8 +213,10 @@ public sealed class Lands
     {
         var column = natural.Copy();
         var (id, x) = (column.Dimension, column.X);
+        var site = Sites.At(id, x);
         if (Town.Covers(id, x)) Town.Lay(column);
-        if (_claims.At(id, x) is null)
+        else site?.Lay(column);
+        if (site is null && _claims.At(id, x) is null)
         {
             // The furthest first, so that where two echoes meet the nearer one covers the other.
             var built = _edits.TouchedNear(x, Building.Skirt);
@@ -249,8 +255,11 @@ public sealed class Lands
         return found;
     }
 
+    /// <summary>What is in a square of a ruin, without the work of making the column it is in. No echo gets into one, so it is as it was built or as somebody left it.</summary>
+    internal Tile? InSite(DimensionId id, Spot at) => Sites.At(id, at.X) is null ? null : _edits.At(id, at.X, at.Row) ?? Sites.TileAt(id, at);
+
     /// <summary>The row where the ground of a column starts, whatever has been built on it, without the work of making the rest of it.</summary>
-    internal int GroundAt(DimensionId id, int x) => Town.Covers(id, x) ? Town.GroundAt(x) : _land.SurfaceRow(SurveyOf(id), Land.Around(x));
+    internal int GroundAt(DimensionId id, int x) => Town.Covers(id, x) ? Town.GroundAt(x) : Sites.At(id, x)?.GroundAt(x) ?? _land.SurfaceRow(SurveyOf(id), Land.Around(x));
 
     private Survey SurveyOf(DimensionId id)
     {

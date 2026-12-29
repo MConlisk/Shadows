@@ -101,6 +101,9 @@ public sealed class Body(double x, double feet, Build build)
         Upright(tileAt, SpeedY * dt);
     }
 
+    /// <summary>Turned to look one way, whichever way it is going.</summary>
+    internal void Face(int way) => Facing = way;
+
     /// <summary>Thrown by a blow.</summary>
     internal void Knock(double speedX, double speedY) => (SpeedX, SpeedY, Grounded) = (speedX, speedY, false);
 

@@ -73,6 +73,9 @@ internal readonly record struct Palette(
     /// <summary>One green everywhere, since the stem of one is the same as its arms.</summary>
     public static readonly Color Cactus = new(92, 140, 74);
 
+    /// <summary>What ruins are walled with. It was brought from somewhere else, but has been here long enough to take on something of the place.</summary>
+    public Color OldStone => Color.Lerp(DeepRock, new Color(158, 164, 184), 0.6f);
+
     /// <summary>What covers the ground there, or is it, where that isn't grass or earth.</summary>
     public Color ColourOf(Tile loose) => loose switch
     {

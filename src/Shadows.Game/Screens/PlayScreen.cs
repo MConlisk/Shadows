@@ -201,7 +201,8 @@ internal sealed class PlayScreen : IScreen
             journey.Swing < 1 ? (_swingWay, (float)journey.Swing) : null, Ready(guest.Quests, journey),
             _talking is null && journey.Fallen <= 0 ? lands.Town.Beside(journey.Here, journey.Body.X, journey.Body.Feet)?.Trade : null, _time - _hurtAt < 0.14, _time, claim?.Land,
             aim is { } on && !_want.Down && journey.WouldRide(on, _want.Holding), Seen: _sitting.Seen, Heart: guest.Heart,
-            Vendor: Stage.VendorPanel.IsOpen || _talking is not null ? null : VendorNear(guest, journey)?.Id, HasNames: _shell.Profile.Shows[Shown.Names], HasKeys: _shell.Profile.Shows[Shown.Keys] && _overAt is null));
+            Vendor: Stage.VendorPanel.IsOpen || _talking is not null ? null : VendorNear(guest, journey)?.Id, HasNames: _shell.Profile.Shows[Shown.Names], HasKeys: _shell.Profile.Shows[Shown.Keys] && _overAt is null,
+            Flights: [.. guest.Flights], Snares: guest.Snares));
         if (_isSnapping) Photograph(journey);
 
         if (_overAt is { } over)
@@ -555,6 +556,7 @@ internal sealed class PlayScreen : IScreen
         if ((_controls.Held.Item == Item.Cutter ? _shell.Input.LeftClicked : _shell.Input.RightClicked) && _want.Place is { } put && Near(journey, put) && journey.Fallen <= 0
             && guest.Claims.MayBuild(guest.Named, journey.Curtain.At(put.X), put.X) && !journey.CanPlace(put, _want.Holding, _want.Down) && WhyNot(journey, put, _want.Holding) is { } why) Say(why);
         if (_want.Dig is { } hard && journey.Lacks(hard) is var (tool, least)) Say($"That is too hard. It takes {Words.Some(new Item(tool, least), 1)} or better{(journey.Pack.Best(tool) >= least ? $", and {least.Asks()} skill to use one" : "")}.");
+        if (_shell.Input.LeftClicked && _want.Dig is { } old && Near(journey, old) && journey.TileAt(old.X, old.Row) == Tile.OldStone) Say("That is the wall of a ruin. There is nothing that will break it.");
         if (_want.Dig is { } dig && journey.Digging is not null && guest.Claims.At(journey.Curtain.At(dig.X), dig.X) is { } theirs && !journey.IsTheirs(theirs))
             Say($"This is {Words.Whose(theirs)} land. You can break in, but it is slow, and you can't build here.");
         else if (_shell.Input.LeftClicked && _want.Dig is { } stone && Near(journey, stone) && journey.TeammatesStone(stone) is { } mate) Say($"That is {mate.Holder}'s claim stone. Only they can take it up.");

@@ -80,8 +80,8 @@ public sealed class Journey
     /// <summary>Things came out of a chest dug up this step: whether half of it still stands, and whose land it was on.</summary>
     internal (bool HalfIsLeft, Stronghold? On)? Emptied { get; private set; }
 
-    /// <summary>Who or what hurt them last: a person by name, a kind of beast, or if it is neither, the darkness.</summary>
-    internal (string Name, BeastKind? Kind) Foe { get; private set; } = ("", null);
+    /// <summary>Who or what hurt them last.</summary>
+    internal Foe Foe { get; private set; } = new();
 
     /// <summary>The square dug out this step was only an echo, so there was nothing in it to keep.</summary>
     public bool DugEcho { get; private set; }
@@ -181,14 +181,14 @@ public sealed class Journey
     {
         if (Fallen > 0) return;
         (Health, _sinceHurt) = (Math.Max(0, Health - by), Math.Min(_sinceHurt, BeforeHealing - 2));
-        if (Health <= 0) (Foe, Fallen) = (("", null), LieStill);
+        if (Health <= 0) (Foe, Fallen) = (new(), LieStill);
     }
 
     /// <summary>Takes a blow. Returns whether it landed: someone just hurt has a moment to get clear, and longer from beasts, which come in packs.</summary>
-    internal bool Hurt(double by, int way, string name, BeastKind? kind)
+    internal bool Hurt(double by, int way, Foe from)
     {
-        if (Fallen > 0 || _sinceHurt < (kind is null ? Unhurt : UnhurtByBeasts)) return false;
-        Foe = (name, kind);
+        if (Fallen > 0 || _sinceHurt < (from.IsRelentless ? UnhurtByBeasts : Unhurt)) return false;
+        Foe = from;
         (Health, _sinceHurt) = (Math.Max(0, Health - by * 100 / (100 + Tools.Armor(Pack, Character))), 0);
         Body.Knock(way * 13, -11);
         if (Health <= 0) Fallen = LieStill;

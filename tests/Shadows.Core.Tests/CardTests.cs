@@ -132,7 +132,7 @@ public class CardTests
         Assert.Equal(Any.Middle, taken.Dimension);
         for (var n = 0; n < 20 && ash.Journey.Fallen <= 0; n++)
         {
-            ash.Journey.Hurt(60, 1, "birch", null);
+            ash.Journey.Hurt(60, 1, new Foe("birch"));
             Wait(realm, ash, 1);
         }
         Assert.True(ash.Journey.Fallen > 0);

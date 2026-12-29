@@ -1,0 +1,276 @@
+using Shadows.Core.Dimensions;
+using Shadows.Core.Worlds;
+
+namespace Shadows.Core.Generation;
+
+/// <summary>What somebody built before any player came. Sent and saved as a byte: add new ones at the end.</summary>
+public enum SiteKind : byte
+{
+    /// <summary>Water that still stands where water once ran.</summary>
+    Fountain,
+    /// <summary>A few stones on end, and a way down between them.</summary>
+    Shrine,
+    Watchtower,
+    /// <summary>A long way down on a cart, to what there was to dig for.</summary>
+    Mine,
+    /// <summary>A little of it above the ground, and all the rest under it.</summary>
+    Fortress,
+    /// <summary>Bandits live here.</summary>
+    Hold,
+}
+
+/// <summary>
+/// A ruin, or a stronghold of bandits. Like the town it is part of the land and not something anybody did, so it is the same
+/// for everyone and there is nothing to save or send but what has become of it since.
+///
+/// It is whole, as claimed land is: no border between two dimensions ever falls inside one, so whoever comes to it through
+/// shadow comes to the outside of it (<see cref="ClaimBook.Cuts"/>). It stands in one dimension and casts no echo.
+/// </summary>
+public sealed class Site
+{
+    private const int Headroom = 34, Footing = 5;
+
+    private readonly Lazy<Drawing> _drawing;
+    private readonly Lazy<int[]> _ground;
+    private readonly Lazy<Spot[]> _traps;
+    private readonly Tile _vein;
+
+    internal Site(SiteKind kind, DimensionId dimension, int first, int level, Tile vein, Func<Drawing> draw, Func<int, int> natural)
+    {
+        (Kind, Dimension, First, Level, _vein) = (kind, dimension, Land.Around(first), level, vein);
+        _drawing = new(draw);
+        _ground = new(() => Levelled(_drawing.Value.Yard, natural));
+        _traps = new(() => [.. _drawing.Value.Sketch.FindAll(Tiles.IsTrap).Select(Placed)]);
+    }
+
+    public SiteKind Kind { get; }
+    public DimensionId Dimension { get; }
+    /// <summary>The column furthest west, and how many there are.</summary>
+    public int First { get; }
+    public int Wide => Blueprints.WideOf(Kind);
+    /// <summary>The row of the ground at the door.</summary>
+    public int Level { get; }
+
+    /// <summary>Which one it is, of all there are.</summary>
+    public (DimensionId Id, int First) Key => (Dimension, First);
+
+    public bool IsHold => Kind == SiteKind.Hold;
+
+    /// <summary>It goes a long way down, and things have moved in.</summary>
+    public bool IsDeep => Kind is SiteKind.Mine or SiteKind.Fortress;
+
+    /// <summary>The column in front of the way in.</summary>
+    public int Door => Land.Around(First + _drawing.Value.Door);
+
+    public int Middle => Land.Around(First + Wide / 2);
+
+    /// <summary>What there is in it to find, and how much that is worth: 0 for hardly anything, up to 3.</summary>
+    internal IEnumerable<(Spot At, int Worth)> Chests => _drawing.Value.Sketch.Chests.Select(c => (Placed(c.At), c.Worth));
+
+    /// <summary>Every trap that was built into it.</summary>
+    internal IReadOnlyList<Spot> Traps => _traps.Value;
+
+    /// <summary>Where whoever lives there stands.</summary>
+    internal IEnumerable<(Spot At, Post Post)> Posts => _drawing.Value.Sketch.Posts.Select(p => (Placed(p.At), p.Post));
+
+    /// <summary>Every square that track runs through, in order.</summary>
+    internal IEnumerable<Spot> Track => _drawing.Value.Sketch.Track.Select(Placed);
+
+    /// <summary>The columns of it that have a button, from the top of it down.</summary>
+    internal IEnumerable<int> Stops => _drawing.Value.Sketch.Stops.Select(c => Placed(new(c, 0)).X);
+
+    /// <summary>Whether a column is part of it, however far up or down.</summary>
+    public bool Covers(int x) => Land.Around(x - First) < Wide;
+
+    public bool IsNear(int x, int within) => Land.Around(x - First + within) < Wide + 2 * within;
+
+    /// <summary>What was put in a square when it was built, or null if that is still as the land made it.</summary>
+    internal Tile? this[Spot at] => _drawing.Value.Sketch[Land.Around(at.X - First), at.Row - Level]?.Tile is { } tile ? Made(tile) : null;
+
+    /// <summary>Whether a square is in one of its rooms.</summary>
+    internal bool IsInside(Spot at) => Covers(at.X) && _drawing.Value.Sketch[Land.Around(at.X - First), at.Row - Level] is { IsRoom: true };
+
+    /// <summary>Where the ground is in a column that was levelled for it, or null for one that wasn't.</summary>
+    internal int? GroundAt(int x) => Land.Around(x - First) - _drawing.Value.Yard.First is >= 0 and var c && c < _ground.Value.Length ? _ground.Value[c] : null;
+
+    /// <summary>Builds as much of it as there is in a freshly made column.</summary>
+    internal void Lay(Column column)
+    {
+        if (GroundAt(column.X) is { } ground)
+        {
+            // The same as is on top of it here already.
+            var (cover, earthy) = (Country.Of(column.Ground.Biome).Cover, Country.Of(column.Ground.Biome).Earthy);
+            for (var row = Math.Min(ground, column.Surface) - Headroom; row < ground; row++) column.Set(row, Tile.Air);
+            for (var row = ground; row < Math.Max(ground, column.Surface) + Footing; row++)
+                if (row < ground + Footing || column[row].IsOpen()) column.Set(row, row == ground ? cover : row < ground + Footing - 2 ? earthy : Tile.Stone);
+            (column.Surface, column.TreeKind) = (ground, Town.NoTree);
+        }
+        var (sketch, c) = (_drawing.Value.Sketch, Land.Around(column.X - First));
+        for (var r = sketch.Top; r <= sketch.Bottom; r++)
+        {
+            if (Level + r is <= 0 or >= Column.Height - 6 || sketch[c, r] is not var (tile, isRoom)) continue;
+            column.Set(Level + r, Made(tile));
+            if (isRoom) column.SetIndoors(Level + r);
+        }
+    }
+
+    /// <summary>What something in the drawing really is here: every mine was dug for something else.</summary>
+    private Tile Made(Tile drawn) => drawn == Blueprints.Vein ? _vein : drawn;
+
+    private Spot Placed(Spot at) => new(Land.Around(First + _drawing.Value.Sketch.Turned(at.X)), Level + at.Row);
+
+    /// <summary>Level all the way, but for a slope at each end that meets the land outside.</summary>
+    private int[] Levelled((int First, int Wide) yard, Func<int, int> natural)
+    {
+        var ground = Enumerable.Repeat(Level, yard.Wide).ToArray();
+        var (west, east) = (natural(First + yard.First - 1), natural(First + yard.First + yard.Wide));
+        for (var n = 0; n < Blueprints.Apron; n++)
+        {
+            var share = (n + 1) / (Blueprints.Apron + 1f);
+            ground[n] = (int)MathF.Round(west + (Level - west) * share);
+            ground[^(n + 1)] = (int)MathF.Round(east + (Level - east) * share);
+        }
+        return ground;
+    }
+}
+
+/// <summary>
+/// Where every <see cref="Site"/> is. A dimension is divided into lots, and there is one in some of them. What is in a lot
+/// is a matter of chance, but always the same chance, so there is nothing here but what somebody has asked after already.
+///
+/// There is nothing much near the town, and no bandits at all. Further out they keep together: in one part of shadow there
+/// are hardly any, and in another there are some wherever anybody goes.
+/// </summary>
+public sealed class Sites(Land land)
+{
+    /// <summary>Columns to a lot. One of them has to be room enough for the longest mine there is.</summary>
+    private const int Lot = 512;
+    private const int Lots = Land.Width / Lot;
+    /// <summary>How many places are looked at in a lot, for the one where the ground is most level.</summary>
+    private const int Tries = 5;
+    /// <summary>How likely there is to be a ruin in a lot.</summary>
+    private const float Ruined = 0.16f;
+    /// <summary>How likely there is to be a hold in a dimension, in most of shadow and in the parts of it that belong to bandits. How much of it does.</summary>
+    private const float Few = 0.008f, Many = 0.32f, Lawless = 0.25f;
+    /// <summary>Clicks from the town that no bandit comes any nearer than.</summary>
+    public const int Peaceful = 4;
+    private const int Remembered = 4096;
+    /// <summary>Clicks from the town that it can still be seen from, one way or another.</summary>
+    private const int Echoes = 5;
+
+    // Out of a hundred, and how many clicks from the town there has to be before there are any.
+    private static readonly (SiteKind Kind, int Share, int From)[] Ruins =
+        [(SiteKind.Fountain, 28, 0), (SiteKind.Shrine, 25, 1), (SiteKind.Watchtower, 22, 2), (SiteKind.Mine, 14, 3), (SiteKind.Fortress, 11, 5)];
+
+    private readonly Dictionary<DimensionId, Site[]> _known = [];
+
+    /// <summary>Every one there is in a dimension.</summary>
+    public IReadOnlyList<Site> In(DimensionId id)
+    {
+        if (_known.TryGetValue(id, out var sites)) return sites;
+        if (_known.Count >= Remembered) _known.Clear();
+        return _known[id] = [.. Find(id)];
+    }
+
+    /// <summary>The one that a column is part of.</summary>
+    public Site? At(DimensionId id, int x)
+    {
+        foreach (var site in In(id)) if (site.Covers(x)) return site;
+        return null;
+    }
+
+    /// <summary>The same place again, if there is one there.</summary>
+    internal Site? Of((DimensionId Id, int First) key) => In(key.Id).FirstOrDefault(s => s.First == key.First);
+
+    /// <summary>Every dimension that is no more than one click from another, and that one before the rest.</summary>
+    internal static IEnumerable<DimensionId> Beside(DimensionId id)
+    {
+        yield return id;
+        for (var d = 0; d < DimensionId.Dials; d++)
+        {
+            yield return id.Turn((Dial)d, 1);
+            yield return id.Turn((Dial)d, -1);
+        }
+    }
+
+    /// <summary>Somewhere of a kind that is a few clicks away, for a map to lead to. Null if none turns up.</summary>
+    public Site? Somewhere(DimensionId from, int nearest, int furthest, Func<Site, bool> isWanted, int what)
+    {
+        var dice = new Dice(land.Seed, from, 9000 + what);
+        for (var n = 0; n < 160; n++)
+        {
+            var id = from;
+            for (var clicks = dice.Between(nearest, furthest); clicks > 0; clicks--) id = id.Turn((Dial)dice.Next(DimensionId.Dials), dice.Chance(0.5f) ? 1 : -1);
+            if (In(id).FirstOrDefault(isWanted) is { } found) return found;
+        }
+        return null;
+    }
+
+    private IEnumerable<Site> Find(DimensionId id)
+    {
+        // The darkness leaves nothing standing where it lives.
+        if (land.IsWild || id.ClicksTo(DimensionId.Bottom) <= 1) yield break;
+        var (far, first) = (id.ClicksTo(Town.Dimension), new Dice(land.Seed, id, -1));
+        var hold = first.Chance(far < Peaceful ? 0 : IsLawless(id) ? Many : Few) ? first.Next(Lots) : -1;
+        Survey? survey = null;
+        for (var lot = 0; lot < Lots; lot++)
+        {
+            var dice = new Dice(land.Seed, id, lot);
+            if (lot != hold && !dice.Chance(Ruined)) continue;
+            var kind = lot == hold ? SiteKind.Hold : Which(dice.Next(100), far);
+            if (Settle(survey ??= land.Survey(id), kind, lot, dice) is { } site) yield return site;
+        }
+    }
+
+    private static SiteKind Which(int roll, int far)
+    {
+        foreach (var (kind, share, from) in Ruins)
+            if ((roll -= share) < 0) return far >= from ? kind : SiteKind.Fountain;
+        return SiteKind.Fountain;
+    }
+
+    /// <summary>Whether a part of shadow belongs to bandits. Each is four notches of every dial, so that there are some on all sides of whoever is in the middle of one.</summary>
+    private bool IsLawless(DimensionId id)
+    {
+        var part = 0;
+        for (var d = 0; d < DimensionId.Dials; d++) part = part * 4 + (id[(Dial)d] + 2) % DimensionId.Notches / 4;
+        return Noise.Unit(land.Seed, part, 0, 802) < Lawless;
+    }
+
+    /// <summary>Looks for level, dry ground in a lot. If there is none, nobody ever built there.</summary>
+    private Site? Settle(Survey survey, SiteKind kind, int lot, Dice dice)
+    {
+        var (wide, dry) = (Blueprints.WideOf(kind), (int)survey.SeaRow - 3);
+        // Everything about how it is built is drawn from chance of its own, so that it can wait until somebody is near.
+        Drawing Draw() => Blueprints.Of(kind, new Dice(land.Seed, survey.Id, Lots + lot));
+        var drawing = kind == SiteKind.Mine ? Draw() : null;
+        var (yard, most) = (drawing?.Yard ?? (0, wide), kind switch { SiteKind.Fountain => 7, SiteKind.Shrine or SiteKind.Watchtower or SiteKind.Mine => 11, _ => 26 });
+        (int Steep, int First, int Level)? best = null;
+        for (var n = 0; n < Tries; n++)
+        {
+            var first = lot * Lot + 4 + dice.Next(Lot - wide - 8);
+            if (survey.Id.ClicksTo(Town.Dimension) <= Echoes && land.Town.IsNear(first + wide / 2, wide / 2 + 60)) continue;
+            var rows = Enumerable.Range(0, yard.Wide / 4 + 1).Select(c => land.SurfaceRow(survey, first + yard.First + Math.Min(c * 4, yard.Wide - 1))).Order().ToArray();
+            var (steep, level) = (rows[^1] - rows[0], rows[rows.Length / 2]);
+            if (steep > most || rows[^1] >= dry || steep >= (best?.Steep ?? int.MaxValue) || (drawing is not null && !IsUnder(drawing, first, level))) continue;
+            best = (steep, first, level);
+        }
+        if (best is not var (_, west, ground)) return null;
+        var vein = (dice.Next(10) + survey.Id.ClicksTo(Town.Dimension) / 8) switch { < 4 => Tile.Silver, < 9 => Tile.Gold, _ => Tile.Crystal };
+        return new Site(kind, survey.Id, west, ground, vein, () => drawing ?? Draw(), x => land.SurfaceRow(survey, x));
+
+        // A tunnel has to have the land over it, or it would come out in a valley.
+        bool IsUnder(Drawing mine, int first, int level)
+        {
+            var sketch = mine.Sketch;
+            for (var c = 0; c < wide; c += 6)
+            {
+                if (c >= mine.Yard.First - 10 && c < mine.Yard.First + mine.Yard.Wide + 10) continue;
+                var top = sketch.Top;
+                while (top < sketch.Bottom && sketch[c, top] is null) top++;
+                if (top < sketch.Bottom && land.SurfaceRow(survey, first + c) > level + top - 2) return false;
+            }
+            return true;
+        }
+    }
+}

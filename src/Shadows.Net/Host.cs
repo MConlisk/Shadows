@@ -87,6 +87,10 @@ public sealed class Host : IDisposable
             s.Followed.Remove(machine.Number);
             s.Send(new Tell.MachineGone(machine.Number));
         });
+        realm.Lands.Sites.Fell += hold =>
+        {
+            foreach (var s in _sessions) if (s.Traveller is not null) s.Send(new Tell.HoldsFell([hold.Key]));
+        };
         realm.Claims.Changed += (claim, _) =>
         {
             var land = realm.Claims.StrongholdOf(claim.Holder);
@@ -206,6 +210,7 @@ public sealed class Host : IDisposable
         s.Traveller = traveller;
         s.Send(new Tell.Welcome(Realm.Seed, Realm.World, Realm.Mode, traveller!.Name, s.IsOwner ? 1 : Beat));
         s.Send(new Tell.BeltIs(traveller.Belt));
+        if (Realm.Lands.Sites.Fallen.Count > 0) s.Send(new Tell.HoldsFell(Realm.Lands.Sites.Fallen));
         Introduce(s, traveller);
         Tend(s, traveller);
         if (!s.IsOwner) Tell("", $"{traveller.Name} is here.", but: s);
@@ -321,7 +326,8 @@ public sealed class Host : IDisposable
             s.BlightSent = reach;
             s.Send(new Tell.BlightIs(reach));
         }
-        s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, Realm.HeartNear(t), Moved(s, t), [.. Realm.Around(t).Take(Wire.MostAtOnce)]));
+        s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, Realm.HeartNear(t), Moved(s, t), [.. Realm.Around(t).Take(Wire.MostAtOnce)],
+            [.. Realm.FlightsAround(t).Take(Wire.MostAtOnce)], [.. Realm.SnaresAround(t).Take(Wire.MostAtOnce)]));
     }
 
     /// <summary>

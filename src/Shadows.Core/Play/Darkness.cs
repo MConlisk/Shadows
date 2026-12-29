@@ -77,7 +77,7 @@ internal sealed class Darkness(Lands lands, Random random)
         Live(near, dt);
         if (Mood == Mood.Spent) return;
         var round = Body;
-        foreach (var person in near) if (round.Touches(person.Body)) person.Hurt(Touch, Land.Between(X, person.Body.X) < 0 ? -1 : 1, "", null);
+        foreach (var person in near) if (round.Touches(person.Body)) person.Hurt(Touch, Land.Between(X, person.Body.X) < 0 ? -1 : 1, new Foe());
     }
 
     /// <summary>Takes a blow. Returns whether that was the end of it.</summary>
@@ -167,7 +167,7 @@ internal sealed class Darkness(Lands lands, Random random)
             var end = Heart.EndOf(c => lands.At(DimensionId.Bottom, c), mark, Row);
             foreach (var person in near)
                 if (Land.Between(mark + 0.5, person.Body.X) is var off && Math.Abs(off) < Heart.Scorch && end >= person.Body.Feet - person.Body.Build.Height)
-                    person.Hurt(Bolt, off < 0 ? -1 : 1, "", null);
+                    person.Hurt(Bolt, off < 0 ? -1 : 1, new Foe());
         }
     }
 }

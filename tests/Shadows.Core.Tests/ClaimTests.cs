@@ -170,7 +170,7 @@ public class ClaimTests
     public void Nobody_elses_echo_appears_on_claimed_land()
     {
         var (edits, claims) = (new EditBook(), new ClaimBook());
-        var lands = new Lands(Any.Land, edits, claims);
+        var lands = new Lands(Any.Wilds, edits, claims);
         var next = Any.Middle.Turn(Dial.Grass, 1);
         var x = House.LevelGround(lands, Any.Middle);
         House.Build(lands, Any.Middle, x);

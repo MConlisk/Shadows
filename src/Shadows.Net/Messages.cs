@@ -87,7 +87,9 @@ public abstract record Tell
     /// <summary>How things stood after the host had done everything you wanted up to a tick.</summary>
     /// <param name="Heart">The heart of the darkness, if it is near enough to be seen.</param>
     /// <param name="Moving">Where everything nearby is that has moved since the last of these, by its number.</param>
-    public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, Heart? Heart, IReadOnlyList<(int Number, Motion Motion)> Moving, IReadOnlyList<Sighting> Others) : Tell;
+    /// <param name="Flights">Everything nearby that is in the air.</param>
+    /// <param name="Snares">Every trap nearby that is at anything.</param>
+    public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, Heart? Heart, IReadOnlyList<(int Number, Motion Motion)> Moving, IReadOnlyList<Sighting> Others, IReadOnlyList<Flight> Flights, IReadOnlyList<Snare> Snares) : Tell;
     public sealed record CharacterIs(CharacterState Character) : Tell;
     /// <summary>How you had what you use arranged when you were last here. It is said once, before you are told what you carry.</summary>
     public sealed record BeltIs(Belt Belt) : Tell;
@@ -95,6 +97,8 @@ public abstract record Tell
     public sealed record DeckIs(IReadOnlyList<Card> Taken) : Tell;
     /// <summary>How far the corruption reaches. Which land that is, everyone can work out for themselves.</summary>
     public sealed record BlightIs(double Reach) : Tell;
+    /// <summary>These holds have fallen, by the dimension each is in and its first column. Nobody goes raiding from there any more.</summary>
+    public sealed record HoldsFell(IReadOnlyCollection<(DimensionId Id, int First)> Holds) : Tell;
     /// <summary>It is over, and this is how it ended.</summary>
     public sealed record EndingIs(Ending Ending) : Tell;
     /// <summary>What the vendor you are talking to has, or null if you are talking to none any more.</summary>
@@ -114,7 +118,7 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 14;
+    public const int Protocol = 15;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
@@ -191,6 +195,7 @@ public static class Wire
             case Tell.EndingIs m: w.Write((byte)23); w.Write((byte)m.Ending.How); w.Write(m.Ending.Who); w.Write(m.Ending.Played); break;
             case Tell.StallIs m: w.Write((byte)24); w.Write(m.Stall is not null); if (m.Stall is { } stall) Put(w, stall); break;
             case Tell.SealedIs m: w.Write((byte)25); SavedRealm.WriteSealed(w, m.Number, m.On); break;
+            case Tell.HoldsFell m: w.Write((byte)26); SavedRealm.WriteSites(w, m.Holds); break;
             default: throw new ArgumentOutOfRangeException(nameof(tell));
         }
     });
@@ -255,6 +260,7 @@ public static class Wire
         23 => new Tell.EndingIs(new Ending(One<Outcome>(r), r.ReadString(), Math.Max(0, Real(r.ReadDouble())))),
         24 => new Tell.StallIs(r.ReadBoolean() ? Stocked(r) : null),
         25 => SavedRealm.ReadSealed(r) is var (number, on) ? new Tell.SealedIs(number, on) : null!,
+        26 => new Tell.HoldsFell(SavedRealm.ReadSites(r)),
         _ => throw new InvalidDataException("No host says that."),
     });
 
@@ -341,11 +347,35 @@ public static class Wire
             w.Write((byte)(Math.Clamp(o.Health, 0, 1) * 255));
             w.Write((byte)(Math.Clamp(o.Swing, 0, 1) * 255));
             w.Write(o.Grounded);
-            if (o.Kind is not null) continue;
+            if (o.Kind is not null)
+            {
+                w.Write(o.IsCorrupted);
+                continue;
+            }
             w.Write(o.Outfit.Held.Code);
             w.Write(o.Outfit.IsHoldingCard);
             foreach (var worn in new[] { o.Outfit.Helm, o.Outfit.Mail, o.Outfit.Boots }) w.Write(worn is { } grade ? (byte)(grade + 1) : (byte)0);
             w.Write(o.Looks.Code);
+        }
+        w.Write((ushort)m.Flights.Count);
+        foreach (var f in m.Flights)
+        {
+            w.Write(f.Id);
+            w.Write((byte)f.Kind);
+            w.Write(f.Dimension.Code);
+            w.Write((float)Land.Between(0.0, f.X));
+            w.Write((float)f.Row);
+            w.Write((float)f.SpeedX);
+            w.Write((float)f.SpeedY);
+        }
+        w.Write((ushort)m.Snares.Count);
+        foreach (var s in m.Snares)
+        {
+            w.Write(s.Dimension.Code);
+            w.Write((ushort)s.At.X);
+            w.Write((ushort)s.At.Row);
+            w.Write((byte)s.Phase);
+            w.Write((byte)(Math.Clamp(s.Share, 0, 1) * 255));
         }
     }
 
@@ -379,10 +409,12 @@ public static class Wire
             return new Sighting(id, kind == 0 ? null : (BeastKind)(kind - 1), name, where, x, feet, r.ReadSByte() < 0 ? -1 : 1)
             {
                 Rides = rides, Health = r.ReadByte() / 255f, Swing = r.ReadByte() / 255f, Grounded = r.ReadBoolean(),
-                Outfit = kind == 0 ? Dressed(r) : default, Looks = kind == 0 ? SavedRealm.ReadLooks(r) : default,
+                IsCorrupted = kind != 0 && r.ReadBoolean(), Outfit = kind == 0 ? Dressed(r) : default, Looks = kind == 0 ? SavedRealm.ReadLooks(r) : default,
             };
         });
-        return new Tell.Moment(upto, body, new CurtainState(centre, run, dial, heading, held, stamps, toward), health, fallen, heart, moving, others);
+        var flights = Many(r, r.ReadUInt16(), MostAtOnce, r => new Flight(r.ReadInt32(), One<MissileKind>(r), SavedRealm.Id(r), Real(r.ReadSingle()), Real(r.ReadSingle()), Real(r.ReadSingle()), Real(r.ReadSingle())));
+        var snares = Many(r, r.ReadUInt16(), MostAtOnce, r => new Snare(SavedRealm.Id(r), new Spot(Below(r.ReadUInt16(), Land.Width), Below(r.ReadUInt16(), Column.Height)), One<TrapPhase>(r), r.ReadByte() / 255f));
+        return new Tell.Moment(upto, body, new CurtainState(centre, run, dial, heading, held, stamps, toward), health, fallen, heart, moving, others, flights, snares);
     }
 
     private static void Put(BinaryWriter w, Heart heart)

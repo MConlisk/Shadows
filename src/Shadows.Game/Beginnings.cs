@@ -142,19 +142,27 @@ internal static class Beginnings
     {
         var (edits, claims) = (new EditBook(), new ClaimBook());
         var lands = new Lands(new Land(Realm.Universe), edits, claims);
-        var wide = Stronghold[0].Length;
-        var (x, floor) = Flattest(lands, home, wide);
+        var (x, floor) = Flattest(lands, home, Stronghold[0].Length);
+        var stone = Settle(lands, home, x, floor);
+        claims.Place("Birch", home, stone.X, stone.Row);
+        return new Realm(edits: edits, claims: claims, mode: mode) { Arrivals = (home.Turn(Dial.Grass, clicks), x - 9), Gifts = Plenty, Schooling = Schooled };
+    }
+
+    /// <summary>Builds a stronghold, and says where the claim stone in it is.</summary>
+    private static Spot Settle(Lands lands, DimensionId home, int x, int floor)
+    {
+        var stone = default(Spot);
         var level = Array.FindIndex(Stronghold, row => row.StartsWith(" ####", StringComparison.Ordinal));
         for (var r = 0; r < Stronghold.Length; r++)
-            for (var c = 0; c < wide; c++)
+            for (var c = 0; c < Stronghold[0].Length; c++)
             {
                 var (column, row) = (x + c, floor + r - level);
                 var tile = Stronghold[r][c] switch { '#' => Tile.Stone, '=' => Tile.Wood, 'C' => Tile.ClaimStone, _ => Tile.Air };
                 if (Stronghold[r][c] == ' ') continue;
-                if (tile == Tile.ClaimStone) claims.Place("Birch", home, column, row);
+                if (tile == Tile.ClaimStone) stone = new Spot(column, row);
                 lands.Change(home, column, row, tile);
             }
-        return new Realm(edits: edits, claims: claims, mode: mode) { Arrivals = (home.Turn(Dial.Grass, clicks), x - 9), Gifts = Plenty, Schooling = Schooled };
+        return stone;
     }
 
     /// <summary>
@@ -205,10 +213,37 @@ internal static class Beginnings
             lands.Build(kind, home, Marked(on, nth), [.. pieces.Select(p => ((p.Dx, p.Dy), p.Tile))], isUpright);
     }
 
-    /// <summary>Where there is most room to build without moving a hill, and how high the ground is there.</summary>
+    /// <summary>Outside a ruin of some kind, or a hold of bandits, armed for whatever is in it.</summary>
+    public static Realm Ruin(SiteKind kind, Mode mode)
+    {
+        var realm = new Realm(mode: mode);
+        var site = realm.Lands.Sites.Somewhere(Town.Dimension, 5, 14, s => s.Kind == kind, (int)kind) ?? throw new InvalidOperationException($"There is no {kind} anywhere near.");
+        // Out in the open, on whichever side of it the door is.
+        var x = Land.Between(site.Middle, site.Door) < 0 ? site.First - (site.IsHold ? 24 : 6) : site.First + site.Wide + 5;
+        return new Realm(mode: mode) { Arrivals = (site.Dimension, x), Gifts = Arms, Schooling = Schooled, Calling = CharacterClass.Fighter, Practice = Trained };
+    }
+
+    /// <summary>At home in a stronghold of their own that has bandits for neighbours, who are about to come and see what there is to take.</summary>
+    public static Realm Raided(string name, Mode mode)
+    {
+        var (edits, claims) = (new EditBook(), new ClaimBook());
+        var lands = new Lands(new Land(Realm.Universe), edits, claims);
+        var hold = lands.Sites.Somewhere(Town.Dimension, 5, 14, s => s.IsHold, 0) ?? throw new InvalidOperationException("There are no bandits anywhere near.");
+        var id = hold.Dimension;
+        var (x, floor) = Flattest(lands, id, Stronghold[0].Length);
+        var stone = Settle(lands, id, x, floor);
+        var realm = new Realm(edits: edits, claims: claims, mode: mode) { Arrivals = (id, stone.X - 3), Homestead = stone, Gifts = Arms, Schooling = Schooled, Calling = CharacterClass.Fighter, Practice = Trained };
+        lands.Change(id, stone.X + 4, stone.Row, Tile.Chest);
+        realm.Stock(id, new Spot(stone.X + 4, stone.Row), Tile.Gold, 24);
+        realm.Stock(id, new Spot(stone.X + 4, stone.Row), Tile.Iron, 40);
+        realm.ExpectRaid(name, 9);
+        return realm;
+    }
+
+    /// <summary>Where there is most room to build without moving a hill, well away from anything that was there already, and how high the ground is there.</summary>
     private static (int X, int Floor) Flattest(Lands lands, DimensionId home, int wide, bool highest = false)
     {
-        var x = Enumerable.Range(60, 3900).Where(at => !lands.Town.IsNear(at, 100)).MinBy(at => Enumerable.Range(at - 14, wide + 28).Max(c => lands.At(home, c).Surface) - Enumerable.Range(at - 14, wide + 28).Min(c => lands.At(home, c).Surface));
+        var x = Enumerable.Range(60, 3900).Where(at => !lands.Town.IsNear(at, 100) && !lands.Sites.In(home).Any(s => s.IsNear(at + wide / 2, wide / 2 + 120))).MinBy(at => Enumerable.Range(at - 14, wide + 28).Max(c => lands.At(home, c).Surface) - Enumerable.Range(at - 14, wide + 28).Min(c => lands.At(home, c).Surface));
         return (x, Enumerable.Range(x, wide).Select(c => lands.At(home, c).Surface).Order().ElementAt(highest ? 0 : wide / 2));
     }
 }

@@ -78,6 +78,8 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
     <li><a href="#town">The town and its jobs</a></li>
     <li><a href="#vendors">Vendors, and trading cards</a></li>
     <li><a href="#beasts">Beasts and fighting</a></li>
+    <li><a href="#ruins">Ruins</a></li>
+    <li><a href="#bandits">Bandits</a></li>
     <li><a href="#darkness">The darkness</a></li>
     <li><a href="#claims">Claiming land</a></li>
     <li><a href="#teams">Teams</a></li>
@@ -482,6 +484,70 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <p>If you fall you wake at your claim stone, at your team’s if yours isn’t standing, or in town.</p>
 </section>
 
+<section id="ruins">
+<h2>Ruins</h2>
+<p>People lived out there once, and built things, and left things behind. Most lands have something of theirs in them, and the further from the town you go the more there is to find.</p>
+<figure><img src="fortress.png" width="1280" height="720" alt="Somebody in a hall deep in a fortress, with a chest in front of them and fire coming out of the floor behind them" /></figure>
+<div class="wide"><table id="ruin-table">
+<thead><tr><th>What it is</th><th>What to expect</th></tr></thead>
+<tbody>
+<tr><td>fountain</td><td>A broken basin with some water still in it, and something small that was left at the bottom. No traps.</td></tr>
+<tr><td>shrine</td><td>A few old stones, with a way down between them to a room or two.</td></tr>
+<tr><td>watchtower</td><td>Several floors with a ladder up to each, and a cellar. There is something at the very top, and something at the very bottom.</td></tr>
+<tr><td>mine</td><td>A cart on a track that goes a very long way down, to what they were digging for: silver, gold or crystal.</td></tr>
+<tr><td>fortress</td><td>A gate and some rubble, and under it floor below floor of halls. Nothing out there is better guarded, or worth more.</td></tr>
+</tbody></table></div>
+<ul>
+  <li><b>Nothing breaks old stone.</b> There is one way into a ruin, and that is the door. What is inside, like crumbling old brick, can be dug.</li>
+  <li><b>Shadow never opens inside one.</b> However you come to it, you come to the outside.</li>
+  <li><b>Bring lamps.</b> It is dark in there, and skitters and husks don’t mind that.</li>
+  <li><b>What is in a chest is there once,</b> for whoever opens it first. The deeper the chest, the better it is, and in some there is a sealed card of another ruin.</li>
+  <li>Nobody can claim a ruin.</li>
+</ul>
+<h3>Traps</h3>
+<p>They still work. Every one of them gives you a moment’s warning, and every one can be got past by somebody who looks where they are going.</p>
+<div class="wide"><table id="trap-table">
+<thead><tr><th>Trap</th><th>What gives it away</th><th>How to get past</th></tr></thead>
+<tbody>
+<tr><td>spikes</td><td>Slots in the floor.</td><td>Jump over. They come up a moment after you step on them.</td></tr>
+<tr><td>dart thrower</td><td>A hole in a wall, looking down the room.</td><td>Jump when it lights up, or keep out of line with it. Then you have a second and a half.</td></tr>
+<tr><td>fire vent</td><td>A black grate in the floor. It glows first.</td><td>Wait for the fire to die down, and run.</td></tr>
+<tr><td>loose stone</td><td>Dust, from a cracked stone in the ceiling.</td><td>Don’t stop under it.</td></tr>
+</tbody></table></div>
+<p>With a pick you can take a trap to pieces, if you can stand to be near it for that long.</p>
+<h3>Riding a mine cart</h3>
+<p>The cart waits in the shed at the top, with coal in it. Stand on it and press the button on the wall behind you, with a right click or <kbd>V</kbd>. It goes to the next stop, and there is a button there too. If it has gone without you, the button calls it back.</p>
+<figure><img src="mine.png" width="1280" height="720" alt="Somebody riding a cart down a steep track into an old mine" /></figure>
+</section>
+
+<section id="bandits">
+<h2>Bandits</h2>
+<p>There are none near the town. Further out there are parts of shadow that belong to them, and parts where you may never see one.</p>
+<figure><img src="hold.png" width="1280" height="720" alt="A bandit running out of the gate of a hold, at somebody with a sword" /></figure>
+<div class="wide"><table id="bandit-table">
+<thead><tr><th>Who</th><th>Health</th><th>Hits for</th></tr></thead>
+<tbody>
+<tr><td>bandit</td><td>42</td><td>12</td></tr>
+<tr><td>bandit archer</td><td>30</td><td>10</td></tr>
+<tr><td>bandit chief</td><td>150</td><td>19</td></tr>
+</tbody></table></div>
+<p>As with beasts, those numbers are for near the town, and they are stronger further off. <b>Once the darkness has got into them they are a good deal worse:</b> nearly twice as hard to bring down, quicker, and they hit half as hard again. You can tell by their eyes, which are green.</p>
+<h3>Their holds</h3>
+<p>Each band lives in a hold, with walls, archers on the towers and a chief in the hall. It is built the way you would build one, so you can dig your way in. Whoever you bring down stays down. <b>When the chief is dead the hold has fallen, for good:</b> no more raids come from it, what is in its chests is yours, and you can claim the land. Until then nobody can live there but them.</p>
+<h3>Raids</h3>
+<p>Bandits raid only strongholds that are close to them in shadow. If there are any near yours, you are told so when you set your stone down, and then it is up to you: move, build good walls, or go and find their hold.</p>
+<figure><img src="raid.png" width="1280" height="720" alt="Three bandits running up a hill at somebody in the gate of their stronghold, with an arrow in the air" /></figure>
+<ul>
+  <li>They come only while somebody is at home. You have at least ten minutes there before the first raid, and twenty before each one after that.</li>
+  <li>You are told that they are coming, and from which side.</li>
+  <li>There are three to ten of them. A wide stronghold brings more, and so do more people at home. A hold that the darkness has got into sends two more.</li>
+  <li><b>In a normal world</b> your claim stone keeps your walls whole and your chests shut. They can only fight whoever they can get at, and soon have enough of it.</li>
+  <li><b>In a hardcore world</b> they break through walls and floors and rob your chests, and then run for it. What the walls are made of is what counts: bound brick takes them more than six times as long as wood.</li>
+  <li>Bring down whoever is running and you have it back. If they get away, <b>it is in the chests of their hold</b>.</li>
+  <li>Their leader has a card of the way to their hold.</li>
+</ul>
+</section>
+
 <section id="darkness">
 <h2>The darkness</h2>
 <p>There is one darkness for the whole world. It lives as far from the town as anyone can go, and it is spreading for as long as anyone is playing. It is up to all of you to stop it. <b>Stop it, and you have won. If it takes the whole town, you have lost.</b> Either way that is the end of the world, and the next time you play a new one begins.</p>
@@ -630,6 +696,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>Your land</td><td>nobody else can break anything on it</td><td>anyone can break in, six times slower than you could</td></tr>
 <tr><td>Your chests</td><td>nobody else can open or break them</td><td>nobody else can open them, but they can be broken</td></tr>
 <tr><td>Fighting people</td><td>anywhere but in town and on claimed land</td><td>anywhere but in town</td></tr>
+<tr><td>Bandits who raid you</td><td>can only fight</td><td>break in, and carry things off</td></tr>
 </tbody></table></div>
 <p>You never drop your claim stone in either. A world stays what it was made.</p>
 </section>

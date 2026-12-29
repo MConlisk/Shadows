@@ -30,13 +30,15 @@ public class WireTests
     public void A_moment_arrives_as_it_was_sent() =>
         Gen.Select(Id, Id, Gen.Int[0, Curtain.Span], Gen.Double[-1e6, 1e6], Gen.Int[0, 4]).Sample((a, b, split, x, kind) =>
         {
-            Sighting[] others = [new(3, null, "birch", a, 12.5, 300.25, -1) { Rides = 12 }, new(4, (BeastKind)kind, "", b, -7, 299, 1) { Grounded = false },
+            Sighting[] others = [new(3, null, "birch", a, 12.5, 300.25, -1) { Rides = 12 }, new(4, (BeastKind)kind, "", b, -7, 299, 1) { Grounded = false }, new(6, BeastKind.BanditChief, "", b, -7, 299, 1) { Swing = 51 / 255f, IsCorrupted = true },
                 new(5, null, "cedar", a, 3, 280, 1) { Outfit = new Outfit(Things[^1], Grade.EnhancedCrystal, null, Grade.Hide, IsHoldingCard: true) }, new(3, null, "ash", b, 90, 310, 1) { IsBundle = true },
                 new(8, null, "Quill", a, -3, 305, -1) { Vendor = VendorKind.Tinker, Looks = Looks.Of("Quill") }];
             (int, Motion)[] moving = [(12, new Motion(new Spot(4095, 300)) { Way = -1, Progress = split / 200.0, Speed = 7.25, Goal = new Spot(4090, 299), IsSettled = false }),
                 (2, new Motion(new Spot(7, 1)) { IsSettled = false, IsTurned = true, Progress = 0.5 }), (3, new Motion(new Spot(7, 1)) { Way = -1, IsTurned = true, Progress = 1 }), (4, new Motion(new Spot(0, 1023)))];
+            Flight[] flights = [new(7, MissileKind.Arrow, a, -12.5, 288.25, 26, -4.5), new(8, MissileKind.Rock, b, 3, 1, 0, 60)];
+            Snare[] snares = [new(a, new Spot(4095, 300), TrapPhase.Sprung, 1), new(b, new Spot(0, 1023), (TrapPhase)(kind % 3), 0)];
             var sent = new Tell.Moment(9, new BodyState(x, 301.5, -3, 0.25, true, -1),
-                new CurtainState((int)x, split % 23 - 11, kind == 0 ? null : (Dial)(split % 12), b, true, [.. Enumerable.Range(0, Curtain.Span).Select(n => n < split ? a : b)], kind == 2 ? a : null), 55.5f, 0, kind == 1 ? null : new Heart(2.5, 280.25, (Mood)kind, 0.75f, [.. Enumerable.Range(-3, split % 13)]), moving, others);
+                new CurtainState((int)x, split % 23 - 11, kind == 0 ? null : (Dial)(split % 12), b, true, [.. Enumerable.Range(0, Curtain.Span).Select(n => n < split ? a : b)], kind == 2 ? a : null), 55.5f, 0, kind == 1 ? null : new Heart(2.5, 280.25, (Mood)kind, 0.75f, [.. Enumerable.Range(-3, split % 13)]), moving, others, flights, snares);
             var back = Assert.IsType<Tell.Moment>(Wire.ReadTell(Wire.Write(sent)));
             Assert.Equal(sent.Body, back.Body);
             Assert.Equal(sent.Heart?.Marks, back.Heart?.Marks);
@@ -45,6 +47,8 @@ public class WireTests
             Assert.Equal(sent.Curtain with { Stamps = back.Curtain.Stamps }, back.Curtain);
             Assert.Equal(others, back.Others);
             Assert.Equal(moving, back.Moving);
+            Assert.Equal(flights, back.Flights);
+            Assert.Equal(snares, back.Snares);
         });
 
     [Fact]

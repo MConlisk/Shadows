@@ -47,7 +47,7 @@ public class ManualTests
     /// <summary>What it says about where beasts live is what the people who want them hunted say.</summary>
     [Fact]
     public void It_says_where_each_beast_is_found() =>
-        Assert.All(Enum.GetValues<BeastKind>(), beast => Assert.Equal(Words.Where(new Quest(beast, Tile.Air, 1, 0, 1, 1)), Rows("beast-table").Single(r => r[0] == Words.Of(beast))[1]));
+        Assert.All(Enum.GetValues<BeastKind>().Where(b => !b.IsBandit()), beast => Assert.Equal(Words.Where(new Quest(beast, Tile.Air, 1, 0, 1, 1)), Rows("beast-table").Single(r => r[0] == Words.Of(beast))[1]));
 
     [Fact]
     public void It_says_what_each_kind_of_rock_takes() => Says("rock",
@@ -118,8 +118,19 @@ public class ManualTests
 
     [Fact]
     public void It_says_what_each_beast_is_like() => Says("beast-table",
-        from beast in Enum.GetValues<BeastKind>() let nature = Bestiary.Of(beast)
+        from beast in Enum.GetValues<BeastKind>() where !beast.IsBandit() let nature = Bestiary.Of(beast)
         select new[] { Words.Of(beast), null, Words.Some(nature.Leaves.What, nature.Leaves.Count) is var some && nature.Leaves.Count == 1 ? $"1 {some}" : some, $"{nature.Health}", $"{nature.Harm}" });
+
+    [Fact]
+    public void It_says_what_bandits_are_like() => Says("bandit-table",
+        from kind in Enum.GetValues<BeastKind>() where kind.IsBandit() let nature = Bestiary.Of(kind) select new[] { Words.Of(kind), $"{nature.Health}", $"{nature.Harm}" });
+
+    [Fact]
+    public void It_says_what_every_ruin_and_every_trap_is()
+    {
+        Assert.Equal(Enum.GetValues<Shadows.Core.Generation.SiteKind>().SkipLast(1).Select(k => $"{k}".ToLowerInvariant()), Rows("ruin-table").Select(r => r[0]));
+        Says("trap-table", from tile in Enum.GetValues<Tile>() where tile.IsTrap() select new[] { Words.Of(tile) });
+    }
 
     [Fact]
     public void It_says_what_makes_power_and_what_a_grinder_makes()

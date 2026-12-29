@@ -18,6 +18,10 @@ public enum ClaimOutcome
     Widest,
     /// <summary>Too much of what is here is corrupted, and there is no claiming it until it isn't.</summary>
     Blighted,
+    /// <summary>This is a ruin, or too near one. Whoever built it still has it, in a way.</summary>
+    Ruined,
+    /// <summary>Bandits have this land, or some too near it, and will for as long as their chief lives.</summary>
+    Lawless,
 }
 
 /// <summary>
@@ -51,6 +55,9 @@ public sealed class ClaimBook
 
     public Mode Mode { get; internal set; }
     public TeamBook Teams { get; } = new();
+
+    /// <summary>Everything that stood before anybody came. Nobody can claim any of it, but for a hold that has fallen.</summary>
+    internal SiteBook? Sites { get; set; }
 
     /// <summary>Raised with a claim that has begun, changed or ended, and all the land that may be different for it.</summary>
     public event Action<Claim, Stronghold>? Changed;
@@ -123,11 +130,13 @@ public sealed class ClaimBook
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(player);
         if (_byHolder.ContainsKey(player)) return (ClaimOutcome.StoneInUse, null);
+        if (Sites?.Bars(id, x) is { } site) return (Barred(site), null);
         var stone = new Claim(player, id, Land.Around(x), row, 0, 0);
         var here = At(id, x);
         var beside = _byDimension.GetValueOrDefault(id)?.Find(l => IsTheirs(player, l) && l.HasPlaceAt(x, row));
+        var isWild = here is null && beside is null;
         if (here is not null && here != beside) return (IsTheirs(player, here) ? ClaimOutcome.Apart : ClaimOutcome.TooClose, null);
-        if (Share(stone, beside) is not var (west, east)) return (beside is not null && RoomAround(beside).InAll <= LeastReach ? ClaimOutcome.Widest : ClaimOutcome.TooClose, null);
+        if (Share(stone, beside) is not var (west, east)) return (beside is not null && RoomAround(beside).InAll <= LeastReach ? ClaimOutcome.Widest : isWild && Hemming(id, x) is { } near ? Barred(near) : ClaimOutcome.TooClose, null);
         stone = stone with { West = west, East = east };
         return (ClaimOutcome.Granted, beside?.With(stone) ?? new Stronghold([stone]));
     }
@@ -163,11 +172,17 @@ public sealed class ClaimBook
     }
 
     /// <summary>
-    /// Whether a border between two dimensions, running between two neighbouring columns, would cut a stronghold in half.
-    /// Coming in at the edge of one is fine. Appearing in the middle of one is not.
+    /// Whether a border between two dimensions, running between two neighbouring columns, would cut a stronghold or a ruin
+    /// in half. Coming in at the edge of one is fine. Appearing in the middle of one is not.
     /// </summary>
-    public bool Cuts(DimensionId a, int xa, DimensionId b, int xb) =>
-        a != b && ((At(a, xa) is { } la && la.Covers(xb)) || (At(b, xb) is { } lb && lb.Covers(xa)));
+    public bool Cuts(DimensionId a, int xa, DimensionId b, int xb) => a != b && (AreOne(a, xa, xb) || AreOne(b, xb, xa));
+
+    private bool AreOne(DimensionId id, int x, int beside) => At(id, x)?.Covers(beside) == true || Sites?.At(id, x)?.Covers(beside) == true;
+
+    private static ClaimOutcome Barred(Site site) => site.IsHold ? ClaimOutcome.Lawless : ClaimOutcome.Ruined;
+
+    /// <summary>A ruin or a hold that is too near for there to be room for a stone.</summary>
+    private Site? Hemming(DimensionId id, int x) => Sites?.In(id).FirstOrDefault(s => s.IsNear(x, LeastReach) && !Sites.HasFallen(s));
 
     /// <summary>Puts back a stronghold from a save, or from a host. False if any of it is somebody's already.</summary>
     internal bool Restore(Stronghold land)
@@ -230,12 +245,14 @@ public sealed class ClaimBook
     private (int West, int East, int InAll) RoomAround(Stronghold land)
     {
         var (west, east) = (Land.Width, Land.Width);
-        foreach (var other in _byDimension.GetValueOrDefault(land.Dimension) ?? [])
-        {
-            if (other == land) continue;
-            west = Math.Min(west, Land.Around(land.First - other.First - other.Wide));
-            east = Math.Min(east, Land.Around(other.First - land.First - land.Wide));
-        }
+        foreach (var other in _byDimension.GetValueOrDefault(land.Dimension) ?? []) if (other != land) Near(other.First, other.Wide);
+        foreach (var site in Sites?.In(land.Dimension) ?? []) if (!Sites!.HasFallen(site)) Near(site.First, site.Wide);
         return (west, east, Stronghold.MostWide - land.Wide);
+
+        void Near(int first, int wide)
+        {
+            west = Math.Min(west, Land.Around(land.First - first - wide));
+            east = Math.Min(east, Land.Around(first - land.First - land.Wide));
+        }
     }
 }

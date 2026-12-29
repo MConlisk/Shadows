@@ -17,7 +17,7 @@ public class EchoTests(ITestOutputHelper output)
     private static (Lands Lands, EditBook Edits, ClaimBook Claims, int X, int Floor) Built(DimensionId? at = null)
     {
         var (edits, claims) = (new EditBook(), new ClaimBook());
-        var lands = new Lands(Any.Land, edits, claims);
+        var lands = new Lands(Any.Wilds, edits, claims);
         var x = House.LevelGround(lands, at ?? Any.Middle);
         return (lands, edits, claims, x, House.Build(lands, at ?? Any.Middle, x));
     }
@@ -97,7 +97,7 @@ public class EchoTests(ITestOutputHelper output)
         for (var place = 0; place < places; place++)
         {
             var (edits, claims) = (new EditBook(), new ClaimBook());
-            var lands = new Lands(Any.Land, edits, claims);
+            var lands = new Lands(Any.Wilds, edits, claims);
             x = House.LevelGround(lands, Any.Middle, x + House.Wide);
             House.Build(lands, Any.Middle, x);
             for (var clicks = 0; clicks <= 3; clicks++)
@@ -149,7 +149,7 @@ public class EchoTests(ITestOutputHelper output)
     public void A_mine_and_a_few_steps_leave_no_echo()
     {
         var (edits, claims) = (new EditBook(), new ClaimBook());
-        var lands = new Lands(Any.Land, edits, claims);
+        var lands = new Lands(Any.Wilds, edits, claims);
         for (var x = 100; x < 160; x++) for (var row = 420; row < 424; row++) lands.Change(Any.Middle, x, row, Tile.Air);
         for (var n = 0; n < Building.Fewest - 1; n++) lands.Change(Any.Middle, 200 + n, 300, Tile.Dirt);
         var next = Any.Middle.Turn(Dial.Grass, 1);
@@ -173,7 +173,7 @@ public class EchoTests(ITestOutputHelper output)
         var there = new EditBook();
         var shuffled = edits.In(Any.Middle).OrderBy(e => Noise.Hash(5, e.X, e.Row)).ToArray();
         foreach (var (ex, row, tile) in shuffled) there.Record(Any.Middle, ex, row, tile);
-        var other = new Lands(Any.Land, there, new ClaimBook());
+        var other = new Lands(Any.Wilds, there, new ClaimBook());
         for (var clicks = 0; clicks <= 5; clicks++)
         {
             var id = Any.Middle.Turn(Dial.Crags, -clicks);
@@ -185,7 +185,7 @@ public class EchoTests(ITestOutputHelper output)
     public void A_building_across_the_seam_of_the_world_is_one_building()
     {
         var (edits, claims) = (new EditBook(), new ClaimBook());
-        var lands = new Lands(Any.Land, edits, claims);
+        var lands = new Lands(Any.Wilds, edits, claims);
         House.Build(lands, Any.Middle, Land.Width - 11);
         var found = Building.FindAll(edits.In(Any.Middle), Any.Middle, (id, x) => Any.Land.SurfaceRow(Any.Land.Survey(id), Land.Around(x)));
         Assert.Single(found);
@@ -208,7 +208,7 @@ public class EchoTests(ITestOutputHelper output)
         Gen.Select(Any.Id, Gen.Int[0, 100_000]).Sample((id, seed) =>
         {
             var random = new Random(seed);
-            var lands = new Lands(Any.Land, new EditBook(), new ClaimBook());
+            var lands = new Lands(Any.Wilds, new EditBook(), new ClaimBook());
             var x = random.Next(Land.Width);
             var ground = lands.At(id, x).Surface + random.Next(-30, 60);
             for (var n = 0; n < 12; n++)

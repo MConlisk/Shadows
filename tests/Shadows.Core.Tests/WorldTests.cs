@@ -139,8 +139,8 @@ public class WorldTests
         Assert.Equal(ash.Belt, Back(Bytes(realm)).Belt);
         // One thing in two places, and something there isn't.
         var bad = Bytes(realm);
-        // From the end: the belt, the cards after it, and the darkness and the vendors after everything.
-        var (wood, other) = (bad.Length - 95 - 36, bad.Length - 93 - 36);
+        // From the end: the belt, the cards after it, and the darkness, the vendors and what became of the ruins after everything.
+        var (wood, other) = (bad.Length - 95 - 56, bad.Length - 93 - 56);
         Assert.Equal((byte)Tile.Wood, bad[wood]);
         bad[other] = (byte)Tile.Wood;
         Assert.Throws<InvalidDataException>(() => Back(bad));

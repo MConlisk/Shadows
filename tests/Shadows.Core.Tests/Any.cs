@@ -8,6 +8,8 @@ namespace Shadows.Core.Tests;
 internal static class Any
 {
     public static readonly Land Land = new(1);
+    /// <summary>The same, but with no ruins in it to stand where an echo would be.</summary>
+    public static readonly Land Wilds = new(1) { IsWild = true };
     /// <summary>Somewhere quiet, a good way off from the town.</summary>
     public static readonly DimensionId Middle = DimensionId.Parse("3E42-1351-0644");
 

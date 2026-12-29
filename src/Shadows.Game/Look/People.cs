@@ -64,6 +64,26 @@ internal sealed class People(GraphicsDevice device, SpriteBatch batch, Sheet she
         void Box(int from, int down, int wide, int tall, Color ink) => batch.Draw(sheet.Texture, new Rectangle(facing < 0 ? x - from - wide : x + from, y + down, wide, tall), Sheet.White, ink * alpha);
     }
 
+    /// <summary>A bow held out in front, and an arrow on the string of it but for the moment after it was let go.</summary>
+    /// <param name="where">The top of their head, in the middle.</param>
+    /// <param name="swing">How long ago that was, 1 being long enough.</param>
+    public void DrawBow(Looks looks, Vector2 where, int facing, float swing, float alpha)
+    {
+        var (x, y, isDrawn) = ((int)where.X, (int)where.Y, swing >= 1);
+        Box(4, 13, 5, 2, Figure.ColourOf(Feature.ClothesColour, looks[Feature.ClothesColour])!.Value);
+        Box(8, 13, 2, 2, Figure.SkinOf(looks));
+        var wood = new Color(166, 116, 68);
+        Box(7, 6, 1, 2, wood);
+        Box(8, 8, 1, 3, wood);
+        Box(9, 11, 1, 6, wood);
+        Box(8, 17, 1, 3, wood);
+        Box(7, 20, 1, 2, wood);
+        Box(isDrawn ? 5 : 7, 8, 1, 12, new Color(226, 222, 210) * 0.7f);
+        if (isDrawn) Box(4, 13, 8, 1, new Color(206, 212, 224));
+
+        void Box(int from, int down, int wide, int tall, Color ink) => batch.Draw(sheet.Texture, new Rectangle(facing < 0 ? x - from - wide : x + from, y + down, wide, tall), Sheet.White, ink * alpha);
+    }
+
     public void Dispose()
     {
         foreach (var picture in _painted.Values) picture.Dispose();

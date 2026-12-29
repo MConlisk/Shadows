@@ -324,8 +324,8 @@ public class TeamTests
             Assert.Equal(ClaimOutcome.Granted, realm.Claims.Place(t.Name, Any.Middle, 500 + n, Row));
             realm.Lands.Change(Any.Middle, 500 + n, Row, Tile.ClaimStone);
         }
-        realm.Claims.Place("elm", Any.Middle, 900, Row);
-        realm.Lands.Change(Any.Middle, 900, Row, Tile.ClaimStone);
+        realm.Claims.Place("elm", Any.Middle, 1200, Row);
+        realm.Lands.Change(Any.Middle, 1200, Row, Tile.ClaimStone);
         var told = new List<(string Who, Notice Notice)>();
         realm.Told += (t, notice) => told.Add((t.Name, notice));
 
@@ -343,7 +343,7 @@ public class TeamTests
         // A stone standing on its own stays where it is, and is theirs alone again.
         realm.PartWith(elm, "elm");
         Assert.NotNull(realm.Claims.Of("elm"));
-        Assert.False(realm.Claims.MayBuild("ash", Any.Middle, 900));
+        Assert.False(realm.Claims.MayBuild("ash", Any.Middle, 1200));
         Assert.Contains(("elm", new Notice(NoticeKind.TeamOver)), told);
 
         // The one who began it can go too, and the last one left has what they had.

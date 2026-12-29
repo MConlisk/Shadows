@@ -36,6 +36,20 @@ public enum Tile : byte
     /// <summary>Red, and as good as stone for making brick.</summary>
     Clay = 25,
 
+    // What only the land itself has any of. Nobody can carry these about, so nobody can build with them.
+    /// <summary>The walls of whatever was here before anybody came. Nothing ever made any mark on it.</summary>
+    OldStone = 26,
+    /// <summary>What there is inside those. It is hard going, but it gives.</summary>
+    OldBrick = 27,
+    /// <summary>A floor that has spikes under it.</summary>
+    Spikes = 28,
+    /// <summary>A wall with a hole in it, and a dart in the hole.</summary>
+    DartThrower = 29,
+    /// <summary>A grating in a floor, with fire under it.</summary>
+    FireVent = 30,
+    /// <summary>A stone in a ceiling that is waiting for somebody to walk under it.</summary>
+    LooseStone = 31,
+
     // A bench's level is part of what it is, so it can be dug up and moved without losing its upgrades.
     WorkBench1 = 32, WorkBench2, WorkBench3,
     AdvancedBench1 = 35, AdvancedBench2, AdvancedBench3, AdvancedBench4, AdvancedBench5, AdvancedBench6, AdvancedBench7, AdvancedBench8, AdvancedBench9, AdvancedBench10,
@@ -72,7 +86,13 @@ public static class Tiles
     public static bool IsDark(this Tile t) => t.IsSolid() && t != Tile.Glass;
 
     /// <summary>Something you can build with.</summary>
-    public static bool IsPlaceable(this Tile t) => t is Tile.Lamp or Tile.Ladder or Tile.Chest || t.IsBench() || (t.IsSolid() && t != Tile.Bedrock);
+    public static bool IsPlaceable(this Tile t) => t is Tile.Lamp or Tile.Ladder or Tile.Chest || t.IsBench() || (t.IsSolid() && t != Tile.Bedrock && !t.IsOld());
+
+    /// <summary>Built by whoever was here before anybody came. There is no making more of it.</summary>
+    public static bool IsOld(this Tile t) => t is >= Tile.OldStone and <= Tile.LooseStone;
+
+    /// <summary>It hurts whoever isn't careful of it. A steady hand can take it apart.</summary>
+    public static bool IsTrap(this Tile t) => t is >= Tile.Spikes and <= Tile.LooseStone;
 
     /// <summary>Something can be put here.</summary>
     public static bool IsOpen(this Tile t) => t is Tile.Air or Tile.Water;
@@ -117,6 +137,8 @@ public static class Tiles
         Tile.Iron or Tile.Silver or Tile.Brick => 0.9f,
         Tile.Gold or Tile.Crystal => 1.2f,
         Tile.Chest or Tile.ChestWest or Tile.ChestEast => 1f,
+        Tile.OldBrick => 1.4f,
+        _ when t.IsTrap() => 1.6f,
         Tile.BoundBrick => 2f,
         Tile.ClaimStone => 3f,
         _ => t.IsBench() ? 0.8f : null,
@@ -128,6 +150,11 @@ public static class Tiles
         Tile.Turf => Tile.Dirt,
         Tile.Trunk => Tile.Wood,
         Tile.ChestWest or Tile.ChestEast => Tile.Chest,
+        Tile.OldBrick => Tile.Brick,
+        Tile.Spikes => Tile.Iron,
+        Tile.DartThrower => Tile.Copper,
+        Tile.FireVent => Tile.Coal,
+        Tile.LooseStone => Tile.Stone,
         _ => t,
     };
 }

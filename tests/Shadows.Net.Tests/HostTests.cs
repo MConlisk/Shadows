@@ -214,7 +214,7 @@ public class HostTests(ITestOutputHelper output)
         using var table = new Table(realm);
         var (ash, birch, cedar) = (table.Seat("ash", () => 3), table.Seat("birch", () => 4), table.Seat("cedar"));
         table.Run(30);
-        realm.Claims.Place("ash", secret, 3000, 299);
+        realm.Claims.Place("ash", secret, 2400, 299);
         table.Run(20);
         Assert.Equal((1, null, null), (ash.Claims.All.Count(), birch.Claims.Of("ash"), cedar.Claims.Of("ash")));
 
@@ -226,13 +226,13 @@ public class HostTests(ITestOutputHelper output)
         table.Run(20);
         Assert.Equal(["ash", "birch"], birch.Claims.Teams.Of("birch"));
         Assert.Equal(secret, birch.Claims.HomeOf("birch")!.Dimension);
-        realm.Claims.Place("birch", secret, 3001, 299);
+        realm.Claims.Place("birch", secret, 2401, 299);
         realm.Claims.Grow("ash", 10);
         table.Run(20);
         foreach (var guest in new[] { ash, birch }) Assert.Equal(realm.Claims.StrongholdOf("ash")!.Claims, guest.Claims.StrongholdOf("birch")!.Claims);
         Assert.Empty(cedar.Claims.All);
         // Where it is, but not what has been built there, until they come near.
-        realm.Lands.Change(secret, 3002, 300, Tile.Stone);
+        realm.Lands.Change(secret, 2402, 300, Tile.Stone);
         table.Run(10);
         Assert.Empty(birch.Edits!.Touched);
 

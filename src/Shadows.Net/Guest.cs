@@ -106,6 +106,14 @@ public sealed class Guest : IDisposable
     /// <summary>Everyone and everything else, each where they should be drawn.</summary>
     public IEnumerable<Sighting> Others => _others.Values.Select(o => o.At(PlaceOf(o.Who.Rides)) is var (x, feet) ? o.Who with { X = x, Feet = feet } : o.Who);
 
+    /// <summary>Everything in the air where it should be drawn, on the same lap of the world as you: further on the way it was going when it was last told of.</summary>
+    public IEnumerable<Flight> Flights => _flights.Select(f => f with { X = f.X + f.SpeedX * _sinceTold, Row = f.Row + f.SpeedY * _sinceTold });
+    private IReadOnlyList<Flight> _flights = [];
+    private double _sinceTold;
+
+    /// <summary>Every trap near you that is at anything.</summary>
+    public IReadOnlyList<Snare> Snares { get; private set; } = [];
+
     /// <summary>Hears whatever has arrived.</summary>
     public void Hear()
     {
@@ -141,6 +149,7 @@ public sealed class Guest : IDisposable
         // A tick slower than word comes, so that word arriving a little early or late doesn't show.
         foreach (var other in _others.Values) other.Share = Math.Min(1, other.Share + 1.0 / (_beat + 1));
         _heartShare = Math.Min(1, _heartShare + 1.0 / (_beat + 1));
+        _sinceTold += Journey.Tick;
     }
 
     public void Talk(Trade to) => Say(new Ask.Talk(to));
@@ -243,6 +252,7 @@ public sealed class Guest : IDisposable
             case Tell.BeltIs m when Journey is null: _keeper = new BeltKeeper(_beltKept = m.Belt); break;
             case Tell.DeckIs m: _cards = m.Taken; Journey?.Deck.Restore(m.Taken); break;
             case Tell.BlightIs m when Lands is not null: Lands.Blight.Reach = m.Reach; break;
+            case Tell.HoldsFell m: foreach (var hold in m.Holds) Lands?.Sites.Fall(hold); break;
             case Tell.EndingIs m: Ending = m.Ending with { Who = Short(m.Ending.Who) }; break;
             // None is only news if they were the ones talked to, and have gone.
             case Tell.StallIs m when m.Stall?.Visit == _hailing || (m.Stall is null && Stall is not null): (Stall, _hailing) = (m.Stall, m.Stall?.Visit); break;
@@ -293,6 +303,7 @@ public sealed class Guest : IDisposable
         }
         journey.Correct(m.Health, m.Fallen);
         Follow(m.Heart, journey);
+        (_flights, Snares, _sinceTold) = ([.. m.Flights.Select(f => f with { X = journey.Body.X + Land.Between(journey.Body.X, f.X) })], m.Snares, 0);
 
         while (_steps.Count > 0 && _steps.Peek().Tick < m.Upto) _steps.Dequeue();
         _asTold!.State = m.Curtain;

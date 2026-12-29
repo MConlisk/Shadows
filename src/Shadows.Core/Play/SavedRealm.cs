@@ -10,7 +10,7 @@ public static class SavedRealm
     /// <summary>"SHW". The byte after it is the version.</summary>
     private const uint Mark = 0x574853;
     /// <summary>Goes up whenever what a save holds changes. No other version is read: see rule 1 in CLAUDE.md.</summary>
-    private const uint Version = 63;
+    private const uint Version = 64;
     private const int Most = 1 << 24;
 
     public static void Write(Stream to, Realm realm)
@@ -102,6 +102,31 @@ public static class SavedRealm
             w.Write((byte)vendor.Left.Count);
             foreach (var left in vendor.Left) w.Write((byte)left);
         }
+        var sites = realm.Lands.Sites;
+        WriteSites(w, sites.Fallen);
+        WriteSites(w, sites.Running);
+        w.Write(sites.Slain.Count);
+        foreach (var ((id, first), posts) in sites.Slain)
+        {
+            w.Write(id.Code);
+            w.Write((ushort)first);
+            w.Write(posts);
+        }
+        w.Write(sites.Found.Count);
+        foreach (var (id, at) in sites.Found)
+        {
+            w.Write(id.Code);
+            w.Write((ushort)at.X);
+            w.Write((ushort)at.Row);
+        }
+        // Whoever is out raiding when a world is shut goes home, and there is no more to it.
+        var due = realm.Outlaws.State;
+        w.Write(due.Count);
+        foreach (var (holder, left) in due)
+        {
+            w.Write(holder);
+            w.Write(left);
+        }
     }
 
     /// <summary>Reads a save. Throws <see cref="InvalidDataException"/>, and nothing else, if it can't be trusted.</summary>
@@ -183,7 +208,7 @@ public static class SavedRealm
                     StoreKind.Grinder => edits.FittingAt(chest.Dimension, chest.X, chest.Row).Part == Part.Grinder,
                     StoreKind.Cart => false,
                     _ when chest.IsDouble => edits.At(chest.Dimension, chest.X, chest.Row) == Tile.ChestWest && edits.At(chest.Dimension, chest.X + 1, chest.Row) == Tile.ChestEast,
-                    _ => edits.At(chest.Dimension, chest.X, chest.Row) == Tile.Chest,
+                    _ => (edits.At(chest.Dimension, chest.X, chest.Row) ?? realm.Lands.Sites.TileAt(chest.Dimension, new Spot(chest.X, chest.Row))) == Tile.Chest,
                 };
                 Demand(stands && realm.Chests.Restore(chest), "There is no chest where one was filled.");
             }
@@ -205,12 +230,38 @@ public static class SavedRealm
             var vendors = new VendorsState(visits, looks, passing, wandering);
             Demand(realm.Wanderers.IsSound(vendors), "Somebody who wanders is lost.");
             realm.Wanderers.State = vendors;
+            var sites = realm.Lands.Sites;
+            foreach (var key in ReadSites(r)) Demand(sites.Fall(key), "A hold that fell was never there.");
+            foreach (var key in ReadSites(r)) Demand(sites.Start(key), "There is no mine where one was found.");
+            for (var n = Count(r); n > 0; n--) Demand(sites.Slay((Id(r), r.ReadUInt16()), r.ReadUInt64()), "Somebody died who never lived.");
+            for (var n = Count(r); n > 0; n--) Demand(sites.Find(Id(r), new Spot(r.ReadUInt16(), r.ReadUInt16())), "There was never a chest where one was found.");
+            var due = new List<RaidDue>();
+            for (var n = Count(r); n > 0; n--) due.Add(new(r.ReadString(), r.ReadDouble()));
+            Demand(Bandits.IsSound(due), "Nobody could be raided then.");
+            realm.Outlaws.State = due;
             return realm;
         }
         catch (Exception e) when (e is EndOfStreamException or ArgumentException or FormatException or IOException)
         {
             throw new InvalidDataException("The save ends early or is damaged.", e);
         }
+    }
+
+    internal static void WriteSites(BinaryWriter w, IReadOnlyCollection<(DimensionId Id, int First)> sites)
+    {
+        w.Write(sites.Count);
+        foreach (var (id, first) in sites)
+        {
+            w.Write(id.Code);
+            w.Write((ushort)first);
+        }
+    }
+
+    internal static List<(DimensionId Id, int First)> ReadSites(BinaryReader r)
+    {
+        var sites = new List<(DimensionId, int)>();
+        for (var n = Count(r); n > 0; n--) sites.Add((Id(r), r.ReadUInt16()));
+        return sites;
     }
 
     internal static void WritePack(BinaryWriter w, IReadOnlyCollection<(Item Item, int Count)> pack)

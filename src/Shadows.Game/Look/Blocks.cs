@@ -41,6 +41,9 @@ internal sealed class Blocks(SpriteBatch batch, Sheet sheet)
             case Tile.Lamp: Layer(Sheet.Lamp(!how.IsOther), Color.White); break;
             case Tile.Ladder: Layer(Sheet.Ladder, Color.White); break;
             case Tile.Brick or Tile.BoundBrick: Layer(Sheet.Brick(tile == Tile.BoundBrick), Color.White); break;
+            case Tile.OldStone: Layer(Sheet.OldStone(roll), p.OldStone); break;
+            case Tile.OldBrick: Layer(Sheet.OldBrick(roll), Color.White); break;
+            case Tile.Spikes or Tile.DartThrower or Tile.FireVent or Tile.LooseStone: Layer(Sheet.Trap(tile), Color.White); break;
             case Tile.Glass: Layer(Sheet.Glass, Color.White); break;
             case Tile.Door: Layer(Sheet.Door(how.IsOther), Color.White); break;
             case Tile.Platform: Layer(Sheet.Platform, Color.White); break;

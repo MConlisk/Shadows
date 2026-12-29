@@ -7,9 +7,10 @@ namespace Shadows.Core.Play;
 /// <summary>One beast, alive.</summary>
 public sealed class Beast
 {
-    internal Beast(int id, BeastKind kind, DimensionId dimension, double x, double feet)
+    internal Beast(int id, BeastKind kind, DimensionId dimension, double x, double feet, bool isCorrupted = false)
     {
-        (Id, Kind, Dimension, Nature) = (id, kind, dimension, Bestiary.Of(kind));
+        (Id, Kind, Dimension, IsCorrupted) = (id, kind, dimension, isCorrupted);
+        Nature = isCorrupted ? Bestiary.Of(kind).Corrupted() : Bestiary.Of(kind);
         Body = new Body(x, feet, Nature.Build);
         Health = FullHealth = Nature.Health * Bestiary.Toughness(dimension);
     }
@@ -22,6 +23,12 @@ public sealed class Beast
     public Body Body { get; }
     public double FullHealth { get; }
     public double Health { get; internal set; }
+    /// <summary>What a blow from it does to anyone with no armor.</summary>
+    public double Harm => Nature.Harm * Bestiary.Fierceness(Dimension);
+    /// <summary>It comes from somewhere that the corruption has got to.</summary>
+    public bool IsCorrupted { get; }
+    /// <summary>How far through a swing it is, if it is something that has a weapon to swing. At rest that is 1.</summary>
+    public double Swing => Math.Min(1, SinceSwing / SwingTime);
 
     /// <summary>What there is to learn from bringing it down.</summary>
     public int Experience => (int)(FullHealth / 4);
@@ -32,6 +39,21 @@ public sealed class Beast
     internal int Way { get; set; } = 1;
     internal bool Pushing { get; set; }
     internal double Stunned { get; set; }
+
+    private const double SwingTime = 0.36;
+    internal double SinceSwing { get; set; } = SwingTime;
+    /// <summary>What it does with itself, if that is anything but what beasts do.</summary>
+    internal Action<Beast, IReadOnlyCollection<Journey>, double>? Mind { get; init; }
+    /// <summary>What it is there for, if it is somebody who is there for anything.</summary>
+    internal Duty? Duty { get; init; }
+
+    /// <summary>It has been hit, and that puts it off whatever it was about to do.</summary>
+    internal void Flinch(int way)
+    {
+        (Stunned, var push) = Nature.IsSteady ? (0.08, 4) : (0.28, 12);
+        Body.Knock(way * push, Nature.Flies ? 0 : Nature.IsSteady ? -3 : -9);
+        if (!Nature.IsSteady && Duty is { } duty) duty.Strikes = null;
+    }
 }
 
 /// <summary>Every beast awake near a player: where they come from, what they do, and when they are forgotten.</summary>
@@ -54,7 +76,8 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
     public void Step(IReadOnlyCollection<Journey> people, double dt)
     {
         foreach (var beast in _all) Live(beast, people, dt);
-        _all.RemoveAll(b => b.Health <= 0 || !people.Any(p => p.Here.ClicksTo(b.Dimension) <= Dimensions.Sight.Reach && Math.Abs(Land.Between(b.Body.X, p.Body.X)) < Lost));
+        // Whoever has come out raiding is seen to by whoever sent them.
+        _all.RemoveAll(b => b.Health <= 0 || b.Duty?.Raid is null && !people.Any(p => p.Here.ClicksTo(b.Dimension) <= Dimensions.Sight.Reach && Math.Abs(Land.Between(b.Body.X, p.Body.X)) < Lost));
         if ((_untilArrival -= dt) > 0) return;
         _untilArrival = BetweenArrivals;
         foreach (var person in people) if (person.Fallen <= 0) Arrive(person, people);
@@ -64,13 +87,20 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
     public void Scatter() => _all.Clear();
 
     /// <summary>Puts a beast somewhere, for whoever needs one there.</summary>
-    public Beast Add(BeastKind kind, DimensionId id, double x, double feet)
+    public Beast Add(BeastKind kind, DimensionId id, double x, double feet) => Add(new Beast(NextId, kind, id, x, feet));
+
+    internal Beast Add(Beast beast)
     {
-        var beast = new Beast(++_lastId, kind, id, x, feet);
-        beast.Body.LiftClear((c, r) => lands.At(id, c)[r]);
+        beast.Body.LiftClear((c, r) => lands.At(beast.Dimension, c)[r]);
         _all.Add(beast);
         return beast;
     }
+
+    /// <summary>A number that nothing has had yet.</summary>
+    internal int NextId => ++_lastId;
+
+    /// <summary>One of them has gone where nobody can see it.</summary>
+    internal void Dismiss(Beast beast) => _all.Remove(beast);
 
     /// <summary>
     /// Beasts follow the first rule of shadow too: nothing appears where somebody is looking. They start past the edge
@@ -85,7 +115,9 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
 
         var column = lands.At(id, x);
         var depth = (int)person.Body.Feet - lands.At(person.Here, person.Body.Column).Surface;
-        var row = depth < 12 ? column.Surface : FloorNear(column, (int)person.Body.Feet);
+        // Whatever has moved into a ruin has done so where it goes deep enough to be a cave.
+        if (lands.Sites.At(id, x) is { } site && !(site.IsDeep && depth >= Bestiary.Below)) return;
+        var row = depth < Bestiary.Below ? column.Surface : FloorNear(column, (int)person.Body.Feet);
         if (row is null || column[row.Value - 1] == Tile.Water) return;
         var kinds = Bestiary.LivingIn(id, column.Ground.Biome, row.Value - column.Surface).ToArray();
         var kind = kinds[random.Next(kinds.Length)];
@@ -98,7 +130,7 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
     {
         for (var off = 0; off < 40; off++)
             foreach (var r in new[] { row + off, row - off })
-                if (r > column.Surface + 12 && column[r].IsSolid() && column[r - 1] == Tile.Air && column[r - 2] == Tile.Air && column[r - 3] == Tile.Air) return r;
+                if (r > column.Surface + Bestiary.Below && column[r].IsSolid() && column[r - 1] == Tile.Air && column[r - 2] == Tile.Air && column[r - 3] == Tile.Air) return r;
         return null;
     }
 
@@ -115,6 +147,11 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
             else body.Step(TileAt, moving, 0, false, false, dt);
             return;
         }
+        if (beast.Mind is { } mind)
+        {
+            mind(beast, people, dt);
+            return;
+        }
 
         var prey = people.Where(p => IsFair(p, beast.Dimension) && Math.Abs(Land.Between(body.X, p.Body.X)) < Sight && Math.Abs(p.Body.Feet - body.Feet) < Sight * 0.7)
             .MinBy(p => Math.Abs(Land.Between(body.X, p.Body.X)));
@@ -124,7 +161,7 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
         else Prowl(beast, TileAt, moving, prey is not null, dx, dy, dt);
 
         // Having struck, it hangs back a moment.
-        if (prey is not null && body.Touches(prey.Body) && prey.Hurt(beast.Nature.Harm * Bestiary.Fierceness(beast.Dimension), dx < 0 ? -1 : 1, "", beast.Kind)) beast.Stunned = 0.6;
+        if (prey is not null && body.Touches(prey.Body) && prey.Hurt(beast.Harm, dx < 0 ? -1 : 1, new Foe(Kind: beast.Kind))) beast.Stunned = 0.6;
     }
 
     /// <summary>Someone who can be reached: in the same dimension, on their feet, and not in the town.</summary>

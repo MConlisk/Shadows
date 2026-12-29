@@ -141,7 +141,7 @@ public class FightTests(ITestOutputHelper output)
         // Nobody keeps a name by only looking in, or takes one that holds land here.
         realm.Leave(Any.Enter(realm, "Hazel"));
         Assert.Equal(Entry.Welcome, realm.Join("someone else", "hazel", out _));
-        realm.Claims.Place("Alder", Any.Middle, 900, 300);
+        realm.Claims.Place("Alder", Any.Middle, 1200, 300);
         Assert.Equal(Entry.NameTaken, realm.Join("a thief", "alder", out _));
         // The same person under a new name still holds their land.
         Assert.Equal(Entry.Welcome, realm.Join("key of ash", "Aspen", out var aspen));

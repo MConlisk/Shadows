@@ -20,7 +20,7 @@ public enum NoticeKind : byte
     LogFull,
     /// <summary>A: columns gained on each side. B: lamps.</summary>
     QuestDone,
-    /// <summary>You fell. Who: the person who did it. A: or the kind of beast, counted from 1. With neither, it was the darkness.</summary>
+    /// <summary>You fell. Who: the person who did it. A: or the kind of beast, counted from 1. B: or the kind of trap. With none of those, it was the darkness.</summary>
     Fell,
     /// <summary>You brought someone down. Who: them.</summary>
     Felled,
@@ -95,6 +95,20 @@ public enum NoticeKind : byte
     Sealed,
     /// <summary>You put a card that somebody had sealed in your deck. Who: whose it was.</summary>
     Unsealed,
+    /// <summary>This is a ruin, or too near one, and nobody can claim it.</summary>
+    Ruined,
+    /// <summary>Bandits have this land, or some too near it.</summary>
+    Lawless,
+    /// <summary>There are bandits near enough to where you have set your stone down that they will come raiding.</summary>
+    BanditsNear,
+    /// <summary>Bandits are coming for your stronghold. A: which way they come from, less than 0 for west. B: 1 if the corruption has got to them.</summary>
+    RaidComing,
+    /// <summary>One of them has been at a chest of yours, and is making off with what was in it.</summary>
+    Plundered,
+    /// <summary>There are none of them left. A: 0 if that is because they are all dead, 1 if some got away with things of yours, 2 if they have had enough.</summary>
+    RaidOver,
+    /// <summary>You helped bring down the chief of a hold, and it has fallen.</summary>
+    HoldFallen,
 }
 
 /// <summary>How someone stands with you.</summary>
@@ -174,6 +188,9 @@ public sealed class Realm
     private readonly Machinery _machinery;
     private readonly Engines _engines;
     private readonly Vendors _vendors;
+    private readonly Missiles _missiles;
+    private readonly Traps _traps;
+    private readonly Bandits _bandits;
     private int _lastId, _lastBundle, _comings, _glance;
 
     public Realm(ulong seed = Universe, EditBook? edits = null, ClaimBook? claims = null, int roomy = Lands.Roomy, Random? random = null, Mode mode = Mode.Normal, double played = 0)
@@ -188,6 +205,10 @@ public sealed class Realm
         _vendors = new Vendors(seed, Lands, Edits, Claims);
         _engines = new Engines(Lands, Chests);
         _machinery = new Machinery(Lands, Claims, _engines);
+        _missiles = new Missiles(Lands);
+        _traps = new Traps(Lands, _missiles);
+        _bandits = new Bandits(Lands, Claims, _herd, Chests, _missiles, Sealed, random, Tell, Leave);
+        Chests.Hoard = Unearth;
     }
 
     public ulong Seed { get; }
@@ -221,12 +242,16 @@ public sealed class Realm
     /// <summary>Goes up whenever anyone's <see cref="Company"/> may have changed.</summary>
     public int CompanyChanges => _comings + Claims.Teams.Changes;
     internal IReadOnlyList<Bundle> Bundles => _bundles;
+    internal Bandits Outlaws => _bandits;
 
     /// <summary>Raised with something to tell one player.</summary>
     public event Action<Traveller, Notice>? Told;
 
     /// <summary>Where someone new arrives: the town square, unless the realm says otherwise.</summary>
     public (DimensionId Id, int X)? Arrivals { get; init; }
+
+    /// <summary>A claim stone that stands where people arrive and is nobody's yet. Whoever comes first has it.</summary>
+    public Spot? Homestead { get; init; }
 
     /// <summary>What someone new arrives with. Whatever is too much for them to carry is at their feet.</summary>
     public IReadOnlyList<(Item Item, int Count)> Gifts { get; init; } = [];
@@ -287,6 +312,7 @@ public sealed class Realm
         {
             var (id, x) = Arrivals ?? (Town.Dimension, Town.Middle);
             journey = new Journey(clean, Lands, Claims, id, x, Chests);
+            if (Homestead is { } stone && Claims.At(id, stone.X) is null) Claims.Place(clean, id, stone.X, stone.Row);
             foreach (var (item, count) in Gifts) journey.Gain(item, count);
             journey.Character.Learn(Schooling);
             if (Calling != CharacterClass.None) journey.Character.TryChoose(Calling);
@@ -332,6 +358,7 @@ public sealed class Realm
                 if (land.Claims.Count == 1) Told?.Invoke(t, new(NoticeKind.Claimed, A: land.Wide));
                 else foreach (var o in Team(t.Name)) Told?.Invoke(o, new(NoticeKind.Combined, o == t ? "" : t.Name, land.Wide, land.Wide - land.Without(t.Name)!.Wide));
                 if (journey.TryKeepHome()) Told?.Invoke(t, new(NoticeKind.HomeCard));
+                if (Lands.Sites.HoldsBeside(land.Dimension).Any()) Told?.Invoke(t, new(NoticeKind.BanditsNear));
                 break;
             case ClaimOutcome.Apart: Told?.Invoke(t, new(NoticeKind.SetBeside)); break;
             case ClaimOutcome.Widest: Told?.Invoke(t, new(NoticeKind.Widest)); break;
@@ -339,6 +366,8 @@ public sealed class Realm
             case ClaimOutcome.TooClose: Told?.Invoke(t, new(NoticeKind.TooClose)); break;
             case ClaimOutcome.InShadow: Told?.Invoke(t, new(NoticeKind.InShadow)); break;
             case ClaimOutcome.Blighted: Told?.Invoke(t, new(NoticeKind.Unclaimable)); break;
+            case ClaimOutcome.Ruined: Told?.Invoke(t, new(NoticeKind.Ruined)); break;
+            case ClaimOutcome.Lawless: Told?.Invoke(t, new(NoticeKind.Lawless)); break;
         }
         if (journey.Unclaimed is var (claim, lost)) TellOfStone(claim.Holder, lost, t.Name == claim.Holder ? "" : t.Name);
         if (journey.DugEcho && !t.ToldOfEchoes)
@@ -372,7 +401,11 @@ public sealed class Realm
         }
         foreach (var t in _here) if (t.Hailed is { } vendor && !(_vendors.Here.Contains(vendor) && VendorBy(t, vendor.Visit) == vendor)) t.Hailed = null;
         var standing = _here.Where(t => t.Journey.Fallen <= 0).ToArray();
+        Rouse(standing);
+        _bandits.Step(_journeys, dt);
         _herd.Step(_journeys, dt);
+        _traps.Step(_journeys, dt);
+        _missiles.Step(_journeys, dt);
         Spread(standing, dt);
         if (Ending.IsOver) return;
         foreach (var t in standing)
@@ -618,7 +651,7 @@ public sealed class Realm
             if (IsNear(t, beast.Dimension, beast.Body.X))
                 yield return new Sighting(beast.Id, beast.Kind, "", beast.Dimension, beast.Body.X, beast.Body.Feet, beast.Body.Facing)
                 {
-                    Health = (float)Math.Clamp(beast.Health / beast.FullHealth, 0, 1), Grounded = beast.Body.Grounded, Rides = Machinery.UnderfootOf(Lands, beast.Dimension, beast.Body),
+                    Health = (float)Math.Clamp(beast.Health / beast.FullHealth, 0, 1), Swing = (float)beast.Swing, Grounded = beast.Body.Grounded, IsCorrupted = beast.IsCorrupted, Rides = Machinery.UnderfootOf(Lands, beast.Dimension, beast.Body),
                 };
         foreach (var vendor in _vendors.Here)
             if (IsNear(t, vendor.Dimension, vendor.At.X))
@@ -631,6 +664,12 @@ public sealed class Realm
     /// <summary>The heart of the darkness, if it is near enough for a player to see.</summary>
     internal Heart? HeartNear(Traveller t) => Heart is { } heart && IsNear(t, DimensionId.Bottom, heart.X) ? heart : null;
 
+    /// <summary>Everything in the air that is near enough for a player to see.</summary>
+    internal IEnumerable<Flight> FlightsAround(Traveller t) => _missiles.All.Where(f => IsNear(t, f.Dimension, f.X));
+
+    /// <summary>Every trap near a player that is at anything.</summary>
+    internal IEnumerable<Snare> SnaresAround(Traveller t) => _traps.All.Where(s => IsNear(t, s.Dimension, s.At.X));
+
     private static bool IsNear(Traveller t, DimensionId id, double x) => id.ClicksTo(t.Journey.Here) <= Sight.Reach && Math.Abs(Land.Between(t.Journey.Body.X, x)) <= Earshot;
 
     /// <summary>Everything that can move and is near enough for a player to see.</summary>
@@ -641,7 +680,13 @@ public sealed class Realm
     public Vendor? Invite(VendorKind kind, DimensionId id) => _vendors.Invite(kind, id);
 
     /// <summary>Puts a beast in the world. For setting a scene; beasts find their own way in otherwise.</summary>
-    public Beast Loose(BeastKind kind, DimensionId id, double x, double feet) => _herd.Add(kind, id, x, feet);
+    public Beast Loose(BeastKind kind, DimensionId id, double x, double feet) => kind.IsBandit() ? _bandits.Loose(kind, id, x, feet) : _herd.Add(kind, id, x, feet);
+
+    /// <summary>Has bandits come for a player's stronghold now, if there are any near enough to it. They find their own time otherwise.</summary>
+    public bool Raid(string player) => Claims.StrongholdOf(player) is { } land && _bandits.Send(land, _journeys);
+
+    /// <summary>Has them come once that player has been at home for so many seconds.</summary>
+    public void ExpectRaid(string player, double seconds) => _bandits.Expect(player, seconds);
 
     internal IEnumerable<Remembered> Everybody()
     {
@@ -678,7 +723,7 @@ public sealed class Realm
     private void Fall(Traveller t)
     {
         var journey = t.Journey;
-        Told?.Invoke(t, journey.Foe.Kind is { } kind ? new(NoticeKind.Fell, A: (int)kind + 1) : new(NoticeKind.Fell, journey.Foe.Name));
+        Told?.Invoke(t, new(NoticeKind.Fell, journey.Foe.Name, journey.Foe.Kind is { } kind ? (int)kind + 1 : 0, (int)journey.Foe.Trap));
         if (Mode != Mode.Hardcore || journey.Pack.Counts.Count == 0) return;
         Lay(t, journey.Pack.List);
         journey.Pack.Replace([]);
@@ -730,19 +775,14 @@ public sealed class Realm
         foreach (var beast in _herd.All)
         {
             if (beast.Dimension != here || beast.Health <= 0 || !Hits(beast.Body)) continue;
-            var way = Land.Between(body.X, beast.Body.X) < 0 ? -1 : 1;
-            beast.Health -= weapon.Harm;
-            beast.HurtBy.Add(t.Name);
-            beast.Stunned = 0.28;
-            beast.Body.Knock(way * 12, beast.Nature.Flies ? 0 : -9);
-            if (beast.Health <= 0) Share(beast);
+            Wound(beast, weapon.Harm, t.Name, Land.Between(body.X, beast.Body.X) < 0 ? -1 : 1);
         }
         if (here == DimensionId.Bottom && Heart is not null && Hits(_darkness.Body) && HurtHeart(weapon.Harm, t.Name)) return;
         foreach (var other in _here)
         {
             if (other == t || Claims.Teams.AreTogether(t.Name, other.Name) || !_herd.IsFair(other.Journey, here) || IsPeaceful(t.Journey) || IsPeaceful(other.Journey) || !Hits(other.Journey.Body)) continue;
             var way = Land.Between(body.X, other.Journey.Body.X) < 0 ? -1 : 1;
-            if (!other.Journey.Hurt(weapon.Harm, way, t.Name, null) || other.Journey.Fallen <= 0) continue;
+            if (!other.Journey.Hurt(weapon.Harm, way, new Foe(t.Name)) || other.Journey.Fallen <= 0) continue;
             Fall(other);
             Told?.Invoke(t, new(NoticeKind.Felled, other.Name));
         }
@@ -762,6 +802,15 @@ public sealed class Realm
             }
             return true;
         }
+    }
+
+    /// <summary>Somebody has struck a beast, and whoever did has a share in it if that was the end of it.</summary>
+    internal void Wound(Beast beast, double by, string who, int way = 1)
+    {
+        beast.Health -= by;
+        beast.HurtBy.Add(who);
+        beast.Flinch(way);
+        if (beast.Health <= 0) Share(beast);
     }
 
     /// <summary>Somebody has struck the heart of the darkness. Returns whether that was the end of it, and with it of everything.</summary>
@@ -817,6 +866,9 @@ public sealed class Realm
     {
         Ending = how;
         _herd.Scatter();
+        _bandits.Clear();
+        _traps.Clear();
+        _missiles.Clear();
     }
 
     private void Tell(Notice notice)
@@ -824,14 +876,35 @@ public sealed class Realm
         foreach (var t in _here.ToArray()) Told?.Invoke(t, notice);
     }
 
+    /// <summary>Tells one player something, if they are here.</summary>
+    private void Tell(string player, Notice notice)
+    {
+        if (_here.Find(t => t.Name == player) is { } t) Told?.Invoke(t, notice);
+    }
+
+    /// <summary>Has any mine that somebody comes near made ready for them.</summary>
+    private void Rouse(Traveller[] standing)
+    {
+        foreach (var t in standing)
+            foreach (var site in Lands.Sites.In(t.Journey.Here))
+                if (site.Kind == SiteKind.Mine && site.IsNear(t.Journey.Body.Column, MineWorks.Near) && Lands.Sites.Start(site.Key)) MineWorks.Start(Lands, Chests, site);
+    }
+
+    /// <summary>What there is in a chest that has been there all along, the first time that anybody looks. Null if there is none there, or somebody has.</summary>
+    private IReadOnlyList<(Item Item, int Count)>? Unearth(DimensionId id, Spot at) =>
+        Lands.Sites.Unfound(id, at) is { } worth && Lands.Sites.At(id, at.X) is { } site && Lands.Sites.Find(id, at) ? Hoards.In(Lands, site, at, worth, card => Sealed.Make(new(card, Hoards.LongGone))) : null;
+
     private void Share(Beast beast)
     {
+        if (beast.Kind.IsBandit()) _bandits.Fell(beast);
         foreach (var hunter in _here.Where(t => beast.HurtBy.Contains(t.Name) && t.Journey.Fallen <= 0))
         {
-            var (good, count) = beast.Nature.Leaves;
-            hunter.Journey.Gain(good, count);
-            Told?.Invoke(hunter, new(NoticeKind.Spoils, A: ((Item)good).Code, B: count));
-            Spill(hunter);
+            if (beast.Nature.Leaves is var (good, count) && count > 0)
+            {
+                hunter.Journey.Gain(good, count);
+                Told?.Invoke(hunter, new(NoticeKind.Spoils, A: ((Item)good).Code, B: count));
+                Spill(hunter);
+            }
             Learn(hunter, beast.Experience);
             if (!hunter.Quests.Slew(beast.Kind, beast.Dimension.ClicksTo(Town.Dimension))) continue;
             var (quest, slain) = hunter.Quests.Taken.First(q => q.Quest.Beast == beast.Kind);

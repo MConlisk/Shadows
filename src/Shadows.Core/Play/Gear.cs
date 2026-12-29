@@ -65,7 +65,8 @@ public static class Tools
     {
         _ when tile.IsLoose() => (Gear.Shovel, null),
         Tile.Trunk or Tile.Wood or Tile.Door or Tile.Ladder or Tile.Platform or Tile.Cart => (Gear.Axe, null),
-        Tile.Stone or Tile.ClaimStone or Tile.Brick or Tile.BoundBrick => (Gear.Pick, null),
+        Tile.Stone or Tile.ClaimStone or Tile.Brick or Tile.BoundBrick or Tile.OldBrick => (Gear.Pick, null),
+        _ when tile.IsTrap() => (Gear.Pick, null),
         Tile.Coal => (Gear.Pick, Grade.Wood),
         // Each metal opens the next one down.
         Tile.Deepstone or Tile.Copper => (Gear.Pick, Grade.Stone),

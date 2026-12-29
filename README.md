@@ -33,6 +33,19 @@ Whatever you have seen stays in the fog as a blurred picture of how it was, unti
 
 ![On the way down into a cave, with the trees outside blurred](docs/fog.png)
 
+People were out there before you, and left ruins: a dry fountain, a watchtower, a fortress that goes down floor below floor. Nothing breaks their walls, so there is no way in but the door. The
+traps still work, and nobody has been to the chests yet:
+
+![A hall deep in a fortress, with a chest in it and fire coming out of the floor](docs/fortress.png)
+
+In an old mine the cart still runs, a very long way down, to whatever they were digging for:
+
+![Somebody riding a cart down a steep track into an old mine](docs/mine.png)
+
+Not everyone out there is gone. Bandits have holds of their own, and raid any stronghold that is close by them in shadow. Build good walls, or go and find where they live:
+
+![Three bandits running up a hill at somebody in the gate of their stronghold](docs/raid.png)
+
 Whatever you build leaves echoes in the lands closest to it. Here they are cut open, to show the inside:
 
 ![A stronghold, then a cave with timbers, a smaller cave, a hill, and flat land](docs/echoes.png)
@@ -103,7 +116,7 @@ Choose what your world is, then **Play alone** or **Play, and let others join yo
 | Your world | If you fall | Your stronghold |
 |---|---|---|
 | **Normal** | you keep all you carry | your claim stone protects it: nobody but you and your team can break anything on its land |
-| **Hardcore** | all you carry stays where you fell, for anyone to take | can be broken into, chests and all, one claim stone at a time |
+| **Hardcore** | all you carry stays where you fell, for anyone to take | can be broken into, chests and all, one claim stone at a time. Bandits do it too |
 
 You have one world of each kind, and can go back and forth between them. Each is made from a seed of its own, so no two worlds are alike. Once the darkness is stopped, or has the town, that world is over and the next time you play a new one begins. [Playing together](docs/hosting.md) says how to host
 on your own computer or on a server online.
@@ -143,7 +156,7 @@ you dig is used by itself, and so is the best armor. To use or make anything of 
 Everything that can be made is listed
 in the manual.
 
-Beasts stay out of town. If you fall you wake at your claim stone, or in town if
+Beasts and bandits stay out of town. If you fall you wake at your claim stone, or in town if
 you haven't set one.
 
 To begin a new world from a seed of your own choosing, or somebody else's:
@@ -162,6 +175,18 @@ To fight the heart of the darkness, armed for it and with most of the world corr
 
 ```
 dotnet run -c Release --project src/Shadows.Game -- --darkness
+```
+
+To begin at the door of a ruin, armed for it (nothing is saved). It can be a fountain, shrine, watchtower, mine, fortress or hold:
+
+```
+dotnet run -c Release --project src/Shadows.Game -- --ruin mine
+```
+
+To have your stronghold raided a few seconds after you arrive (nothing is saved):
+
+```
+dotnet run -c Release --project src/Shadows.Game -- --raided --mode hardcore
 ```
 
 To see somebody else's stronghold, or one of its five echoes (nothing is saved here either):

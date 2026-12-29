@@ -604,6 +604,80 @@ There are five callings: prospector, trapper, gardener, tinker, and the cryptogr
 - Every 35 minutes or so one passes through the town, and stays eight. So whoever has no house yet can meet a cryptographer too, with luck.
 - There are no coins. They take one thing for another, always at a small loss to you. A test goes round every deal there is, to see that nobody can trade in circles and end up with more.
 
+## Ruins
+
+![A hall deep in a fortress, with a chest in it and fire coming out of the floor](fortress.png)
+
+Everybody who built these is gone. What there is in a dimension follows from its combination and the seed, as the land does, so nothing about it is saved or sent but what has been found, taken and broken.
+
+| | How far from the town | Share | |
+|---|---|---|---|
+| Fountain | anywhere | 28% | on the surface, with one small chest and no traps |
+| Shrine | 1 click | 25% | a ladder down between the stones, a room or two |
+| Watchtower | 2 clicks | 22% | three or four floors and a cellar |
+| Mine | 3 clicks | 14% | 126 squares down on a cart, with two stops and two stores on the way, to a cavern full of silver, gold or crystal |
+| Fortress | 5 clicks | 11% | four or five floors under what is left of a keep, each to be crossed from end to end, and a vault at the end of the last |
+
+A dimension is divided into eight lots, and each has a ruin in it with a chance of 16%, if there is level ground in it to stand on. Whatever kind is too near to the town for what it is becomes a fountain. That comes to a bit more than one in a dimension, and none in a
+quarter of them. The next dimension over has others, in other places.
+
+- **Nothing breaks old stone.** Not a pick, not a raider, not the owner of any claim. Every outer wall is two thick, and doors are only gaps in it. Partitions and rubble inside are old brick, which can be dug.
+- **Shadow can't get into one.** It is the same rule that keeps it out of [claims](#claims), and the same code: a border that would fall inside a ruin waits for its far edge. So whoever is outside stays outside until they
+  use the door, and whoever is inside stays in that dimension until they have left.
+- **None can be claimed,** and nothing can be claimed so near to one that it would be shut in.
+- **Nobody gets stuck.** Every floor can be reached and left on foot, without digging and without anything in your hands, and each ruin can be walked past on the surface from both sides. A test does both in every kind, in many dimensions.
+
+### Traps
+
+| | What sets it off | Warning | Then | Harm | Again after |
+|---|---|---|---|---|---|
+| Spikes | being stood on | 0.4 s | up for 0.9 s | 18 | 0.7 s |
+| Dart thrower | somebody level with it, within 18 squares, that it can see | it lights up for 0.35 s | one dart | 13 | 1.5 s |
+| Fire vent | somebody within 4 squares | it glows for 0.7 s | 5 squares of fire for 1.2 s | 15 | 1.4 s |
+| Loose stone | somebody under it | dust for 0.45 s | a stone falls | 26 | 4 s |
+
+They hurt more the further from the town, as beasts do. None ever stops working, but a pick takes one to pieces. Only people set them off, and only people are hurt.
+
+### Hoards
+
+What is in a chest is worked out the first time somebody opens it, from the seed and where it is. It is there once, for whoever comes first. The further from the town and the deeper in a ruin, the better: copper and iron near by, and gear of gold and crystal at the
+other end, a good while before anybody could make it. The best also hold crystal. More than a third of the good ones have a sealed card to another mine or fortress, 3 to 9 clicks on, so that finding one can lead to the next.
+
+![Somebody riding a cart down a steep track into an old mine](mine.png)
+
+A mine's track, buttons and cart are ordinary builder's parts. They are put there the first time that anyone comes near, and from then on they are saved like any others. The cart has 12 coal in it, enough for a few rounds.
+
+## Bandits
+
+![A bandit running out of the gate of a hold](hold.png)
+
+They live in holds: two gate towers with archers on them, two yards, and a hall with the chief in it on top of a cellar full of chests. Stone and wood, so anybody can dig their way in. A quarter of shadow belongs to them, in patches four notches wide on every dial.
+In such a patch up to a third of the dimensions have a hold, wherever there is level ground for one, and hardly any outside them do. There is none less than 4 clicks from the town.
+
+| | Health | Harm | |
+|---|---|---|---|
+| Bandit | 42 | 12 | a sword, better the further from the town |
+| Archer | 30 | 10 | an arrow every 1.7 s. One on a tower stays there, and one on a raid backs away from whoever comes near |
+| Chief | 150 | 19 | in the hall, and no blow knocks them back |
+
+- They get stronger with distance, as beasts do.
+- **Corrupted ones are harder:** 1.9 times the health, 1.6 times the harm and a fifth faster. Their hold sends two more on a raid. They are corrupted once the darkness has taken more than two pieces of their dimension.
+- Whoever has been killed in a hold stays dead. **When the chief is dead the hold has fallen for good,** and the land can be claimed.
+
+**A raid comes only from the same dimension or from one click away.** Setting down a claim stone says so if there are bandits that near, without saying how near that is. So where to settle is a choice, and so is going to deal with them first.
+
+- It comes only while somebody of the stronghold's team is at home: after 10 to 20 minutes there, and then every 20 to 40. Nobody is robbed while they are away.
+- Three to ten come: one, one to four more for how wide the land is, one for everybody at home, and two if they are corrupted. They come from out of sight on one side, and the team is told from which.
+- **In a hardcore world** they are after the chests. They climb what they can, and break what they can't, at the pace of anybody else breaking into a claim. A wooden house holds them up for about 17 seconds, and a chest under the floor for
+  about 30. They take up to three piles of up to 40 each, and run.
+- What they get away with is put in the chests of their hold, and whoever goes there can have it back. Kill one before they get away and they drop it.
+- **In a normal world** the claim stone protects everything as it always does. So all they can do is fight, and they give up after 75 seconds rather than 150.
+- The leader carries a sealed card of the way to their hold.
+
+![Three bandits running up a hill at somebody in the gate of their stronghold](raid.png)
+
+To look at either without looking for one, start the game with `--ruin fortress` (or `mine`, `watchtower`, `shrine`, `fountain`, `hold`) or with `--raided`.
+
 ## Beasts
 
 Where a beast lives depends on the country and the light:
@@ -680,7 +754,7 @@ until there is a release a save may change whenever that helps, and nothing is w
 
 ## Where it stands
 
-Working: finding, shifting, kinds of country, cards, trading them, vendors, the darkness, both endings, the menu, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
+Working: finding, shifting, kinds of country, cards, trading them, vendors, the darkness, both endings, ruins, traps, mine carts, bandits, raids, the menu, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
 quests, beasts, fighting, seeing only what can be seen, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, four rows to arrange it in, teams, wire, buttons, detectors and
 everything they move, power, windmills that grind, both modes, hosting, joining, talking, saving.
 
@@ -706,6 +780,10 @@ These are placeholders until they are chosen properly:
   take you, and that you come out in the right dimension but not at the very spot are guesses.
 - **How vendors work.** That a cryptographer makes a card that can be traded, that vendors wander, that they stay with whoever has a place for them, and only a couple of hours, was chosen. What a room has to be, the other four callings, what they
   trade and for what, that a sealed card is a copy and is used up, and that one passes through the town are guesses.
+- **What ruins there are.** That there are some in various dimensions, with traps that work and grand loot, that nothing breaks their outer walls, that shadow always leaves you outside, and the fountain, the mine with its cart and the fortress were chosen. The shrine and the
+  watchtower, how many there are and where, the four traps, what is in the chests and that it is there once, that a ruin can't be claimed, and that inner walls can be dug are guesses.
+- **How bandits live.** That they have strongholds and raid, only from 0 or 1 click away, and that they are harder once corrupted was chosen. How often they come and how many, that they come only while somebody is home, that they can't break in or steal in a normal world, that what
+  they take is in their hold, that there are none near the town, that a hold falls with its chief, and every number are guesses.
 - **What kinds of country there are.** That each dimension has several and none has to have them all was chosen. Which ten, what each is like and which is whose opposite are guesses.
 - **What is on the screen.** That it is clean, that there is a menu, and that everything has a box to tick was chosen. Which are ticked to begin with is a guess.
 - **What each tick of each dial is.** That it is round, with the town on top and the darkness across from it, was chosen. Where each thing is most, and the colors, are guesses.

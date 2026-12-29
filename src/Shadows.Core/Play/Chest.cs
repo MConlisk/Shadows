@@ -125,6 +125,9 @@ public sealed class ChestBook
     // One that rides on a machine goes by which block of it that is, and not by where it happens to be.
     private readonly Dictionary<(int Machine, (int Dx, int Dy) Off), Chest> _riding = [];
 
+    /// <summary>What there is in a chest that was here before anybody came, when somebody first looks. Null for any that somebody made.</summary>
+    internal Func<DimensionId, Spot, IReadOnlyList<(Item Item, int Count)>?>? Hoard { get; set; }
+
     /// <summary>Every chest with something in it. An empty one is no more than its squares.</summary>
     internal IEnumerable<Chest> Filled => _chests.Values.Concat(_riding.Values).Where(c => c.Holds.Count > 0);
 
@@ -185,6 +188,9 @@ public sealed class ChestBook
     {
         var west = WestOf(x, tile);
         if (!_chests.TryGetValue((id, west, row), out var chest)) _chests[(id, west, row)] = chest = new Chest(id, west, row, tile.OtherHalf() is not null);
+        // Somebody may have set one of their own down beside one that was here already.
+        for (var half = west; half <= (chest.IsDouble ? west + 1 : west); half++)
+            foreach (var (item, count) in Hoard?.Invoke(id, new Spot(Land.Around(half), row)) ?? []) if (Math.Min(count, chest.RoomFor(item)) is > 0 and var kept) chest.Add(item, kept);
         return chest;
     }
 
@@ -200,6 +206,7 @@ public sealed class ChestBook
     /// <summary>A chest is dug up, or half of a double one. Returns whatever that leaves no place for.</summary>
     internal IReadOnlyList<(Item Item, int Count)> Break(DimensionId id, int x, int row, Tile tile)
     {
+        At(id, x, row, tile);
         if (!_chests.Remove((id, WestOf(x, tile), row), out var chest)) return [];
         if (tile.OtherHalf() is not { } off) return chest.Empty();
         var over = chest.Halve(Land.Around(x + off));
