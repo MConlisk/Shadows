@@ -7,12 +7,18 @@ Each goes round in a circle of sixteen, so there are 281,474,976,710,656 dimensi
 changes click by click: you are walking through shadow. To the right the dial turns counterclockwise, and to the left it turns clockwise. Let go
 and you stay where you are, to dig, build and make the place your own.
 
-The town is at the top of every dial. Half way round all twelve of them, as far from it as anyone can go, is where the darkness lives.
+The town is at the top of every dial. Half way round all twelve of them, as far from it as anyone can go, is the heart of the darkness. There is one for the whole
+world, and its corruption spreads toward the town for as long as anyone is playing. Go down there together and drive it back:
 
-Dials turn one at a time, so there is no going straight to a combination. But take a snapshot of a place, and you can step back into it from
-anywhere. Everyone starts with one of the town:
+![The heart of the darkness, black and streaked with green, throwing lightning over land that glows violet](docs/darkness.png)
 
-![Somebody's snapshots: the town, their stronghold, and four more places they have been](docs/album.png)
+Dials turn one at a time, so there is no going straight to a combination. But snap a place, and it turns into a card for your deck. Everyone starts with one of the town:
+
+![Somebody's cards, fanned out: a sunset in front, and the town, their stronghold and three more places behind it](docs/cards.png)
+
+Hold a card up and walk, left or right, and shadow brings you to the dimension on it:
+
+![Somebody walking with the card of the town held up, out of a purple dawn and into the light of day](docs/walking.png)
 
 You see only what your character can see. Walls, hills and shut doors hide what is behind them, people and beasts too:
 
@@ -103,7 +109,8 @@ on your own computer or on a server online.
 | W S | up and down a ladder |
 | Q E | choose a dial |
 | **R, held while walking** | **turn it, and walk through shadow: right is counterclockwise, left is clockwise** |
-| F | your snapshots: take one of where you are, or step into one to go there |
+| N | snap the place you are in. The picture turns into a card, and goes into your deck |
+| **F** | **take out your cards. Q and E flip through them, and Enter or a click holds one up. Then walk, either way, to the dimension on it. F or Esc puts it away** |
 | Left click, right click | dig, build |
 | 1 to 9, 0 or wheel | choose what is in your hand. The number of what you hold already empties it, to dig |
 | Shift, Ctrl or Alt, held | the same keys choose from three more rows of ten |
@@ -143,6 +150,12 @@ To try buildings that move, as a builder with parts to spare (nothing is saved):
 
 ```
 dotnet run -c Release --project src/Shadows.Game -- --yard
+```
+
+To fight the heart of the darkness, armed for it and with most of the world corrupted already (nothing is saved):
+
+```
+dotnet run -c Release --project src/Shadows.Game -- --darkness
 ```
 
 To see somebody else's stronghold, or its echo up to five clicks away (nothing is saved here either):

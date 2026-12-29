@@ -14,6 +14,8 @@ internal enum Busy
     Away,
     /// <summary>Choosing things in a panel, at a bench or in a chest.</summary>
     Choosing,
+    /// <summary>Going through their cards.</summary>
+    Flipping,
 }
 
 /// <summary>What is in hand. With nothing in it, a hand is for digging, or it is a fist.</summary>
@@ -37,25 +39,35 @@ internal sealed class Controls(Input input)
     /// <summary>Which row of the belt the keys reach just now.</summary>
     public int Row { get; private set; } = Belt.UsualRow;
     public Grip Held { get; private set; }
+    /// <summary>The card held up in place of that, by its place in the deck, if there is one.</summary>
+    public int? Card { get; private set; }
     public Spot? Aim { get; private set; }
+
+    /// <summary>Holds up a card, or with none, puts away whichever is.</summary>
+    public void HoldUp(int? card) => Card = card;
 
     public Intent Read(View view, Busy busy, Journey journey, Belt belt)
     {
         Keep(journey, belt);
-        Aim = input.Active && busy is Busy.No or Busy.Talking ? view.SpotAt(input.Mouse) : null;
+        // A hand comes free of a card as soon as it is wanted for anything else.
+        if (journey.Fallen > 0 || journey.Deck[Card] is null || (busy is Busy.No && input.Tapped(Keys.R))) Card = null;
         Row = Belt.UsualRow;
         if (busy is Busy.Typing or Busy.Away) return new Intent();
 
         Row = input.Row;
-        if (input.Tapped(Keys.Q)) Dial = Next(-1);
-        if (input.Tapped(Keys.E)) Dial = Next(1);
-        if (busy is Busy.No && input.TappedPlace is { } place) Reach(belt, place);
-        if (input.Tapped(Keys.X)) Hold(NextWeapon(journey));
-        if (input.Tapped(Keys.C)) Hold(Held.Item == Tile.ClaimStone ? _before : Grip.On(Tile.ClaimStone));
-        if (input.Wheel != 0) Roll(belt, -input.Wheel);
+        if (busy != Busy.Flipping)
+        {
+            if (input.Tapped(Keys.Q)) Dial = Next(-1);
+            if (input.Tapped(Keys.E)) Dial = Next(1);
+            if (busy is Busy.No && input.TappedPlace is { } place) Reach(belt, place);
+            if (input.Tapped(Keys.X)) Hold(NextWeapon(journey));
+            if (input.Tapped(Keys.C)) Hold(Held.Item == Tile.ClaimStone && Card is null ? _before : Grip.On(Tile.ClaimStone));
+            if (input.Wheel != 0) Roll(belt, -input.Wheel);
+        }
+        Aim = input.Active && busy is Busy.No or Busy.Talking && Card is null ? view.SpotAt(input.Mouse) : null;
 
         // Arrow keys choose things while that is what they are for.
-        var arrows = busy != Busy.Choosing;
+        var arrows = busy is not (Busy.Choosing or Busy.Flipping);
         // Wire goes on with the left button and off with the right. Everything else is the other way about.
         var isWiring = Held.Item == Item.Cutter;
         return new Intent
@@ -70,12 +82,14 @@ internal sealed class Controls(Input input)
             // You lay a row of squares by holding the button, but set the claim stone down once.
             Place = (isWiring ? input.Left : input.Right) && !Held.Fights && (input.RightClicked || Held.Item != Tile.ClaimStone) ? Aim : null,
             Holding = Held.Item,
+            Card = Card,
         };
     }
 
     /// <summary>Which place in the row in reach is in hand, if any is.</summary>
     public int? PlaceInHand(Belt belt)
     {
+        if (Card is not null) return null;
         if (!Held.Item.IsNothing) return belt.PlaceOf(Held.Item) is { } place && place / Belt.Across == Row ? place : null;
         // Any empty place is as good as another for empty hands.
         return Held.Fights ? null : EmptyPlace(belt);
@@ -101,7 +115,7 @@ internal sealed class Controls(Input input)
     {
         var grip = Grip.On(belt[place]);
         if (belt[place].IsNothing) _empty = place;
-        Hold(grip == Held ? Grip.Empty : grip);
+        Hold(grip == Held && Card is null ? Grip.Empty : grip);
     }
 
     /// <summary>On to the next thing in the row in reach, and once each time round to empty hands, if there is a place for them.</summary>
@@ -122,12 +136,14 @@ internal sealed class Controls(Input input)
     private Grip NextWeapon(Journey journey)
     {
         var weapons = Weapons(journey);
+        if (Card is not null) return Held.Fights ? Held : weapons[0];
         var next = Held.Fights ? Array.FindIndex(weapons, w => w.Item.AsGear?.Gear == Held.Item.AsGear?.Gear) + 1 : 0;
         return next < weapons.Length ? weapons[next] : _before;
     }
 
     private void Hold(Grip grip)
     {
+        Card = null;
         if (grip == Held) return;
         if (!Held.Fights && Held.Item != Tile.ClaimStone) _before = Held;
         Held = grip;

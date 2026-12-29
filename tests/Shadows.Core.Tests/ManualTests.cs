@@ -87,6 +87,22 @@ public class ManualTests
     }
 
     [Fact]
+    public void It_says_how_the_darkness_spreads_and_how_cards_work()
+    {
+        var (darkness, cards) = (Text("darkness"), Text("shadow"));
+        Assert.Contains($"takes {Darkness.Wither} health a second", darkness, StringComparison.Ordinal);
+        Assert.Contains($"A lamp keeps it off for {Journey.LampReach} squares", darkness, StringComparison.Ordinal);
+        Assert.Contains($"one click up every {Darkness.PerClick / 60} minutes", darkness, StringComparison.Ordinal);
+        Assert.Contains($"{(Blight.Most - Darkness.AtFirst) * Darkness.PerClick / 3600} hours of play", darkness, StringComparison.Ordinal);
+        Assert.Contains($"After {Darkness.Rest / 3600} hours of play it comes back", darkness, StringComparison.Ordinal);
+        Assert.Contains($"A click takes {Curtain.ColumnsPerClick} squares", cards, StringComparison.Ordinal);
+        Assert.Contains($"A click takes {Curtain.ColumnsPerPull} squares with a card", cards, StringComparison.Ordinal);
+        Assert.Contains($"You can have {Deck.Most}.", cards, StringComparison.Ordinal);
+
+        static string Text(string id) => Manual.Descendants("section").Single(e => e.Attribute("id")!.Value == id).Value;
+    }
+
+    [Fact]
     public void It_says_what_each_class_is_for() => Says("classes", Character.Classes.Select(c => new[] { Words.Of(c), Words.Start(c) }));
 
     [Fact]

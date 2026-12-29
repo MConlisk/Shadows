@@ -10,7 +10,7 @@ internal sealed class Stage : IDisposable
     private readonly SpriteBatch _batch;
     private readonly Sheet _sheet;
     private readonly People _people;
-    private readonly Pictures _pictures;
+    private readonly Cards _cards;
     private RenderTarget2D? _frame;
 
     public Stage(GraphicsDevice device)
@@ -21,15 +21,16 @@ internal sealed class Stage : IDisposable
         Pen = new Pen(_batch, _sheet);
         _people = new People(device, _batch, _sheet);
         Scene = new Scene(device, _batch, _sheet, Pen, _people);
-        _pictures = new Pictures(device);
-        Hud = new Hud(_batch, _sheet, Pen, _pictures);
+        Pictures = new Pictures(device, _batch, () => new Scene(device, _batch, _sheet, Pen, _people));
+        _cards = new Cards(device, _batch, Pen, Pictures);
+        Hud = new Hud(_batch, _sheet, Pen, _cards);
         Workshop = new Workshop(_batch, _sheet, Pen);
         ChestPanel = new ChestPanel(_batch, _sheet, Pen);
         PackPanel = new PackPanel(_batch, _sheet, Pen);
         CharacterPanel = new CharacterPanel(_batch, _sheet, Pen, _people);
         Creator = new Creator(_batch, _sheet, Pen, _people);
         TeamPanel = new TeamPanel(Pen);
-        AlbumPanel = new AlbumPanel(_batch, Pen, _pictures, Scene.PaletteOf);
+        DeckPanel = new DeckPanel(Pen, _cards);
     }
 
     public View View { get; } = new();
@@ -42,19 +43,21 @@ internal sealed class Stage : IDisposable
     public CharacterPanel CharacterPanel { get; }
     public Creator Creator { get; }
     public TeamPanel TeamPanel { get; }
-    public AlbumPanel AlbumPanel { get; }
+    public DeckPanel DeckPanel { get; }
+    /// <summary>What is on everybody's cards.</summary>
+    public Pictures Pictures { get; }
     /// <summary>Everything a key opens over the land.</summary>
-    public IReadOnlyList<IPanel> Panels => [Workshop, PackPanel, CharacterPanel, Creator, TeamPanel, AlbumPanel];
+    public IReadOnlyList<IPanel> Panels => [Workshop, PackPanel, CharacterPanel, Creator, TeamPanel, DeckPanel];
     public RenderTarget2D Frame => _frame ?? throw new InvalidOperationException("The stage isn't set yet.");
 
     public void Set()
     {
         _people.Tidy();
-        _pictures.Next();
         View.Fit(new Point(_device.PresentationParameters.BackBufferWidth, _device.PresentationParameters.BackBufferHeight));
         if (_frame is not null && _frame.Bounds.Size == View.Size) return;
         _frame?.Dispose();
-        _frame = new RenderTarget2D(_device, View.Size.X, View.Size.Y);
+        // A card can be made of it half way through, and then it is drawn on some more.
+        _frame = new RenderTarget2D(_device, View.Size.X, View.Size.Y, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
     }
 
     public void Show()
@@ -72,7 +75,8 @@ internal sealed class Stage : IDisposable
         Scene.Dispose();
         Pen.Dispose();
         _people.Dispose();
-        _pictures.Dispose();
+        Pictures.Dispose();
+        _cards.Dispose();
         _sheet.Dispose();
         _batch.Dispose();
     }

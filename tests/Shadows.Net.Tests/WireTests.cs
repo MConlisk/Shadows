@@ -14,12 +14,12 @@ public class WireTests
 
     [Fact]
     public void Wants_arrive_as_they_were_sent() =>
-        Gen.Select(Gen.Float[-1, 1], Gen.Int[0, 127], Spots, Spots, Spots, Gen.Int[0, Things.Length - 1], Gen.Int[0, 11]).Sample((walk, flags, a, b, c, tile, dial) =>
+        Gen.Select(Gen.Float[-1, 1], Gen.Int[0, 255], Spots, Spots, Spots, Gen.Int[0, Things.Length - 1], Gen.Int[0, 11]).Sample((walk, flags, a, b, c, tile, dial) =>
         {
             var want = Wire.AsSent(new Intent
             {
                 Walk = walk, Run = (flags & 1) != 0, Jump = (flags & 2) != 0, Down = (flags & 64) != 0, Holding = Things[tile], Turning = (flags & 4) != 0 ? (Dial)dial : null,
-                Dig = (flags & 8) != 0 ? a : null, Place = (flags & 16) != 0 ? b : null, Strike = (flags & 32) != 0 ? c : null,
+                Dig = (flags & 8) != 0 ? a : null, Place = (flags & 16) != 0 ? b : null, Strike = (flags & 32) != 0 ? c : null, Card = (flags & 128) != 0 ? dial : null,
             });
             var back = Assert.IsType<Ask.Act>(Wire.ReadAsk(Wire.Write(new Ask.Act(77, [want, want]))));
             Assert.Equal((77u, 2), (back.First, back.Wants.Count));
@@ -31,14 +31,15 @@ public class WireTests
         Gen.Select(Id, Id, Gen.Int[0, Curtain.Span], Gen.Double[-1e6, 1e6], Gen.Int[0, 4]).Sample((a, b, split, x, kind) =>
         {
             Sighting[] others = [new(3, null, "birch", a, 12.5, 300.25, -1) { Rides = 12 }, new(4, (BeastKind)kind, "", b, -7, 299, 1) { Grounded = false },
-                new(5, null, "cedar", a, 3, 280, 1) { Outfit = new Outfit(Things[^1], Grade.EnhancedCrystal, null, Grade.Hide) }, new(3, null, "ash", b, 90, 310, 1) { IsBundle = true }];
+                new(5, null, "cedar", a, 3, 280, 1) { Outfit = new Outfit(Things[^1], Grade.EnhancedCrystal, null, Grade.Hide, IsHoldingCard: true) }, new(3, null, "ash", b, 90, 310, 1) { IsBundle = true }];
             (int, Motion)[] moving = [(12, new Motion(new Spot(4095, 300)) { Way = -1, Progress = split / 200.0, Speed = 7.25, Goal = new Spot(4090, 299), IsSettled = false }),
                 (2, new Motion(new Spot(7, 1)) { IsSettled = false, IsTurned = true, Progress = 0.5 }), (3, new Motion(new Spot(7, 1)) { Way = -1, IsTurned = true, Progress = 1 }), (4, new Motion(new Spot(0, 1023)))];
             var sent = new Tell.Moment(9, new BodyState(x, 301.5, -3, 0.25, true, -1),
-                new CurtainState((int)x, split % 23 - 11, kind == 0 ? null : (Dial)(split % 12), b, true, [.. Enumerable.Range(0, Curtain.Span).Select(n => n < split ? a : b)]), 55.5f, 0, kind == 1 ? null : (kind, 1.25f), moving, others);
+                new CurtainState((int)x, split % 23 - 11, kind == 0 ? null : (Dial)(split % 12), b, true, [.. Enumerable.Range(0, Curtain.Span).Select(n => n < split ? a : b)], kind == 2 ? a : null), 55.5f, 0, kind == 1 ? null : new Heart(2.5, 280.25, (Mood)kind, 0.75f, [.. Enumerable.Range(-3, split % 13)]), moving, others);
             var back = Assert.IsType<Tell.Moment>(Wire.ReadTell(Wire.Write(sent)));
             Assert.Equal(sent.Body, back.Body);
-            Assert.Equal(sent.Looking, back.Looking);
+            Assert.Equal(sent.Heart?.Marks, back.Heart?.Marks);
+            Assert.Equal(sent.Heart, back.Heart is { } heart ? heart with { Marks = sent.Heart!.Marks } : null);
             Assert.Equal(sent.Curtain.Stamps, back.Curtain.Stamps);
             Assert.Equal(sent.Curtain with { Stamps = back.Curtain.Stamps }, back.Curtain);
             Assert.Equal(others, back.Others);
@@ -120,17 +121,23 @@ public class WireTests
         }, iter: 300);
 
     [Fact]
-    public void An_album_arrives_as_it_was_sent_unless_nobody_could_have_it()
+    public void A_deck_arrives_as_it_was_sent_unless_nobody_could_have_it()
     {
-        Snapshot[] taken = [new(Table.Middle, 4095, 300), new(DimensionId.Bottom, 0, 1)];
-        Assert.Equal(taken, Assert.IsType<Tell.AlbumIs>(Wire.ReadTell(Wire.Write(new Tell.AlbumIs(taken)))).Taken);
+        Card[] taken = [new(Table.Middle, 4095, 300), new(DimensionId.Bottom, 0, 1)];
+        Assert.Equal(taken, Assert.IsType<Tell.DeckIs>(Wire.ReadTell(Wire.Write(new Tell.DeckIs(taken)))).Taken);
         // The one of the town isn't sent, so there is room for one fewer.
-        Assert.Equal(Album.Most - 1, Assert.IsType<Tell.AlbumIs>(Wire.ReadTell(Wire.Write(new Tell.AlbumIs([.. Enumerable.Repeat(taken[0], Album.Most - 1)])))).Taken.Count);
-        foreach (var bad in new Snapshot[][] { [.. Enumerable.Repeat(taken[0], Album.Most)], [taken[0] with { X = 4096 }], [taken[0] with { Row = 0 }], [taken[0] with { Row = 5000 }] })
-            Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(new Tell.AlbumIs(bad))));
-        Assert.IsType<Ask.Capture>(Wire.ReadAsk(Wire.Write(new Ask.Capture())));
-        Assert.Equal(new Ask.LookInto(11), Wire.ReadAsk(Wire.Write(new Ask.LookInto(11))));
+        Assert.Equal(Deck.Most - 1, Assert.IsType<Tell.DeckIs>(Wire.ReadTell(Wire.Write(new Tell.DeckIs([.. Enumerable.Repeat(taken[0], Deck.Most - 1)])))).Taken.Count);
+        foreach (var bad in new Card[][] { [.. Enumerable.Repeat(taken[0], Deck.Most)], [taken[0] with { X = 4096 }], [taken[0] with { Row = 0 }], [taken[0] with { Row = 5000 }] })
+            Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(new Tell.DeckIs(bad))));
+        Assert.IsType<Ask.Snap>(Wire.ReadAsk(Wire.Write(new Ask.Snap())));
         Assert.Equal(new Ask.Discard(3), Wire.ReadAsk(Wire.Write(new Ask.Discard(3))));
+    }
+
+    [Fact]
+    public void How_far_the_corruption_reaches_arrives_unless_it_is_nowhere_it_could_be()
+    {
+        foreach (var reach in new[] { 0, 41.0625, Blight.Most }) Assert.Equal(reach, Assert.IsType<Tell.BlightIs>(Wire.ReadTell(Wire.Write(new Tell.BlightIs(reach)))).Reach);
+        foreach (var reach in new[] { -0.1, Blight.Most + 0.1, double.NaN, double.PositiveInfinity }) Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(new Tell.BlightIs(reach))));
     }
 
     [Fact]

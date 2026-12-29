@@ -89,6 +89,14 @@ internal static class Icons
         if (has > 0 && count > 0 && item != Tile.ClaimStone && (item.AsGear is null || item == Item.Cutter)) Grid.DrawCount(pen, place, count);
     }
 
+    /// <summary>A card, where what is in hand is shown.</summary>
+    public static void DrawCard(Pen pen, Rectangle place)
+    {
+        pen.Box(place.X + 4, place.Y + 3, 12, 14, new Color(238, 230, 208));
+        pen.Box(place.X + 5, place.Y + 4, 10, 6, new Color(110, 168, 214));
+        pen.Box(place.X + 5, place.Y + 8, 10, 3, new Color(92, 158, 84));
+    }
+
     /// <summary>The place on the belt for digging, or for fists.</summary>
     public static void DrawHand(SpriteBatch batch, Sheet sheet, Journey journey, bool fist, int x, int y, in Palette p)
     {

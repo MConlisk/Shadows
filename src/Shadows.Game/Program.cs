@@ -14,6 +14,7 @@ using Shadows.Net;
 //   --join <address[:port]>            someone else's
 //   --visit <combination> [column]     any dimension, with plenty to build with; nothing is kept
 //   --yard                             a house full of buildings that move, and parts to make more; nothing is kept
+//   --darkness                         beside the heart of the darkness, armed to fight it; nothing is kept
 //   --example [clicks]                 somebody else's stronghold, or its echo up to five clicks away; nothing is kept
 //
 // Along with those:
@@ -37,6 +38,7 @@ if (args.Contains("--example"))
     var clicks = int.TryParse(After("--example"), out var away) ? Math.Clamp(away, 0, DimensionId.HalfWay) : 0;
     sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Example(Town.Dimension, clicks, mode)), profile);
 }
+else if (args.Contains("--darkness")) sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Dark(mode)), profile);
 else if (args.Contains("--yard")) sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Works(Town.Dimension, mode)), profile);
 else if (After("--visit") is { } visit)
 {

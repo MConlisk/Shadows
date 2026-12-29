@@ -115,6 +115,25 @@ internal static class Beginnings
         (Part.Button, 6), (Part.Detector, 4), (Part.Burner, 1), (Part.WindGenerator, 1), (Part.SolarPanel, 1), (Part.WaterWheel, 1), (Part.Grinder, 1), (Tile.Coal, 20), (Tile.Lamp, 8), (Tile.Ladder, 8), (Tile.Wood, 50), (Tile.Stone, 20), (Tile.Glass, 10), (Tile.Door, 6),
     ];
 
+    /// <summary>The best there is of everything that helps against the darkness, and lamps to get away from it by.</summary>
+    private static readonly (Item, int)[] Arms =
+    [
+        (new Item(Gear.Sword, Grade.EnhancedCrystal), 1), (new Item(Gear.Spear, Grade.EnhancedCrystal), 1), (new Item(Gear.Helm, Grade.EnhancedCrystal), 1), (new Item(Gear.Mail, Grade.EnhancedCrystal), 1), (new Item(Gear.Boots, Grade.EnhancedCrystal), 1),
+        (Tile.Lamp, 20), (Tile.Stone, 60), (Tile.Wood, 40), (Tile.Ladder, 20),
+    ];
+    private static readonly AttributeKind[] Trained =
+        [.. Enumerable.Repeat(AttributeKind.Strength, 7), .. Enumerable.Repeat(AttributeKind.Toughness, 9), .. Enumerable.Repeat(AttributeKind.Agility, 10)];
+
+    /// <summary>
+    /// Near the heart of the darkness, with everything it takes to fight it. The corruption is most of the way to the town,
+    /// so that there is some of it to see being driven back.
+    /// </summary>
+    public static Realm Dark(Mode mode)
+    {
+        var root = new Realm(mode: mode).Lands.Blight.Root;
+        return new Realm(mode: mode) { Arrivals = (DimensionId.Bottom, root - 60), Gifts = Arms, Schooling = Schooled, Calling = CharacterClass.Fighter, Practice = Trained, Corruption = 72 };
+    }
+
     /// <summary>Somewhere in particular, with plenty to build with.</summary>
     public static Realm At(DimensionId start, int x, Mode mode) => new(mode: mode) { Arrivals = (start, x), Gifts = Plenty, Schooling = Schooled };
 

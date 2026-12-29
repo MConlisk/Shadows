@@ -8,6 +8,8 @@ namespace Shadows.Game.Look;
 internal sealed class View
 {
     private const int Wide = 640, Tall = 360;
+    /// <summary>The least anybody sees.</summary>
+    public static readonly Point Usual = new(Wide, Tall);
     /// <summary>A little inside the curtain, so land never changes where it can be seen.</summary>
     private const int Widest = (2 * Curtain.Reach - 4) * Sheet.Unit;
 
@@ -34,8 +36,18 @@ internal sealed class View
         if (!_placed) (_x, _y, _placed) = (x, y, true);
         _x = x; // Held dead centre: the curtain is measured from the walker.
         _y = Math.Abs(y - _y) > 60 * Sheet.Unit ? y : _y + (y - _y) * (1 - Math.Exp(-dt * 9)); // Woken somewhere else, not fallen there.
-        Corner = new Point((int)Math.Floor(_x) - Size.X / 2, (int)Math.Floor(_y) - Size.Y * 9 / 16);
+        Look();
     }
+
+    /// <summary>Goes straight to somewhere, as if somebody stood there.</summary>
+    public void Place(double x, double feet)
+    {
+        (_x, _y, _placed) = (x * Sheet.Unit, (feet - 2.5) * Sheet.Unit, true);
+        Look();
+    }
+
+    private void Look() =>
+        Corner = new Point((int)Math.Floor(_x) - Size.X / 2, (int)Math.Floor(_y) - Size.Y * 9 / 16);
 
     /// <summary>Where the mouse is on the picture.</summary>
     public Point PixelAt(Point mouse) => new((int)Math.Floor((mouse.X - Inset.X) / (double)Scale), (int)Math.Floor((mouse.Y - Inset.Y) / (double)Scale));

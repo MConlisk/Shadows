@@ -33,6 +33,7 @@ internal static class Words
         NoticeKind.LogFull => $"You have {QuestLog.Most} jobs already. Finish one, or give one up.",
         NoticeKind.QuestDone => $"Well done! Your claim stone holds {2 * n.A} squares more from now on, and here {(n.B == 1 ? "is a lamp" : $"are {n.B} lamps")}.",
         NoticeKind.Fell when n.Who.Length > 0 => $"{n.Who} brought you down.",
+        NoticeKind.Fell when n.A == 0 => "The darkness brought you down.",
         NoticeKind.Fell => $"A {Of((BeastKind)(n.A - 1))} brought you down.",
         NoticeKind.Felled => $"You brought down {n.Who}.",
         NoticeKind.Spoils => $"You take {Some(ItemOf(n.A), n.B)} from it.",
@@ -61,10 +62,15 @@ internal static class Words
             1 => "There is no power for it. Nothing that is wired to it can run: a burner needs coal, and the others need wind, sun or water.",
             _ => $"There isn't power enough. All that is wired to it can make {n.B}, a lamp takes 1, and an elevator needs {Upkeep.Lift} to spare.",
         },
-        NoticeKind.Captured => $"Taken. You have {n.A} of {Album.Most} snapshots, and can step into any of them from anywhere: press F.",
-        NoticeKind.AlbumFull => $"You have {Album.Most} snapshots, and that is all you can have. Throw one away to take another.",
-        NoticeKind.LookedAway => "You looked away. To step into a snapshot, stand still until you are there.",
-        NoticeKind.Barred => $"The place in that snapshot is {n.Who}'s land now. You are just outside it.",
+        NoticeKind.Snapped => $"That is a card now, and in your deck. You have {n.A} of {Deck.Most}. Press F to take them out.",
+        NoticeKind.DeckFull => $"You have {Deck.Most} cards, and that is all you can have. Throw one away to make another.",
+        NoticeKind.Unclaimable => "This land is corrupted. Nobody can claim it until it isn't.",
+        NoticeKind.Blighted => "This land is corrupted. It takes the life out of you, unless you are in the light of a lamp.",
+        NoticeKind.Nearing => $"The corruption spreads. It is {Count(n.A, "click")} from having the town.",
+        NoticeKind.TownTaken => "The corruption has the town. Nobody there will give you work until it is driven off.",
+        NoticeKind.TownFreed => "The town is free of the corruption again.",
+        NoticeKind.HeartBeaten => $"{(n.Who.Length > 0 ? n.Who : "Somebody")} beat the heart of the darkness! The corruption is drawing back everywhere.",
+        NoticeKind.HeartBack => "Far down, at the bottom of every dial, the heart of the darkness beats again.",
         NoticeKind.NoFuel => $"The cart hasn't the coal to come. It needs {n.A} more: right click the cart to put it in.",
         NoticeKind.Noticing => (Part)n.A switch
         {
@@ -423,6 +429,7 @@ internal static class Words
         ClaimOutcome.TooClose => "There is too little room here. Someone else's land is too near.",
         ClaimOutcome.Widest => "Your team's stronghold is as wide as one can be.",
         ClaimOutcome.InShadow => "You are between dimensions here. Walk on before you claim.",
+        ClaimOutcome.Blighted => "This land is corrupted. Nobody can claim it until it isn't.",
         _ => "",
     };
 
@@ -457,7 +464,7 @@ internal static class Words
     };
 
     /// <summary>What Wick knows. One thing each time, starting with what is most use now.</summary>
-    public static IReadOnlyList<string> Lore(bool hasClaim) =>
+    public static IReadOnlyList<string> Lore(bool hasClaim, double fromTown) =>
     [
         hasClaim
             ? "Your land can't be split by shadow, so nobody can slip past your walls. They have to come over the border on foot."
@@ -471,9 +478,13 @@ internal static class Words
         "Each metal breaks the next one down: stone for copper, copper for iron, iron for silver, silver for gold, and gold for crystal.",
         "Twelve dials, sixteen ticks each, and one turns at a time. Hold it and walk: right takes it counterclockwise, left takes it clockwise. Walk back the way you came and you're back where you were.",
         "Nothing changes while you look at it. A dial turns all the same, but only the land past the edge of what you can see goes with it.",
-        "You can't set the dials to a place you'd like to be. You walk there, or you step into a snapshot of it. So before you leave anywhere worth coming back to, press F and take one. You have one of this town already.",
+        "You can't set the dials to a place you'd like to be. You walk there, or you hold up a card of it. So before you leave anywhere worth coming back to, press N and make one. You have one of this town already.",
+        "Take out your cards, find the one you want, hold it up and walk. Left or right, it's all the same to a card. It takes you to the dimension in the picture, and then you have only to walk to the spot.",
         "This town is at the top of every dial. Go down either side and you're leaving us, until you're half way round. Go on past that and you're on your way back up.",
-        "At the bottom of every dial, nine on all twelve, is where the darkness lives. The nearer you come to it, the darker and the richer the land, and the worse what walks there. Somebody will have to stop it one day.",
+        "At the bottom of every dial, nine on all twelve, is where the darkness lives. There's only the one, and it spreads: up through shadow, a click at a time, toward us. Where it has been the land is black, with green lightning in it.",
+        fromTown <= 0 ? "It has us. You can see that for yourself. Nobody here comes to harm of it yet, but how long that lasts is anybody's guess." : $"I can feel it, you know. The corruption is {Count((int)Math.Ceiling(fromTown), "click")} from having this town.",
+        "Corrupted land takes the life out of you. It can't stand a lamp, though. Hang one and stay close by it, and you can get your breath back.",
+        "The darkness has a heart. Hurt that, and the corruption draws back everywhere. It's out of reach until it has thrown all the lightning it has. Then it sinks, and that's when you go for it.",
         "Two claim stones side by side hold as much as both. Press P and find somebody to team up with. Set yours to the east of theirs and the land grows east, to the west and it grows west.",
         "Dig up grass and you'll find tough stems in it. Wind copper round those and that's wire. It takes a builder to lay it, and a builder to see it.",
         "A builder can hang a platform on a track and ride it, swing a bridge down and turn a gate edge on. Wire them all to one button, or to something that watches for you.",
@@ -487,8 +498,11 @@ internal static class Words
         "Do a job for Marrow or Tansy and your claim holds more land. Hang the lamps they give you where you dig.",
     ];
 
-    public static string Greeting(Trade trade, bool anyTaken) => trade switch
+    /// <param name="isLost">The corruption has the town.</param>
+    public static string Greeting(Trade trade, bool anyTaken, bool isLost) => trade switch
     {
+        Trade.Hunting when isLost => "There's only one thing I want hunted now, and it's at the bottom of every dial. Drive that thing off, and then we'll talk.",
+        Trade.Gathering when isLost => "What good is anything you could bring me? Everything it touches goes black. Stop it, if anybody can.",
         Trade.Hunting => anyTaken ? "Still breathing? Good. Come back when it's done." : "Something is always eating something it shouldn't. Pick one.",
         _ => anyTaken ? "Shelves won't fill themselves. What have you got?" : "We are short of everything. Pick something you can carry.",
     };
@@ -505,10 +519,10 @@ internal static class Words
     public static string Whereabouts(DimensionId id) =>
         id == DimensionId.Top ? "the town's dimension" : id == DimensionId.Bottom ? "where the darkness lives" : $"{Count(id.ClicksTo(DimensionId.Top), "click")} from town";
 
-    /// <summary>What to call a snapshot: whose land it is on if it is theirs, and otherwise what it is like there.</summary>
+    /// <summary>What to call a card: whose land it is on if it is theirs, and otherwise what it is like there.</summary>
     /// <param name="isTheirs">It is on land of their own, or their team's.</param>
-    public static string Of(Snapshot snapshot, Town town, bool isTheirs) =>
-        town.Covers(snapshot.Dimension, snapshot.X) ? "the town" : isTheirs ? "your stronghold" : $"{DialWords.Of(Dial.Grass, snapshot.Dimension[Dial.Grass])}, {DialWords.Of(Dial.Light, snapshot.Dimension[Dial.Light])}";
+    public static string Of(Card card, Town town, bool isTheirs) =>
+        town.Covers(card.Dimension, card.X) ? "the town" : isTheirs ? "your stronghold" : $"{DialWords.Of(Dial.Grass, card.Dimension[Dial.Grass])}, {DialWords.Of(Dial.Light, card.Dimension[Dial.Light])}";
 
     public static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
 }

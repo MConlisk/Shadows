@@ -65,8 +65,8 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <h1>Shadows</h1>
   <p>The manual: how to walk between dimensions, find one worth keeping, and hold on to it.</p>
   <ul class="lock">
-    <li>Light<b>3</b></li><li>Air<b>8</b></li><li>Grass<b>0</b></li><li>Trees<b>2</b></li><li>Growth<b>7</b></li><li>Hills<b>9</b></li>
-    <li>Crags<b>8</b></li><li>Caves<b>7</b></li><li>Water<b>7</b></li><li>Soil<b>7</b></li><li>Stone<b>7</b></li><li>Ore<b>7</b></li>
+    <li>Light<b>1</b></li><li>Air<b>1</b></li><li>Grass<b>1</b></li><li>Trees<b>1</b></li><li>Growth<b>1</b></li><li>Hills<b>1</b></li>
+    <li>Crags<b>1</b></li><li>Caves<b>1</b></li><li>Water<b>1</b></li><li>Soil<b>1</b></li><li>Stone<b>1</b></li><li>Ore<b>1</b></li>
   </ul>
   <p class="where">The town, where everyone starts</p>
 </header>
@@ -87,6 +87,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
     <li><a href="#carry">Carrying and storing</a></li>
     <li><a href="#town">The town and its jobs</a></li>
     <li><a href="#beasts">Beasts and fighting</a></li>
+    <li><a href="#darkness">The darkness</a></li>
     <li><a href="#claims">Claiming land</a></li>
     <li><a href="#teams">Teams</a></li>
     <li><a href="#machines">Buildings that move</a></li>
@@ -122,7 +123,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li><b>Make a wooden pick</b> for 9 wood: stand near the bench and press <kbd>T</kbd> again. Then dig some stone. You don’t have to choose tools: the best one you have is used by itself.</li>
   <li><b>Upgrade the bench.</b> Stand near it, press <kbd>T</kbd> and then <kbd>U</kbd>. For 6 wood and 20 stone it makes stone tools, and a stone pick breaks copper.</li>
   <li><b>Go looking for somewhere to live.</b> Hold <kbd>R</kbd> while you walk, and the land ahead changes. Let go when you like what you see, and walk on until you are all the way in.</li>
-  <li><b>Take a snapshot of it.</b> Press <kbd>F</kbd> and then <kbd>N</kbd>. Now you can come straight back here from anywhere.</li>
+  <li><b>Make a card of it.</b> Press <kbd>N</kbd>. Now you can come back here from anywhere: press <kbd>F</kbd>, hold the card up and walk.</li>
   <li><b>Claim it.</b> Press <kbd>C</kbd> to take out your claim stone, and right click where you want it. The green lights show how far your land will reach.</li>
   <li><b>Build a house</b> around the stone, with a door and a chest. From now on you wake here if you fall, and <kbd>B</kbd> shows the way back.</li>
 </ol>
@@ -141,7 +142,8 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>up and down a ladder</td></tr>
 <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>choose a dial</td></tr>
 <tr><td><kbd>R</kbd></td><td>hold while walking, to turn the dial and walk through shadow: right is counterclockwise, left is clockwise</td></tr>
-<tr><td><kbd>F</kbd></td><td>your snapshots, to take one or to step into one</td></tr>
+<tr><td><kbd>N</kbd></td><td>snap the place you are in, for a card of it</td></tr>
+<tr><td><kbd>F</kbd></td><td>take out your cards, to hold one up. With one in hand, put it away</td></tr>
 <tr><td>Left click</td><td>dig, or swing the weapon in your hand</td></tr>
 <tr><td>Right click</td><td>build with what is in your hand. On a chest, a button or a machine, use it</td></tr>
 <tr><td><kbd>1</kbd> to <kbd>9</kbd>, <kbd>0</kbd>, wheel</td><td>choose what is in your hand. The number of what you hold already puts it away, to dig</td></tr>
@@ -173,6 +175,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li><b>At the lower left</b> is your health in red. The thin line under it fills as you load up. Beside them is whose land you are on.</li>
   <li><b>Below that</b> is how many clicks you are from town. If there is another line over it, that is where you are walking into.</li>
   <li><b>Along the bottom</b> are the ten things to hand, with the name of what you hold above them.</li>
+  <li><b>At the lower right,</b> while you hold a card, is the card, with how many clicks it is to that dimension, and how far and which way to walk to the spot. Under each dial is how many clicks it still has to turn.</li>
   <li><b>On the left</b> are the jobs you have taken, and <b>on the right</b> anything waiting for you to decide.</li>
 </ul>
 </section>
@@ -185,7 +188,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li><b>Walk to the right</b> and the dial turns counterclockwise. Its number goes down, and from 1 it goes round to 16.</li>
   <li><b>Walk to the left</b> and it turns clockwise. Its number goes up.</li>
 </ul>
-<p>Dials turn one at a time, and only by walking. You can’t set them to a combination and be there.</p>
+<p>Dials turn one at a time, and only by walking. You can’t set them to a combination and be there. To go back to somewhere you have been, <a href="#cards">hold up a card</a>.</p>
 <h3>How it works</h3>
 <ul>
   <li><b>Nothing changes while you look at it.</b> The new dimension begins past the edge of what is in view, and you walk into it. For a while you may see several side by side.</li>
@@ -195,19 +198,29 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li><b>Claimed land is closed to shadow.</b> A change waits for the far side of it. The town is the same.</li>
 </ul>
 <figure><img src="clicks.png" width="1200" height="980" alt="The same stretch of land in five dimensions, more and more unlike the first" /><figcaption>The same land, and then 1, 4, 12 and 40 clicks away.</figcaption></figure>
-<h3 id="snapshots">Snapshots</h3>
-<p>Press <kbd>F</kbd> to see your snapshots, and <kbd>N</kbd> to take one of where you are. Click one to step into it. Stand still for three seconds, and you are where you took it.</p>
-<figure><img src="album.png" width="1280" height="720" alt="Six snapshots, each a small picture of a place, with how far it is from town" /></figure>
+<h3 id="cards">Cards</h3>
+<p>Press <kbd>N</kbd> to snap the place you are in. The picture turns into a card and goes into your deck.</p>
+<figure><img src="cards.png" width="1280" height="720" alt="Six cards fanned out, each a picture of a place, with a sunset in front" /></figure>
+<p>To go back there:</p>
+<ol>
+  <li>Press <kbd>F</kbd> to take out your cards.</li>
+  <li>Flip through them with <kbd>Q</kbd> and <kbd>E</kbd>, the arrow keys or the wheel, until the one you want is in front.</li>
+  <li>Press <kbd>Enter</kbd> or click it to hold it up.</li>
+  <li>Walk, left or right. Either way brings you there.</li>
+</ol>
+<figure><img src="walking.png" width="1280" height="720" alt="Somebody walking with a card of the town held up, out of a purple dawn and into the light of day" /><figcaption>On the way to town from 26 clicks away. The land behind is still another dimension.</figcaption></figure>
 <ul>
+  <li><b>A click takes 3 squares</b> with a card in hand, four times as quick as with a dial.</li>
+  <li><b>You come out in the right dimension,</b> but not at the very spot. At the lower right is how far that is, and which way.</li>
   <li><b>You start with one of the town.</b> However lost you are, it takes you back. It can’t be thrown away.</li>
-  <li>You can have twelve. Press <kbd>Delete</kbd> twice, or right click twice, to throw one away.</li>
+  <li>You can have 12. Press <kbd>Delete</kbd> twice, or right click twice, to throw away the one in front.</li>
   <li>They cost nothing, and you keep them when you fall.</li>
-  <li>If you move or are hurt before you are through, you stay where you are. In a fight, walk into shadow instead.</li>
-  <li>If the place is on somebody else’s land by now, you are put down just outside it.</li>
+  <li>With a card in hand you can’t dig, build or fight. Press <kbd>F</kbd> or <kbd>Esc</kbd> to put it away, or choose something else to hold.</li>
+  <li>A card doesn’t get you onto anybody’s land. You come out beside it.</li>
 </ul>
 <h3>The town and the darkness</h3>
 <p>The town is at the top of every dial, at number 1 on all twelve. With every click you are further from it, until a dial is half way round. Go on past that, and you are on your way back up.</p>
-<p>At the bottom, at 9 on all twelve, is where the darkness lives. It is 96 clicks from town, and nowhere is further. The nearer you come to it the darker it is, the stronger the beasts are, and the more gold and crystal there is in the ground.</p>
+<p>At the bottom, at 9 on all twelve, is where <a href="#darkness">the darkness</a> lives. It is 96 clicks from town, and nowhere is further. The nearer you come to it the darker it is, the stronger the beasts are, and the more gold and crystal there is in the ground.</p>
 <h3>Finding your way back</h3>
 <p>Press <kbd>B</kbd>. What is under the dials leads home, or to town if you press it again, and at the lower right is how far to walk once you are there. A dimension is 4,096 squares round and joins up with itself, so you can’t fall off the end.</p>
 <p>To meet a friend somewhere, ask for the twelve numbers on their dials, and walk until yours are the same. <b>Think before you tell anyone yours:</b> those numbers are all that keeps strangers from your door.</p>
@@ -458,6 +471,34 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <p>If you fall you wake at your claim stone, at your team’s if yours isn’t standing, or in town.</p>
 </section>
 
+<section id="darkness">
+<h2>The darkness</h2>
+<p>There is one darkness for the whole world. It lives at the bottom of every dial, at 9 on all twelve, and its corruption spreads from there toward the town for as long as anyone is playing. It is up to all of you to stop it.</p>
+<figure><img src="darkness.png" width="1280" height="720" alt="The heart of the darkness, a black ball with spikes, streaked with green, throwing lightning over land that glows violet" /></figure>
+<h3>Corrupted land</h3>
+<p>You know it when you see it: black, with green lightning in the ground, and everything on it glowing violet.</p>
+<ul>
+  <li><b>It takes 2 health a second,</b> whatever you wear. A lamp keeps it off for 7 squares around, and you can see how far that goes, so bring plenty.</li>
+  <li><b>It can’t be claimed.</b> In a normal world, land that is claimed already is safe from it. In a hardcore one it isn’t.</li>
+  <li><b>It moves one click up every 15 minutes.</b> In a new world the town has 22 hours of play. The game says how near it is every few clicks, and Wick can tell you.</li>
+  <li><b>Once it has the town,</b> nobody there gives out new work until it is driven back.</li>
+</ul>
+<h3>The heart</h3>
+<p>The heart is the part you can hurt. It hangs in the dimension at the bottom, half way round it from where the town would be. Go with others, in the best gear you can use.</p>
+<ol>
+  <li><b>Watch the ground.</b> Glowing marks show where lightning is about to strike, and one of them is always where you are. Step off it, or stand under a roof.</li>
+  <li><b>Wait until it is spent.</b> After three bursts it sinks to the ground for five seconds.</li>
+  <li><b>Then strike it.</b> At any other time it is out of reach, and hurts to touch.</li>
+</ol>
+<ul>
+  <li>The worse it is hurt, the quicker and thicker the lightning comes. If everyone leaves, it mends.</li>
+  <li>Every wound drives the corruption back, everywhere. So a fight you lose is worth it too.</li>
+  <li>Beat it, and the corruption is gone from every dimension. Everyone who hurt it gets 20 crystals and a great deal of experience.</li>
+  <li>After 3 hours of play it comes back, stronger.</li>
+</ul>
+<figure><img src="taken.png" width="1280" height="720" alt="The town under a black sky, with green lightning in the ground, and everything as it was only where a lamp shines" /><figcaption>The town, once the corruption has it. Its lamps still keep some of it off.</figcaption></figure>
+</section>
+
 <section id="claims">
 <h2>Claiming land</h2>
 <p>You have one claim stone, always. Where it stands is your land, and <b>shadow can’t get into claimed land.</b> Nobody can sidestep into the next dimension, walk past your walls and step back inside. They have to come over the border on foot.</p>
@@ -627,6 +668,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <ul>
   <li><code>world.sav</code> is your normal world and <code>hardcore.sav</code> your hardcore one. To back one up or move it, close the game and copy the file.</li>
   <li><code>me.key</code> is who you are. It is how every host knows you, whatever name you use. <b>Keep a copy, and never give it to anyone:</b> whoever has it is you.</li>
+  <li><code>cards</code> holds the pictures on your cards. If one is lost, the game paints it again.</li>
   <li><code>known-hosts.txt</code> lists the hosts you have joined.</li>
 </ul>
 </section>
@@ -640,9 +682,11 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <h3>I hold R and nothing happens</h3>
 <p>You have to be walking, and keep going the same way: turning back turns the dial back. What changes is past the edge of what is in view. In town and on claimed land it waits until you are past the border.</p>
 <h3>I am lost</h3>
-<p>Press <kbd>F</kbd> and step into your snapshot of the town.</p>
+<p>Press <kbd>F</kbd>, hold up your card of the town, and walk. Either way will do.</p>
+<h3>I am losing health and nothing is hitting me</h3>
+<p>You are on <a href="#darkness">corrupted land</a>. Set down a lamp and stay in its light, or walk into shadow, up toward the town.</p>
 <h3>I can’t set down my claim stone</h3>
-<p>Walk on until one dimension is all you can see. It needs an open square on the ground or against a wall, away from the town and from other people’s land.</p>
+<p>Walk on until one dimension is all you can see. It needs an open square on the ground or against a wall, away from the town and from other people’s land. Corrupted land can’t be claimed.</p>
 <h3>I am shut in on somebody’s land</h3>
 <p>In a normal world, press <kbd>G</kbd> to be let out. In a hardcore one, dig.</p>
 <h3>My tool or armor isn’t being used</h3>

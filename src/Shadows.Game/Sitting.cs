@@ -29,6 +29,8 @@ internal sealed class Sitting : IDisposable
     public int? Port => _keeper?.Port;
     /// <summary>What you have seen of this world, now and before. Nothing yet, while you are still on your way in.</summary>
     public Recollection Seen => _seen ??= Guest is { Lands: not null } guest && IsKept ? _me.Recall(guest.World, _keeper is not null) : new Recollection();
+    /// <summary>Where the pictures on your cards of this world are kept, or null if they aren't.</summary>
+    public string? CardsPath => Guest is { Lands: not null } guest && IsKept ? _me.CardsPath(guest.World, _keeper is not null) : null;
     /// <summary>Whether whatever you do here will still be so next time.</summary>
     public bool IsKept { get; private init; } = true;
     public string Doing => Guest is null ? $"Calling {_where}..." : "Waking the land...";

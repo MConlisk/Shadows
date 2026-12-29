@@ -14,9 +14,11 @@ namespace Shadows.Game.Look;
 /// <param name="WouldBe">All the land there would be if the claim stone in hand were set down where you are pointing.</param>
 /// <param name="Joins">What is in hand would be part of something that moves, if it were put where you are pointing.</param>
 /// <param name="IsPicture">Nobody is playing, so there is nobody who couldn't see all of it.</param>
+/// <param name="IsEmpty">Nor is anybody there to be drawn.</param>
 /// <param name="Seen">What whoever is playing remembers of the land.</param>
+/// <param name="Heart">The heart of the darkness, if it is near.</param>
 internal readonly record struct Sights(Journey Journey, ClaimBook Claims, Lands Lands, IReadOnlyList<(Sighting Who, float Clarity)> Others,
-    Spot? Aim, (float Way, float Share)? Swing, IReadOnlyCollection<Trade> Ready, Trade? Beside, bool Hurt, double Time, Stronghold? WouldBe = null, bool Joins = false, bool IsPicture = false, Recollection? Seen = null);
+    Spot? Aim, (float Way, float Share)? Swing, IReadOnlyCollection<Trade> Ready, Trade? Beside, bool Hurt, double Time, Stronghold? WouldBe = null, bool Joins = false, bool IsPicture = false, Recollection? Seen = null, Heart? Heart = null, bool IsEmpty = false);
 
 /// <summary>
 /// Draws the land, as far as your character can see it. Every column wears its own dimension's colours, so shadow is visible
@@ -48,6 +50,7 @@ internal sealed class Scene : IDisposable
     private readonly Fog _fog;
     private readonly Blocks _blocks;
     private readonly Works _works;
+    private readonly Blacklight _black;
     private readonly Dictionary<DimensionId, Palette> _palettes = [];
     private readonly Dictionary<int, (float Health, double At)> _hurt = [];
     private readonly List<(int X, int Row, Tile Tile)> _benches = [];
@@ -59,6 +62,7 @@ internal sealed class Scene : IDisposable
         (_lighting, _vision, _blocks) = (new Lighting(device), new Vision(device), new Blocks(batch, sheet));
         _works = new Works(batch, sheet, _blocks, _vision);
         _fog = new Fog(device, batch, sheet, _blocks, _vision, _lighting);
+        _black = new Blacklight(device, batch, sheet);
     }
 
     public void Draw(RenderTarget2D to, View view, in Sights sights)
@@ -90,15 +94,20 @@ internal sealed class Scene : IDisposable
                 .. from c in carried where !c.IsResting && Lighting.GlowOf(c.Tile) is not null select (c.Square.X, c.Square.Row, Lighting.GlowOf(c.Tile)!.Value),
             ],
             shades);
-        if (sights.Seen is { } seen)
-        {
-            _fog.Remember(seen, journey, new Rectangle(left, top, wide, tall), carried);
-            _fog.Paint(seen, journey, new Rectangle(left, top, wide, tall), PaletteOf);
-        }
         foreach (var (who, clarity) in sights.Others)
             if (_vision.Of(who.X, who.Feet, TallOf(who)) is > 0 and var share) others.Add((who, clarity * share));
         var villagers = Sight.Between(journey.Here, Town.Dimension) is > 0 and var near
             ? sights.Lands.Town.Villagers.Select(v => (Who: v, X: body.X + Land.Between(body.X, v.X + 0.5), Clarity: near)).Where(v => Math.Abs(v.X - body.X) < Curtain.Reach && _vision.Of(v.X, v.Who.Row, Build.Person.Height) > 0).ToArray() : [];
+        // Into whatever dimension it can be seen from, it shows as anybody there would.
+        var dread = sights.Heart is null ? 0 : Sight.Between(journey.Here, DimensionId.Bottom);
+        _black.Look(journey, sights.Lands.Blight, sights.Heart, dread, new Rectangle(left, top, wide, tall), time,
+            [body.X, .. from o in others select o.Who.X, .. from v in villagers select v.X]);
+        _black.Reveal(_lighting);
+        if (sights.Seen is { } seen)
+        {
+            _fog.Remember(seen, journey, new Rectangle(left, top, wide, tall), carried);
+            _fog.Paint(seen, journey, new Rectangle(left, top, wide, tall), PaletteOf, _black.GoneAt);
+        }
 
         _device.SetRenderTarget(_land);
         _device.Clear(Color.Transparent);
@@ -113,19 +122,30 @@ internal sealed class Scene : IDisposable
             DrawPerson(view, x, who.Row, body.X < x ? -1 : 1, 0, LooksOf(who.Trade), clarity);
         foreach (var (who, clarity) in others) DrawOther(who, clarity, view, time);
         var looks = journey.Character.Looks;
-        DrawPerson(view, body.X, body.Feet, body.Facing, journey.Fallen > 0 ? -1 : FrameOf(body), looks, 1, Outfit.Of(journey), sights.Swing is not null, sights.Hurt);
+        if (!sights.IsEmpty) DrawPerson(view, body.X, body.Feet, body.Facing, journey.Fallen > 0 ? -1 : FrameOf(body), looks, 1, Outfit.Of(journey), sights.Swing is not null, sights.Hurt);
         if (sights.Swing is { } swing) DrawSwing(view, body.X, body.Waist, swing.Way, swing.Share, 1, journey.Held, looks);
         if (journey.Digging is { } dig) Put(view, Sheet.Cracks(dig.Share), dig.Spot.X, dig.Spot.Row, Color.White);
         _batch.End();
 
-        _batch.Begin(SpriteSortMode.Deferred, Multiply, SamplerState.LinearClamp);
-        _batch.Draw(_lighting.Picture, new Rectangle(left * U - view.Corner.X, top * U - view.Corner.Y, wide * U, tall * U), Color.White);
-        _batch.End();
+        if (!_black.LightsLand)
+        {
+            _batch.Begin(SpriteSortMode.Deferred, Multiply, SamplerState.LinearClamp);
+            _batch.Draw(_lighting.Picture, new Rectangle(left * U - view.Corner.X, top * U - view.Corner.Y, wide * U, tall * U), Color.White);
+            _batch.End();
+        }
 
         _device.SetRenderTarget(to);
         _batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
         DrawSky(view, soft, left, time);
-        _batch.Draw(_land, Vector2.Zero, Color.White);
+        if (!_black.LightsLand) _batch.Draw(_land, Vector2.Zero, Color.White);
+        _batch.End();
+        if (_black.LightsLand)
+        {
+            _black.DrawSky(view, time);
+            _black.DrawLand(_land, _lighting.Picture, view, time);
+        }
+
+        _batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
         for (var n = 0; n < wide; n++)
         {
             var p = soft[n];
@@ -134,6 +154,7 @@ internal sealed class Scene : IDisposable
             if (p.HazeDepth > 0) _batch.Draw(_sheet.Texture, new Rectangle((left + n) * U - view.Corner.X, ground - 260, U, 260), Sheet.Fade, p.Haze * (p.HazeDepth * 0.7f));
         }
         _batch.End();
+        _black.DrawHeart(view, journey.ColumnAt, dread, time);
 
         _batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp);
         _batch.Draw(_vision.Picture, new Rectangle(left * U - view.Corner.X, top * U - view.Corner.Y, wide * U, tall * U), Color.White);
@@ -196,6 +217,7 @@ internal sealed class Scene : IDisposable
         _lighting.Dispose();
         _vision.Dispose();
         _fog.Dispose();
+        _black.Dispose();
         _land?.Dispose();
     }
 
@@ -492,6 +514,7 @@ internal sealed class Scene : IDisposable
         var where = new Vector2(middle - Figure.Wide / 2, ground - Figure.Tall);
         if (!swinging) _people.DrawShouldered(outfit.Held, where, facing, alpha);
         _people.Draw(looks, outfit, frame, where, facing, ink);
+        if (outfit.IsHoldingCard) _people.DrawCard(looks, where, facing, frame is 2 or 4 ? 1 : 0, alpha);
     }
 
     private void DrawAim(View view, Spot spot, in Sights sights)

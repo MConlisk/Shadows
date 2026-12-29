@@ -44,10 +44,9 @@ public abstract record Ask
     public sealed record Work(Spot At) : Ask;
     /// <summary>Keep this for me: it is how I have what I use arranged.</summary>
     public sealed record Arrange(Belt Belt) : Ask;
-    /// <summary>Take a snapshot of where I am.</summary>
-    public sealed record Capture : Ask;
-    /// <summary>I am looking into this one of my snapshots, to go there.</summary>
-    public sealed record LookInto(int Which) : Ask;
+    /// <summary>Make a card of where I am.</summary>
+    public sealed record Snap : Ask;
+    /// <summary>Throw this one of my cards away.</summary>
     public sealed record Discard(int Which) : Ask;
 }
 
@@ -78,14 +77,16 @@ public abstract record Tell
     /// <summary>Everyone in your team, and everyone else who is here.</summary>
     public sealed record CompanyIs(IReadOnlyList<Person> People) : Tell;
     /// <summary>How things stood after the host had done everything you wanted up to a tick.</summary>
-    /// <param name="Looking">Which snapshot you are looking into, and for how much longer, if you are.</param>
+    /// <param name="Heart">The heart of the darkness, if it is near enough to be seen.</param>
     /// <param name="Moving">Where everything nearby is that has moved since the last of these, by its number.</param>
-    public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, (int Which, float Left)? Looking, IReadOnlyList<(int Number, Motion Motion)> Moving, IReadOnlyList<Sighting> Others) : Tell;
+    public sealed record Moment(uint Upto, BodyState Body, CurtainState Curtain, float Health, float Fallen, Heart? Heart, IReadOnlyList<(int Number, Motion Motion)> Moving, IReadOnlyList<Sighting> Others) : Tell;
     public sealed record CharacterIs(CharacterState Character) : Tell;
     /// <summary>How you had what you use arranged when you were last here. It is said once, before you are told what you carry.</summary>
     public sealed record BeltIs(Belt Belt) : Tell;
-    /// <summary>Every snapshot you have taken. The one of the town goes without saying.</summary>
-    public sealed record AlbumIs(IReadOnlyList<Snapshot> Taken) : Tell;
+    /// <summary>Every card you have made. The one of the town goes without saying.</summary>
+    public sealed record DeckIs(IReadOnlyList<Card> Taken) : Tell;
+    /// <summary>How far the corruption reaches. Which land that is, everyone can work out for themselves.</summary>
+    public sealed record BlightIs(double Reach) : Tell;
     public sealed record PackIs(IReadOnlyCollection<(Item Item, int Count)> Pack) : Tell;
     /// <summary>What is in the chest you have open, or null if you no longer have one open.</summary>
     public sealed record ChestIs(Chest? Chest) : Tell;
@@ -99,7 +100,7 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 12;
+    public const int Protocol = 13;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
@@ -137,9 +138,8 @@ public static class Wire
             case Ask.PartWith m: w.Write((byte)20); w.Write(m.Who); break;
             case Ask.Work m: w.Write((byte)21); w.Write(m.At.X); w.Write(m.At.Row); break;
             case Ask.Arrange m: w.Write((byte)22); SavedRealm.WriteBelt(w, m.Belt); break;
-            case Ask.Capture: w.Write((byte)23); break;
-            case Ask.LookInto m: w.Write((byte)24); w.Write((byte)m.Which); break;
-            case Ask.Discard m: w.Write((byte)25); w.Write((byte)m.Which); break;
+            case Ask.Snap: w.Write((byte)23); break;
+            case Ask.Discard m: w.Write((byte)24); w.Write((byte)m.Which); break;
             default: throw new ArgumentOutOfRangeException(nameof(ask));
         }
     });
@@ -168,7 +168,8 @@ public static class Wire
             case Tell.MachinesAre m: w.Write((byte)18); w.Write((ushort)m.Machines.Count); foreach (var one in m.Machines) { w.Write(one.Number); SavedRealm.WriteMachine(w, one, one.Motion); } break;
             case Tell.MachineGone m: w.Write((byte)19); w.Write(m.Number); break;
             case Tell.BeltIs m: w.Write((byte)20); SavedRealm.WriteBelt(w, m.Belt); break;
-            case Tell.AlbumIs m: w.Write((byte)21); SavedRealm.WriteSnapshots(w, m.Taken); break;
+            case Tell.DeckIs m: w.Write((byte)21); SavedRealm.WriteCards(w, m.Taken); break;
+            case Tell.BlightIs m: w.Write((byte)22); w.Write(m.Reach); break;
             default: throw new ArgumentOutOfRangeException(nameof(tell));
         }
     });
@@ -197,9 +198,8 @@ public static class Wire
         20 => new Ask.PartWith(r.ReadString()),
         21 => new Ask.Work(Place(r)),
         22 => new Ask.Arrange(SavedRealm.ReadBelt(r)),
-        23 => new Ask.Capture(),
-        24 => new Ask.LookInto(r.ReadByte()),
-        25 => new Ask.Discard(r.ReadByte()),
+        23 => new Ask.Snap(),
+        24 => new Ask.Discard(r.ReadByte()),
         _ => throw new InvalidDataException("Nobody asks that."),
     });
 
@@ -225,17 +225,19 @@ public static class Wire
         18 => new Tell.MachinesAre(Many(r, r.ReadUInt16(), MostAtOnce, r => SavedRealm.ReadMachine(r, r.ReadInt32()))),
         19 => new Tell.MachineGone(r.ReadInt32()),
         20 => new Tell.BeltIs(SavedRealm.ReadBelt(r)),
-        21 => new Tell.AlbumIs(SavedRealm.ReadSnapshots(r)),
+        21 => new Tell.DeckIs(SavedRealm.ReadCards(r)),
+        22 => new Tell.BlightIs(r.ReadDouble() is >= 0 and <= Blight.Most and var reach ? reach : throw new InvalidDataException("It can't reach that far.")),
         _ => throw new InvalidDataException("No host says that."),
     });
 
     private static void Put(BinaryWriter w, in Intent want)
     {
-        var flags = (want.Run ? 1 : 0) | (want.Jump ? 2 : 0) | (want.Turning is null ? 0 : 4) | (want.Dig is null ? 0 : 8) | (want.Place is null ? 0 : 16) | (want.Strike is null ? 0 : 32) | (want.Down ? 64 : 0);
+        var flags = (want.Run ? 1 : 0) | (want.Jump ? 2 : 0) | (want.Turning is null ? 0 : 4) | (want.Dig is null ? 0 : 8) | (want.Place is null ? 0 : 16) | (want.Strike is null ? 0 : 32) | (want.Down ? 64 : 0) | (want.Card is null ? 0 : 128);
         w.Write((byte)flags);
         w.Write((sbyte)MathF.Round(Math.Clamp(want.Walk, -1, 1) * 127));
         w.Write(want.Holding.Code);
         if (want.Turning is { } dial) w.Write((byte)dial);
+        if (want.Card is { } card) w.Write((byte)card);
         foreach (var spot in new[] { want.Dig, want.Place, want.Strike })
         {
             if (spot is not { } s) continue;
@@ -249,6 +251,7 @@ public static class Wire
         var flags = r.ReadByte();
         var want = new Intent { Run = (flags & 1) != 0, Jump = (flags & 2) != 0, Down = (flags & 64) != 0, Walk = Math.Max(-127, (int)r.ReadSByte()) / 127f, Holding = Thing(r) };
         if ((flags & 4) != 0) want = want with { Turning = Turned(r) };
+        if ((flags & 128) != 0) want = want with { Card = r.ReadByte() };
         Spot? Next(int flag) => (flags & flag) == 0 ? null : Place(r);
         return want with { Dig = Next(8), Place = Next(16), Strike = Next(32) };
     }
@@ -266,6 +269,8 @@ public static class Wire
         w.Write((sbyte)m.Curtain.Run);
         w.Write(m.Curtain.Held is not null);
         if (m.Curtain.Held is { } dial) w.Write((byte)dial);
+        w.Write(m.Curtain.Toward is not null);
+        if (m.Curtain.Toward is { } card) w.Write(card.Code);
         w.Write(m.Curtain.HeldByClaim);
         w.Write(m.Curtain.Heading.Code);
         // Nearly always one or two dimensions, so runs of them are far shorter than a list.
@@ -279,12 +284,8 @@ public static class Wire
         }
         w.Write(m.Health);
         w.Write(m.Fallen);
-        w.Write(m.Looking is not null);
-        if (m.Looking is var (which, left))
-        {
-            w.Write((byte)which);
-            w.Write(left);
-        }
+        w.Write(m.Heart is not null);
+        if (m.Heart is { } heart) Put(w, heart);
         w.Write((ushort)m.Moving.Count);
         foreach (var (number, motion) in m.Moving)
         {
@@ -308,6 +309,7 @@ public static class Wire
             w.Write(o.Grounded);
             if (o.Kind is not null) continue;
             w.Write(o.Outfit.Held.Code);
+            w.Write(o.Outfit.IsHoldingCard);
             foreach (var worn in new[] { o.Outfit.Helm, o.Outfit.Mail, o.Outfit.Boots }) w.Write(worn is { } grade ? (byte)(grade + 1) : (byte)0);
             w.Write(o.Looks.Code);
         }
@@ -318,6 +320,7 @@ public static class Wire
         var upto = r.ReadUInt32();
         var body = new BodyState(Real(r.ReadDouble()), Real(r.ReadDouble()), Real(r.ReadDouble()), Real(r.ReadDouble()), r.ReadBoolean(), r.ReadSByte() < 0 ? -1 : 1);
         var (centre, run, dial) = (Within(r.ReadInt32()), r.ReadSByte(), r.ReadBoolean() ? Turned(r) : (Dial?)null);
+        var toward = r.ReadBoolean() ? SavedRealm.Id(r) : (DimensionId?)null;
         if (Math.Abs((int)run) >= Curtain.ColumnsPerClick) throw new InvalidDataException("That curtain doesn't fit.");
         var (held, heading) = (r.ReadBoolean(), SavedRealm.Id(r));
         var stamps = new List<DimensionId>(Curtain.Span);
@@ -328,7 +331,7 @@ public static class Wire
             stamps.AddRange(Enumerable.Repeat(id, length));
         }
         var (health, fallen) = ((float)Real(r.ReadSingle()), (float)Real(r.ReadSingle()));
-        var looking = r.ReadBoolean() ? (r.ReadByte(), (float)Real(r.ReadSingle())) : ((int, float)?)null;
+        var heart = r.ReadBoolean() ? Beating(r) : null;
         var moving = Many(r, r.ReadUInt16(), MostAtOnce, r => (r.ReadInt32(), SavedRealm.ReadMotion(r)));
         var others = Many(r, r.ReadUInt16(), MostAtOnce, r =>
         {
@@ -340,10 +343,32 @@ public static class Wire
             return new Sighting(id, kind == 0 ? null : (BeastKind)(kind - 1), name, where, x, feet, r.ReadSByte() < 0 ? -1 : 1)
             {
                 Rides = rides, Health = r.ReadByte() / 255f, Swing = r.ReadByte() / 255f, Grounded = r.ReadBoolean(),
-                Outfit = kind == 0 ? new Outfit(Thing(r), Worn(r), Worn(r), Worn(r)) : default, Looks = kind == 0 ? SavedRealm.ReadLooks(r) : default,
+                Outfit = kind == 0 ? Dressed(r) : default, Looks = kind == 0 ? SavedRealm.ReadLooks(r) : default,
             };
         });
-        return new Tell.Moment(upto, body, new CurtainState(centre, run, dial, heading, held, stamps), health, fallen, looking, moving, others);
+        return new Tell.Moment(upto, body, new CurtainState(centre, run, dial, heading, held, stamps, toward), health, fallen, heart, moving, others);
+    }
+
+    private static void Put(BinaryWriter w, Heart heart)
+    {
+        w.Write((float)heart.X);
+        w.Write((float)heart.Row);
+        w.Write((byte)heart.Mood);
+        w.Write(heart.Health);
+        w.Write((byte)heart.Marks.Count);
+        foreach (var mark in heart.Marks) w.Write(mark);
+    }
+
+    private static Heart Beating(BinaryReader r)
+    {
+        var (x, row, mood, health) = (Real(r.ReadSingle()), Real(r.ReadSingle()), One<Mood>(r), (float)Real(r.ReadSingle()));
+        return new Heart(x, row, mood, Math.Clamp(health, 0, 1), Many(r, r.ReadByte(), Heart.MostMarks, r => Within(r.ReadInt32())));
+    }
+
+    private static Outfit Dressed(BinaryReader r)
+    {
+        var (held, isHoldingCard) = (Thing(r), r.ReadBoolean());
+        return new Outfit(held, Worn(r), Worn(r), Worn(r), isHoldingCard);
     }
 
     private static byte[] Write(Action<BinaryWriter> write)

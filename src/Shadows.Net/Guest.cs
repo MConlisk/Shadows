@@ -89,6 +89,12 @@ public sealed class Guest : IDisposable
     public bool TryGetNotice(out Notice notice) => _notices.TryDequeue(out notice!);
     public bool TryGetSaying(out (string Who, string Words) said) => _said.TryDequeue(out said);
 
+    /// <summary>The heart of the darkness where it should be drawn, if it is near.</summary>
+    public Heart? Heart => _heart is { } heart ? heart with { X = _heartFrom.X + (heart.X - _heartFrom.X) * _heartShare, Row = _heartFrom.Row + (heart.Row - _heartFrom.Row) * _heartShare } : null;
+    private Heart? _heart;
+    private (double X, double Row) _heartFrom;
+    private double _heartShare = 1;
+
     /// <summary>Everyone and everything else, each where they should be drawn.</summary>
     public IEnumerable<Sighting> Others => _others.Values.Select(o => o.At(PlaceOf(o.Who.Rides)) is var (x, feet) ? o.Who with { X = x, Feet = feet } : o.Who);
 
@@ -126,6 +132,7 @@ public sealed class Guest : IDisposable
         }
         // A tick slower than word comes, so that word arriving a little early or late doesn't show.
         foreach (var other in _others.Values) other.Share = Math.Min(1, other.Share + 1.0 / (_beat + 1));
+        _heartShare = Math.Min(1, _heartShare + 1.0 / (_beat + 1));
     }
 
     public void Talk(Trade to) => Say(new Ask.Talk(to));
@@ -145,8 +152,7 @@ public sealed class Guest : IDisposable
     public void TeamUp(string with) => Say(new Ask.TeamUp(with));
     public void PartWith(string who) => Say(new Ask.PartWith(who));
     public void Work(Spot at) => Say(new Ask.Work(at));
-    public void Capture() => Say(new Ask.Capture());
-    public void LookInto(int which) => Say(new Ask.LookInto(which));
+    public void Snap() => Say(new Ask.Snap());
     public void Discard(int which) => Say(new Ask.Discard(which));
 
     /// <summary>Has what you use where you want it. That is for nobody else to decide, so it is so at once.</summary>
@@ -216,7 +222,8 @@ public sealed class Guest : IDisposable
                 break;
             case Tell.Moment m: Settle(m); break;
             case Tell.BeltIs m when Journey is null: _keeper = new BeltKeeper(_beltKept = m.Belt); break;
-            case Tell.AlbumIs m: _snapshots = m.Taken; Journey?.Album.Restore(m.Taken); break;
+            case Tell.DeckIs m: _cards = m.Taken; Journey?.Deck.Restore(m.Taken); break;
+            case Tell.BlightIs m when Lands is not null: Lands.Blight.Reach = m.Reach; break;
             case Tell.PackIs m: _pack = m.Pack; Journey?.Pack.Replace(m.Pack); break;
             case Tell.CharacterIs m: Demand(_character.TryRestore(m.Character)); break;
             case Tell.ChestIs m when _opening: Journey?.Correct(m.Chest); break;
@@ -231,7 +238,7 @@ public sealed class Guest : IDisposable
     /// <summary>What the host calls you.</summary>
     public string Named { get; private set; } = "";
     private IReadOnlyCollection<(Item Item, int Count)> _pack = [];
-    private IReadOnlyList<Snapshot> _snapshots = [];
+    private IReadOnlyList<Card> _cards = [];
     private readonly Character _character = new();
 
     private void Enter(Tell.Hello hello)
@@ -257,11 +264,12 @@ public sealed class Guest : IDisposable
         {
             Journey = journey = new Journey(Named, Lands, Claims, m.Curtain.Heading, m.Body.X, m.Body.Feet, new Pack(), character: _character);
             journey.Pack.Replace(_pack);
-            journey.Album.Restore(_snapshots);
+            journey.Deck.Restore(_cards);
             _asTold = new Curtain(m.Curtain.Heading, m.Curtain.Centre, Claims);
             State = GuestState.Inside;
         }
-        journey.Correct(m.Health, m.Fallen, m.Looking);
+        journey.Correct(m.Health, m.Fallen);
+        Follow(m.Heart, journey);
 
         while (_steps.Count > 0 && _steps.Peek().Tick < m.Upto) _steps.Dequeue();
         _asTold!.State = m.Curtain;
@@ -298,6 +306,16 @@ public sealed class Guest : IDisposable
             else _others[key] = new Shown(near, held[other.Rides]);
         }
         foreach (var key in _others.Keys.Where(k => !seen.Contains(k)).ToArray()) _others.Remove(key);
+    }
+
+    /// <summary>Has the heart of the darkness slide from where it is drawn to where it is now said to be, on the same lap of the world as you.</summary>
+    private void Follow(Heart? told, Journey journey)
+    {
+        var drawn = Heart;
+        _heart = told is null ? null : told with { X = journey.Body.X + Land.Between(journey.Body.X, told.X) };
+        if (_heart is not { } heart) return;
+        var isNew = drawn is null || Math.Abs(drawn.X - heart.X) > 12;
+        (_heartFrom, _heartShare) = isNew ? ((heart.X, heart.Row), 1) : ((drawn!.X, drawn.Row), 0);
     }
 
     /// <summary>Where something that moves is at this moment, on the same lap of the world as you, or nowhere in particular if it is nothing you know of.</summary>

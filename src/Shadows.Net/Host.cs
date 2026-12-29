@@ -27,6 +27,8 @@ public sealed class Host : IDisposable
     /// <summary>And told to forget them this far off. The gap stops one being sent over and over at the edge.</summary>
     private const int Far = 14;
     private const int Beat = 3, Tending = 15;
+    /// <summary>Clicks the corruption may have spread, or been driven back, before everyone is told. That is a quarter of a square of land.</summary>
+    private const double Creep = 0.001;
     private const int SilentTooLong = 20 * 60, SlowToEnter = 15 * 60;
     /// <summary>Ticks someone may catch up on after their connection stalls. Any more, and time was made up.</summary>
     private const double MostSaved = 30;
@@ -56,7 +58,8 @@ public sealed class Host : IDisposable
         public int PackSent { get; set; } = -1;
         public int QuestsSent { get; set; } = -1;
         public int CharacterSent { get; set; } = -1;
-        public int AlbumSent { get; set; } = -1;
+        public int DeckSent { get; set; } = -1;
+        public double BlightSent { get; set; } = -1;
         public (Chest? Chest, int Changes) ChestSent { get; set; }
         public int CompanySent { get; set; } = -1;
         /// <summary>How far each machine near them had got when they were last told, and which tick that was.</summary>
@@ -234,8 +237,7 @@ public sealed class Host : IDisposable
             case Ask.PartWith part: Realm.PartWith(t, part.Who); break;
             case Ask.Work work: Realm.Work(t, work.At); break;
             case Ask.Arrange arrange: Realm.Arrange(t, arrange.Belt); break;
-            case Ask.Capture: Realm.Capture(t); break;
-            case Ask.LookInto look: Realm.LookInto(t, look.Which); break;
+            case Ask.Snap: Realm.Snap(t); break;
             case Ask.Discard discard: Realm.Discard(t, discard.Which); break;
             case Ask.Say say when _tick - s.LastSpoke > 20:
                 var words = new string([.. say.Words.Where(c => !char.IsControl(c)).Take(Wire.LongestSaying)]).Trim();
@@ -285,13 +287,18 @@ public sealed class Host : IDisposable
             s.QuestsSent = t.Quests.Changes;
             s.Send(new Tell.QuestsAre(t.Quests.Finished, t.Quests.Taken));
         }
-        if (s.AlbumSent != t.Journey.Album.Changes)
+        if (s.DeckSent != t.Journey.Deck.Changes)
         {
-            s.AlbumSent = t.Journey.Album.Changes;
-            s.Send(new Tell.AlbumIs(t.Journey.Album.Taken));
+            s.DeckSent = t.Journey.Deck.Changes;
+            s.Send(new Tell.DeckIs(t.Journey.Deck.Taken));
         }
         if (!s.IsOwner && _tick % Beat != 0) return;
-        s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, t.Journey.Looking is var (which, left) ? (which, (float)left) : null, Moved(s, t), [.. Realm.Around(t).Take(Wire.MostAtOnce)]));
+        if (Realm.Lands.Blight.Reach is var reach && Math.Abs(reach - s.BlightSent) >= Creep)
+        {
+            s.BlightSent = reach;
+            s.Send(new Tell.BlightIs(reach));
+        }
+        s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, Realm.HeartNear(t), Moved(s, t), [.. Realm.Around(t).Take(Wire.MostAtOnce)]));
     }
 
     /// <summary>

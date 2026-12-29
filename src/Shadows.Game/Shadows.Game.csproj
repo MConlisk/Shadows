@@ -9,7 +9,7 @@
     <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
     <PackageReference Include="FontStashSharp.MonoGame" Version="1.6.2" />
     <ProjectReference Include="../Shadows.Net/Shadows.Net.csproj" />
-    <EmbeddedResource Include="Assets/*.ttf" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets/*.ttf;Look/Shaders/*.glsl" LogicalName="%(Filename)%(Extension)" />
     <None Include="Assets/*-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- The manual goes out with the game, in a folder of its own, beside the pictures in it. -->
     <None Include="../../docs/manual.html;../../docs/*.png" Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

@@ -14,9 +14,12 @@
 - Dimensions work like a combination lock. With enough dials and enough notches there are more than anyone could use up.
 - To walk through shadow you choose a dial and walk. To the right it turns counterclockwise, and to the left clockwise. Only one dial turns at a time, and there
   is no way to set them all to a combination.
-- You can take a **snapshot** of a dimension, and use it to travel straight there. Everyone starts with one of the town.
+- You can snap a dimension. The image turns into a **card**, which goes into your deck. To travel there you take out your cards, flip through them to its image, and
+  hold that one while you walk, left or right. Everyone starts with a card of the town.
 - Every dial is a full circle of 16 ticks. The town's dimension is the **top**, number 1 on all of them. Eight ticks round every dial is the furthest away there is,
   and past it you are on your way back up. That opposite dimension is where **the darkness** lives, the end game boss that everyone is trying to stop.
+- There is one darkness for the whole world. It is a corruption that spreads toward the town. It is mostly shaders, with a part to aim for that is mostly black, with bright green lightning
+  streaks and a dark purple glow, and whatever is near it lights up as it would under a black light.
 - Neighbouring dimensions differ slightly. The further you walk through shadow, the stranger the ground becomes.
 - You can walk without shifting. That is how you gather and build.
 - Every dimension is made from its combination alone, is a decent size, and has caves and land of its own.
@@ -82,18 +85,59 @@ by side, and you walk from one into the next.
 - Digging and building change the dimension of the column they happen in, even in the middle of a shift.
 - You can only set down a claim stone when one dimension is all you can see.
 
-## Snapshots
+## Cards
 
-A snapshot is a dimension and the place in it where you stood. Look into one, stand still for three seconds, and you are there.
+A card is a dimension and the place in it where you stood when you snapped it, with a picture of what you saw. Hold one up and walk, and shadow takes you there.
 
+![Somebody's cards, fanned out: a sunset in front, and the town, their stronghold and three more places behind it](cards.png)
+
+- Whichever way you walk, every 3 columns turn some dial a click toward the card, where a dial held by itself takes 12. The furthest there is to go is 96 clicks, which is 288 columns. Dials that
+  are right already are left alone, so nobody can overshoot, and turning back doesn't undo anything.
+- Of all the clicks that would bring you nearer, the one that comes next is the one that has the ground go on most nearly level. Otherwise so many of them so quickly would put a cliff in the way
+  every few steps. In 60 trips to places picked at random it was as easy to walk with a card as without one.
+- It is the same rule as ever: nothing changes while you look at it, and shadow can't get into a claim. **So a card is no way past anyone's walls.** Whoever once stood where your vault is comes out
+  over the border, like everybody else.
+- You come out in the right dimension, wherever in it you happen to be. An arrow shows how far it is to the spot, and which way.
+- The hand that holds a card can't dig, build or fight, and everyone sees you hold it.
 - Everyone starts with one of the town, which can't be thrown away. With it, nobody is ever lost. There is room for eleven more.
-- They are in your head and not in your pack: taking and using them costs nothing, and you keep them when you fall, in hardcore too.
-- Moving, digging, building, fighting or being hurt breaks it off, so it is no way out of a fight. Walking into shadow still is.
-- **A claim's border is the only way in.** If the place is on somebody's land by the time you come back, you are put down just outside it. Otherwise anyone who had once stood
-  where your vault is could come and go.
-- The picture is painted from the land as your own computer knows it, and shows no caves or ore further off than you could have seen.
+- They cost nothing, and you keep them when you fall, in hardcore too.
+- The world keeps where a card goes, and your own computer keeps its picture. If that is lost, it is painted afresh from the land.
 
-Without them, the only way anywhere is on foot, one dial at a time.
+Without them, the only way anywhere is one dial at a time.
+
+## The darkness
+
+![The heart of the darkness, black and streaked with green, throwing lightning over land that glows violet](darkness.png)
+
+One number says how far it reaches: the clicks from the bottom of every dial. Everything else about where it is follows from that, so there is only the one number to save and send, however many
+dimensions it is in.
+
+- It has reached 16 clicks when a world is new, and spreads one more for every 15 minutes that anyone is playing. While nobody is, it waits.
+- In each dimension it starts half way round from where the town would be, and takes 8 clicks to creep all the way round both ways. So there is an edge to it that you can walk up to and watch come nearer.
+- The town square is the last of all the land to go, at 104 clicks. In a new world that is 22 hours of play away, if nobody does anything about it.
+
+| Corrupted land | |
+|---|---|
+| Whoever is on it | loses 2 health a second and doesn't heal, whatever they wear, unless they are within 7 squares of a lamp that is lit. The land there looks as it always did, so anyone can see where they are safe |
+| Claims | can't be set down there. In a normal world the ones already standing keep it off their land. In a hardcore world they don't |
+| The town | gives nobody any new work until it is driven back. Nobody is harmed there, or whoever had only just come would have nowhere to be |
+
+**The heart** hangs at the bottom of every dial, half way round from where the town would be. It is what there is to aim for.
+
+- It follows whoever is nearest, too high to reach. Marks show where lightning is about to come down, one of them where you stand. A roof stops it.
+- After three bursts it is spent, and sinks to the ground for five seconds. That is the time to strike.
+- The worse it is hurt, the more lightning there is and the quicker it comes. Left alone it mends, in about four minutes.
+- **Hurting it drives the corruption back** by up to 32 clicks, though never past the 16 it began with. So even a fight that is lost buys the town time.
+- Beating it clears every dimension within about a minute. It beats again after three hours of play, a quarter hardier each time.
+- Everyone who hurt it and is there when it is beaten gets 20 crystals and 800 experience.
+- One fighter with the best gear needs a bit over two minutes, if they never miss a chance.
+
+It is drawn by shaders, written in GLSL in `Look/Shaders`: the sky over it, what it does to land, the heart and the lightning. MonoGame would have them compiled by a tool that needs Windows, so
+`Look/Shader.cs` packs them the way MonoGame reads them when the game starts. On a computer that can't run one, that part is drawn plainly.
+
+To look at it without playing for twenty hours, start the game with `--darkness`.
+
+![The town once the corruption has it](taken.png)
 
 ## What you can see
 
@@ -581,11 +625,11 @@ until there is a release a save may change whenever that helps, and nothing is w
 
 ## Where it stands
 
-Working: finding, shifting, snapshots, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
+Working: finding, shifting, cards, the darkness, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
 quests, beasts, fighting, seeing only what can be seen, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, four rows to arrange it in, teams, wire, buttons, detectors and
 everything they move, power, windmills that grind, both modes, hosting, joining, talking, saving.
 
-Not started: the darkness itself, which so far is only a place, hunger, peaceful animals, flowing water, falling sand, sound.
+Not started: hunger, peaceful animals, flowing water, falling sand, sound.
 
 Known limits:
 
@@ -601,8 +645,10 @@ Known limits:
 These are placeholders until they are chosen properly:
 
 - **How far it is to the darkness.** At a run a click takes about a second, so the 96 of them are a minute or two. That is `Curtain.ColumnsPerClick`.
-- **How snapshots work.** That you take them, travel by them and start with one of the town was chosen. Twelve at most, three seconds, no cost, and being
-  put down outside other people's land are guesses.
+- **How the darkness works.** That there is one, that it is a corruption, that it spreads toward the town and how its heart looks was chosen. How fast it spreads, that hurting the heart drives it
+  back, that it comes back, what it does to people, land and the town, how the fight goes and what there is for winning it are guesses.
+- **How cards work.** That you snap them, flip through them, walk either way with one in hand and start with one of the town was chosen. Twelve at most, no cost, how fast they
+  take you, and that you come out in the right dimension but not at the very spot are guesses.
 - **What each tick of each dial is.** That it is round, with the town on top and the darkness across from it, was chosen. Where each thing is most, and the colors, are guesses.
 - **How strong a claim is.** In hardcore, six times slower to dig. 24 squares each side, growing to 256. All guesses until people raid.
 - **What everything costs to make,** how much better each grade is, and what the metals after iron are. The order of the first four

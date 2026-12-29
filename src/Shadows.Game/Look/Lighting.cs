@@ -94,6 +94,16 @@ internal sealed class Lighting(GraphicsDevice device) : IDisposable
         _picture.SetData(_texels);
     }
 
+    /// <summary>
+    /// Has a square count as at least this bright, for whoever asks how much can be made out there: it shines by some other
+    /// light than what was spread. The picture stays as it is.
+    /// </summary>
+    public void Brighten(int x, int row, float light)
+    {
+        ref var at = ref _light[(row - _at.Top) * _at.Wide + x - _at.Left];
+        at = Light.Max(at, new Light(light));
+    }
+
     /// <summary>What a block gives off by itself.</summary>
     public static Light? GlowOf(Tile tile) => tile switch
     {

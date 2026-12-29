@@ -10,7 +10,7 @@ public static class SavedRealm
     /// <summary>"SHW". The byte after it is the version.</summary>
     private const uint Mark = 0x574853;
     /// <summary>Goes up whenever what a save holds changes. No other version is read: see rule 1 in CLAUDE.md.</summary>
-    private const uint Version = 61;
+    private const uint Version = 62;
     private const int Most = 1 << 24;
 
     public static void Write(Stream to, Realm realm)
@@ -54,7 +54,7 @@ public static class SavedRealm
             WriteQuests(w, r.Finished, r.Quests);
             WriteCharacter(w, r.Character);
             WriteBelt(w, r.Belt ?? Belt.Empty);
-            WriteSnapshots(w, r.Snapshots ?? []);
+            WriteCards(w, r.Cards ?? []);
         }
         w.Write(realm.Bundles.Count);
         foreach (var bundle in realm.Bundles)
@@ -77,6 +77,11 @@ public static class SavedRealm
             foreach (var player in team) w.Write(player);
         }
         w.Write(realm.World);
+        var darkness = realm.DarknessKept;
+        w.Write(darkness.Reach);
+        w.Write(darkness.Health);
+        w.Write(darkness.Beaten);
+        w.Write(darkness.Resting);
     }
 
     /// <summary>Reads a save. Throws <see cref="InvalidDataException"/>, and nothing else, if it can't be trusted.</summary>
@@ -123,7 +128,7 @@ public static class SavedRealm
                 var state = ReadCharacter(r);
                 var character = new Character();
                 Demand(character.TryRestore(state) && health > 0 && health <= character.FullHealth, "A player's health is damaged.");
-                Demand(realm.Recall(new Remembered(key, name, here, x, feet, health, pack, finished, quests, state, ReadBelt(r), ReadSnapshots(r))), "Two players conflict.");
+                Demand(realm.Recall(new Remembered(key, name, here, x, feet, health, pack, finished, quests, state, ReadBelt(r), ReadCards(r))), "Two players conflict.");
             }
             for (var n = Count(r); n > 0; n--)
             {
@@ -159,6 +164,9 @@ public static class SavedRealm
             }
             Demand(claims.Strongholds.All(l => l.Claims.All(c => claims.Teams.AreTogether(c.Holder, l.Claims[0].Holder))), "A stronghold is held by people who aren't together.");
             realm.World = r.ReadUInt64();
+            var darkness = new DarknessState(r.ReadDouble(), r.ReadDouble(), r.ReadInt32(), r.ReadDouble());
+            Demand(darkness.IsSound, "The darkness is damaged.");
+            realm.DarknessKept = darkness;
             return realm;
         }
         catch (Exception e) when (e is EndOfStreamException or ArgumentException or FormatException or IOException)
@@ -219,10 +227,10 @@ public static class SavedRealm
         return Belt.From(places) ?? throw new InvalidDataException("Nobody could arrange a belt like that.");
     }
 
-    internal static void WriteSnapshots(BinaryWriter w, IReadOnlyList<Snapshot> snapshots)
+    internal static void WriteCards(BinaryWriter w, IReadOnlyList<Card> cards)
     {
-        w.Write((byte)snapshots.Count);
-        foreach (var (id, x, row) in snapshots)
+        w.Write((byte)cards.Count);
+        foreach (var (id, x, row) in cards)
         {
             w.Write(id.Code);
             w.Write((ushort)x);
@@ -230,12 +238,12 @@ public static class SavedRealm
         }
     }
 
-    internal static Snapshot[] ReadSnapshots(BinaryReader r)
+    internal static Card[] ReadCards(BinaryReader r)
     {
-        var snapshots = new Snapshot[Math.Min((int)r.ReadByte(), Album.Most)];
-        for (var n = 0; n < snapshots.Length; n++) snapshots[n] = new(Id(r), r.ReadUInt16(), r.ReadUInt16());
-        Demand(snapshots.Length < Album.Most && Array.TrueForAll(snapshots, s => s.IsSound), "An album is damaged.");
-        return snapshots;
+        var cards = new Card[Math.Min((int)r.ReadByte(), Deck.Most)];
+        for (var n = 0; n < cards.Length; n++) cards[n] = new(Id(r), r.ReadUInt16(), r.ReadUInt16());
+        Demand(cards.Length < Deck.Most && Array.TrueForAll(cards, c => c.IsSound), "A deck of cards is damaged.");
+        return cards;
     }
 
     internal static Looks ReadLooks(BinaryReader r) => Looks.TryRead(r.ReadUInt64(), out var looks) ? looks : throw new InvalidDataException("Nobody could look like that.");

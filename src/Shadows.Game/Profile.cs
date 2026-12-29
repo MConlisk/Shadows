@@ -81,7 +81,12 @@ internal sealed class Profile : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Only a convenience.
     }
 
-    private string SeenPath(ulong world, bool isMine) => Path.Combine(Folder, "seen", $"{(isMine ? "mine" : "theirs")}-{world:x16}.map");
+    private string SeenPath(ulong world, bool isMine) => Path.Combine(Folder, "seen", $"{NameOf(world, isMine)}.map");
+
+    /// <summary>Where the pictures on your cards of a world are.</summary>
+    public string CardsPath(ulong world, bool isMine) => Path.Combine(Folder, "cards", NameOf(world, isMine));
+
+    private static string NameOf(ulong world, bool isMine) => $"{(isMine ? "mine" : "theirs")}-{world:x16}";
 
     private void Write()
     {

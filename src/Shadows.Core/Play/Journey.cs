@@ -17,11 +17,8 @@ public sealed class Journey
 
     /// <summary>How far away a bench can be used, in squares to either side and up or down.</summary>
     public const int BenchReach = 5;
-    /// <summary>
-    /// Seconds to stand still, looking into a snapshot, before you are in the place it shows. Long enough that it is no way
-    /// out of a fight.
-    /// </summary>
-    public const double LookingIn = 3;
+    /// <summary>How far from a lamp there is light enough to keep corruption off, in squares.</summary>
+    public const int LampReach = 7;
     private const double LieStill = 3.5, Unhurt = 0.34, UnhurtByBeasts = 0.7, BeforeHealing = 6, HealingRate = 5;
 
     private readonly Lands _lands;
@@ -39,8 +36,8 @@ public sealed class Journey
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         (Name, _lands, _claims, _chests, Pack, Character) = (name, lands, claims, chests ?? new ChestBook(), pack, character ?? new Character());
         (Body, Health) = (new Body(x, feet), health ?? Character.FullHealth);
-        Curtain = new Curtain(start, Body.Column, claims);
-        Album = new Album(lands.Town);
+        Curtain = new Curtain(start, Body.Column, claims, lands.GroundAt);
+        Deck = new Deck(lands.Town);
         Body.LiftClear(PassableAt);
     }
 
@@ -49,7 +46,10 @@ public sealed class Journey
     public Curtain Curtain { get; }
     public Pack Pack { get; }
     public Character Character { get; }
-    public Album Album { get; }
+    public Deck Deck { get; }
+
+    /// <summary>The card they are holding up, if they are.</summary>
+    public Card? CardInHand { get; private set; }
 
     /// <summary>The dimension underfoot. In mid-shadow this is not yet <see cref="Curtain.Heading"/>.</summary>
     public DimensionId Here => Curtain.At(Body.Column);
@@ -58,12 +58,6 @@ public sealed class Journey
 
     /// <summary>Seconds left lying where you fell, before you wake somewhere safe.</summary>
     public double Fallen { get; private set; }
-
-    /// <summary>The snapshot you are looking into, by its place in the album, and the seconds left until you are there.</summary>
-    public (int Which, double Left)? Looking { get; private set; }
-
-    /// <summary>What came of looking into a snapshot, if that ended this step.</summary>
-    internal (bool Arrived, Stronghold? Barred)? Looked { get; private set; }
 
     /// <summary>How far through a swing you are, 0 to 1. At rest it is 1.</summary>
     public double Swing => Math.Min(1, _sinceSwing / _swingTime);
@@ -86,7 +80,7 @@ public sealed class Journey
     /// <summary>Things came out of a chest dug up this step: whether half of it still stands, and whose land it was on.</summary>
     internal (bool HalfIsLeft, Stronghold? On)? Emptied { get; private set; }
 
-    /// <summary>Who or what hurt them last: a person by name, or a kind of beast.</summary>
+    /// <summary>Who or what hurt them last: a person by name, a kind of beast, or if it is neither, the darkness.</summary>
     internal (string Name, BeastKind? Kind) Foe { get; private set; } = ("", null);
 
     /// <summary>The square dug out this step was only an echo, so there was nothing in it to keep.</summary>
@@ -120,11 +114,12 @@ public sealed class Journey
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dt);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(dt, LongestStep);
-        (Claimed, DugEcho, Unclaimed, Emptied, Looked) = (null, false, null, null, null);
+        (Claimed, DugEcho, Unclaimed, Emptied) = (null, false, null, null);
+        want = WithHands(want);
         Move(want, dt);
         if (Fallen > 0)
         {
-            (Digging, Opened, Looking) = (null, null, null);
+            (Digging, Opened) = (null, null);
             if ((Fallen -= dt) <= 0) Wake();
             return;
         }
@@ -132,7 +127,6 @@ public sealed class Journey
         Dig(want.Dig, dt);
         if (want.Place is { } spot) TryPlace(spot, want.Holding, isApart: want.Down);
         if (Opened is { } chest && !IsStillOpen(chest)) Opened = null;
-        if (Looking is var (which, left)) LookIn(which, left - dt, isStill: want is { Walk: 0, Jump: false, Down: false, Dig: null, Place: null, Strike: null } && _sinceHurt > dt);
     }
 
     /// <summary>
@@ -141,6 +135,7 @@ public sealed class Journey
     /// </summary>
     internal void Foresee(Intent want, double dt)
     {
+        want = WithHands(want);
         Move(want, dt);
         if (Fallen > 0 || want.Dig is not { } spot || !CanDig(spot))
         {
@@ -156,7 +151,7 @@ public sealed class Journey
     {
         if (Fallen > 0) want = new Intent();
         Body.Step(PassableAt, Machinery.BoxesNear(_lands, Here, Body.X), want.Walk, want.Run, want.Jump, dt, want.Down);
-        Curtain.Follow(Body.Column, want.Turning);
+        Curtain.Follow(Body.Column, want.Turning, Deck[want.Card]?.Dimension);
     }
 
     /// <summary>Them as whatever they are standing on sees them.</summary>
@@ -165,7 +160,7 @@ public sealed class Journey
     /// <summary>Takes the server's word for where they are.</summary>
     internal void Correct(BodyState body, CurtainState curtain) => (Body.State, Curtain.State) = (body, curtain);
 
-    internal void Correct(double health, double fallen, (int Which, double Left)? looking) => (Health, Fallen, Looking) = (health, fallen, looking);
+    internal void Correct(double health, double fallen) => (Health, Fallen) = (health, fallen);
 
     /// <summary>And for what is in the chest they have open.</summary>
     internal void Correct(Chest? opened) => Opened = opened;
@@ -177,7 +172,16 @@ public sealed class Journey
         Held = Has(want.Holding) > 0 && Character.CanUse(want.Holding) ? want.Holding : default;
         if ((_sinceSwing += dt) >= _swingTime && want.Strike is { } at) (Swung, _sinceSwing, _swingTime) = (at, 0, Weapon.Of(Held).Time * Character.SwingTime);
         Body.Step(PassableAt, Machinery.BoxesNear(_lands, Here, Body.X), want.Walk, want.Run, want.Jump, dt, want.Down);
-        Curtain.Follow(Body.Column, want.Turning);
+        CardInHand = Deck[want.Card];
+        Curtain.Follow(Body.Column, want.Turning, CardInHand?.Dimension);
+    }
+
+    /// <summary>What corrupted land does to whoever is on it. It has none of the force of a blow, but nobody heals while it goes on, and armor is no help.</summary>
+    internal void Wither(double by)
+    {
+        if (Fallen > 0) return;
+        (Health, _sinceHurt) = (Math.Max(0, Health - by), Math.Min(_sinceHurt, BeforeHealing - 2));
+        if (Health <= 0) (Foe, Fallen) = (("", null), LieStill);
     }
 
     /// <summary>Takes a blow. Returns whether it landed: someone just hurt has a moment to get clear, and longer from beasts, which come in packs.</summary>
@@ -226,28 +230,12 @@ public sealed class Journey
         Arrive(WakesAt.Id, WakesAt.X, WakesAt.Row);
     }
 
-    /// <summary>Takes a snapshot of where they stand. False if they have as many as anyone can.</summary>
-    internal bool TryCapture() => Fallen <= 0 && Album.TryAdd(new Snapshot(Here, Land.Around(Body.Column), Math.Clamp((int)Math.Ceiling(Body.Feet - 0.01), 1, Column.Height)));
+    /// <summary>Makes a card of where they stand. False if they have as many as anyone can.</summary>
+    internal bool TrySnap() => Fallen <= 0 && Deck.TryAdd(new Card(Here, Land.Around(Body.Column), Math.Clamp((int)Math.Ceiling(Body.Feet - 0.01), 1, Column.Height)));
 
-    /// <summary>Starts to look into a snapshot, or with none, looks away.</summary>
-    internal void LookInto(int? which) => Looking = Fallen <= 0 && which is { } n && n >= 0 && n < Album.All.Count ? (n, LookingIn) : null;
-
-    /// <summary>
-    /// Goes on looking into a snapshot, until they are there. A claim's border is the only way in, whatever way they come:
-    /// if the place is on land that keeps them out, they are just outside it.
-    /// </summary>
-    private void LookIn(int which, double left, bool isStill)
-    {
-        Looking = isStill ? (which, left) : null;
-        if (!isStill) Looked = (false, null);
-        if (Looking is null || left > 0) return;
-        Looking = null;
-        var (id, x, row) = Album.All[which];
-        var barred = _claims.At(id, x) is { IsCommon: false } land && !IsTheirs(land) ? land : null;
-        if (barred is not null) ArriveOutside(barred, x);
-        else Arrive(id, x, row);
-        Looked = (true, barred);
-    }
+    /// <summary>What someone wants, as far as their hands are free for it. One that holds up a card does nothing else.</summary>
+    private Intent WithHands(Intent want) =>
+        want.Card is null ? want : Deck[want.Card] is null ? want with { Card = null } : want with { Turning = null, Dig = null, Place = null, Strike = null, Holding = default };
 
     private void Arrive(DimensionId id, int x, double feet)
     {
@@ -298,7 +286,10 @@ public sealed class Journey
 
     /// <summary>What would come of setting their claim stone down at a spot, or null if it can't be put there at all.</summary>
     public (ClaimOutcome Outcome, Stronghold? Land)? ForeseeClaim(Spot spot) =>
-        !CanPlace(spot, Tile.ClaimStone) ? null : Curtain.IsWhole ? _claims.Foresee(Name, Here, spot.X, spot.Row) : (ClaimOutcome.InShadow, null);
+        !CanPlace(spot, Tile.ClaimStone) ? null : Curtain.IsWhole ? WouldClaim(spot) : (ClaimOutcome.InShadow, null);
+
+    /// <summary>Corrupted land is nobody's to claim.</summary>
+    private (ClaimOutcome Outcome, Stronghold? Land) WouldClaim(Spot spot) => _lands.Blight.IsOn(Here, spot.X) ? (ClaimOutcome.Blighted, null) : _claims.Foresee(Name, Here, spot.X, spot.Row);
 
     /// <summary>The claim at a spot, if the stone standing there is a teammate's. Only they may take it up.</summary>
     public Claim? TeammatesStone(Spot spot) =>
@@ -573,8 +564,8 @@ public sealed class Journey
         // On someone else's land it can't be placed at all, but they should be told why.
         var taken = _claims.MayBuild(Name, Curtain.At(spot.X), spot.X) ? (ClaimOutcome?)null : ClaimOutcome.TooClose;
         if (taken is null && !CanPlace(spot, Tile.ClaimStone)) return;
-        Claimed = taken ?? (Curtain.IsWhole ? _claims.Place(Name, Here, spot.X, spot.Row) : ClaimOutcome.InShadow);
-        if (Claimed == ClaimOutcome.Granted) Change(spot, Tile.ClaimStone);
+        Claimed = taken ?? (Curtain.IsWhole ? WouldClaim(spot).Outcome : ClaimOutcome.InShadow);
+        if (Claimed == ClaimOutcome.Granted && _claims.Place(Name, Here, spot.X, spot.Row) == ClaimOutcome.Granted) Change(spot, Tile.ClaimStone);
     }
 
     private void Dig(Spot? target, double dt)
@@ -691,6 +682,19 @@ public sealed class Journey
         {
             var x = Body.Column + Land.Between(Body.Column, chest.X + half);
             if (Curtain.At(x) == chest.Dimension && CanOpen(new Spot(x, chest.Row))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>In the light of a lamp that is lit, which corruption keeps out of.</summary>
+    internal bool IsInLight()
+    {
+        var (middle, waist) = (Body.Column, (int)Body.Waist);
+        for (var x = middle - LampReach; x <= middle + LampReach; x++)
+        {
+            var column = ColumnAt(x);
+            for (var row = Math.Max(0, waist - LampReach); row <= Math.Min(Column.Height - 1, waist + LampReach); row++)
+                if (column[row] == Tile.Lamp && (x - middle) * (x - middle) + (row - waist) * (row - waist) <= LampReach * LampReach && IsLit(new Spot(x, row))) return true;
         }
         return false;
     }

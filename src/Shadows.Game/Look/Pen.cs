@@ -29,6 +29,9 @@ internal sealed class Pen(SpriteBatch batch, Sheet sheet) : IDisposable
         batch.DrawString(font, words, new Vector2(x, y), ink);
     }
 
+    /// <summary>Dark words on something pale, with no shadow under them.</summary>
+    public void Print(string words, int middle, int y, Color ink, int size = Plain) => batch.DrawString(Font(size), words, new Vector2(middle - Width(words, size) / 2, y), ink);
+
     public IEnumerable<string> Wrap(string words, int most, int size = Plain)
     {
         var line = "";

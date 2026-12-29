@@ -49,6 +49,21 @@ internal sealed class People(GraphicsDevice device, SpriteBatch batch, Sheet she
         if (Weapon.Is(held)) DrawWeapon(held, default, where + new Vector2(Figure.Wide / 2 + facing * 2, 16) * scale, facing < 0 ? -0.5f : MathF.PI + 0.5f, alpha, scale);
     }
 
+    /// <summary>A card held up in front of them, and the arm that holds it.</summary>
+    /// <param name="where">The top left of their picture.</param>
+    /// <param name="lift">How far they have risen in the middle of a step.</param>
+    public void DrawCard(Looks looks, Vector2 where, int facing, int lift, float alpha)
+    {
+        var (x, y) = ((int)where.X + Figure.Wide / 2, (int)where.Y - lift);
+        Box(3, 11, 5, 2, Figure.ColourOf(Feature.ClothesColour, looks[Feature.ClothesColour])!.Value);
+        Box(7, 9, 2, 3, Figure.SkinOf(looks));
+        Box(5, 1, 8, 9, new Color(238, 230, 208));
+        Box(6, 2, 6, 4, new Color(110, 168, 214));
+        Box(6, 5, 6, 2, new Color(92, 158, 84));
+
+        void Box(int from, int down, int wide, int tall, Color ink) => batch.Draw(sheet.Texture, new Rectangle(facing < 0 ? x - from - wide : x + from, y + down, wide, tall), Sheet.White, ink * alpha);
+    }
+
     public void Dispose()
     {
         foreach (var picture in _painted.Values) picture.Dispose();
@@ -60,7 +75,7 @@ internal sealed class People(GraphicsDevice device, SpriteBatch batch, Sheet she
     private Texture2D Picture(Looks looks, Outfit outfit)
     {
         // What is in their hand is drawn apart from them.
-        var key = (looks, outfit with { Held = default });
+        var key = (looks, outfit with { Held = default, IsHoldingCard = false });
         if (_painted.TryGetValue(key, out var picture)) return picture;
         picture = new Texture2D(device, Figure.Wide * Figure.Frames, Figure.Tall);
         picture.SetData(Figure.Paint(looks, outfit));

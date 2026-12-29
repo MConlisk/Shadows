@@ -37,6 +37,7 @@ public sealed class Lands
     {
         (_land, _edits, _claims, _roomy) = (land, edits, claims, roomy);
         claims.Reserve(land.Town.Plot);
+        Blight = new Blight(claims, land.Town);
         // Claimed land shuts echoes out, so what is there changes when it is claimed and when it is let go.
         claims.Changed += (_, land) => Refresh(land.First, land.Wide, id => id == land.Dimension);
     }
@@ -54,6 +55,9 @@ public sealed class Lands
     internal event Action<Machine>? Dismantled;
 
     public Town Town => _land.Town;
+
+    /// <summary>The corruption, and which land it is on.</summary>
+    public Blight Blight { get; }
 
     public MachineBook Machines { get; } = new();
 
@@ -212,7 +216,7 @@ public sealed class Lands
                 .Select(from => (From: from, Clicks: from.ClicksTo(id))).Where(s => s.Clicks is > 0 and <= EchoReach)
                 .OrderByDescending(s => s.Clicks).ThenBy(s => s.From.Code);
             foreach (var (from, clicks) in sources)
-                foreach (var building in BuildingsIn(from)) building.Echo(column, clicks, SurfaceRow);
+                foreach (var building in BuildingsIn(from)) building.Echo(column, clicks, GroundAt);
         }
         // Someone may have dug here before the town was thought of.
         if (!Town.Covers(id, x)) _edits.Restore(column);
@@ -238,11 +242,12 @@ public sealed class Lands
 
     private IReadOnlyList<Building> BuildingsIn(DimensionId id)
     {
-        if (!_buildings.TryGetValue(id, out var found)) _buildings[id] = found = Building.FindAll(id == Town.Dimension ? _edits.In(id).Concat(Town.Squares) : _edits.In(id), id, SurfaceRow);
+        if (!_buildings.TryGetValue(id, out var found)) _buildings[id] = found = Building.FindAll(id == Town.Dimension ? _edits.In(id).Concat(Town.Squares) : _edits.In(id), id, GroundAt);
         return found;
     }
 
-    private int SurfaceRow(DimensionId id, int x) => Town.Covers(id, x) ? Town.GroundAt(x) : _land.SurfaceRow(SurveyOf(id), Land.Around(x));
+    /// <summary>The row where the ground of a column starts, whatever has been built on it, without the work of making the rest of it.</summary>
+    internal int GroundAt(DimensionId id, int x) => Town.Covers(id, x) ? Town.GroundAt(x) : _land.SurfaceRow(SurveyOf(id), Land.Around(x));
 
     private Survey SurveyOf(DimensionId id)
     {

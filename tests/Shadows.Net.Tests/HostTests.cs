@@ -66,38 +66,58 @@ public class HostTests(ITestOutputHelper output)
         Assert.Equal(truth.Curtain.Fingerprint, told.Curtain.Fingerprint);
     }
 
+    /// <summary>What a card does is worked out on their own computer as well, and the two had better agree about every step.</summary>
     [Fact]
-    public void Someone_far_away_can_take_a_snapshot_and_step_into_it_and_nobody_else_hears_of_it()
+    public void Someone_far_away_can_make_a_card_and_walk_with_it_and_nobody_else_hears_of_it()
     {
         using var table = new Table();
         var (ash, birch) = (table.Seat("ash", () => 5), table.Seat("birch", () => 3));
         table.Run(60);
-        ash.Capture();
+        ash.Snap();
         table.Run(30);
-        Assert.Equal((2, 1), (ash.Journey!.Album.All.Count, birch.Journey!.Album.All.Count));
-        Assert.Equal(table["ash"].Journey.Album.All, ash.Journey.Album.All);
-        Assert.Equal(Table.Middle, ash.Journey.Album.Taken[0].Dimension);
+        Assert.Equal((2, 1), (ash.Journey!.Deck.All.Count, birch.Journey!.Deck.All.Count));
+        Assert.Equal(table["ash"].Journey.Deck.All, ash.Journey.Deck.All);
+        Assert.Equal(Table.Middle, ash.Journey.Deck.Taken[0].Dimension);
 
-        ash.LookInto(0);
-        table.Run(60);
-        Assert.Equal(0, ash.Journey.Looking?.Which);
-        table.Run(180);
-        Assert.Null(ash.Journey.Looking);
-        Assert.Equal(DimensionId.Top, ash.Journey.Here);
-        Assert.True(ash.Lands!.Town.Covers(ash.Journey.Here, ash.Journey.Body.Column));
-
-        // And back again, but not if they walk off.
-        ash.LookInto(1);
-        table.Run(60);
-        table.Run(30, (g, _) => new Intent { Walk = g == ash ? 1 : 0 });
-        table.Run(200);
-        Assert.Equal(DimensionId.Top, ash.Journey.Here);
-        ash.LookInto(1);
-        table.Run(240);
-        Assert.Equal((Table.Middle, Table.Middle), (ash.Journey.Here, table["ash"].Journey.Here));
+        var before = ash.Corrections;
+        foreach (var (card, to) in new[] { (0, DimensionId.Top), (1, Table.Middle) })
+        {
+            for (var n = 0; n < 60 && ash.Journey.Curtain.Heading != to; n++)
+                table.Run(60, (g, k) => g != ash ? new Intent() : new Intent { Walk = 1, Run = true, Card = card, Jump = k % 40 < 20 });
+            table.Run(60);
+            Assert.Equal((to, to), (ash.Journey.Curtain.Heading, table["ash"].Journey.Curtain.Heading));
+            Assert.Equal(table["ash"].Journey.Curtain.Fingerprint, ash.Journey.Curtain.Fingerprint);
+        }
+        Assert.InRange(ash.Corrections - before, 0, 3);
+        Assert.Equal(Table.Middle, birch.Journey.Curtain.Heading);
         ash.Discard(1);
         table.Run(30);
-        Assert.Single(ash.Journey.Album.All);
+        Assert.Single(ash.Journey.Deck.All);
+    }
+
+    [Fact]
+    public void Everyone_knows_how_far_the_corruption_reaches_and_only_whoever_is_near_sees_the_heart_of_it()
+    {
+        var realm = new Realm(random: new Random(5));
+        realm.Lands.Blight.Reach = 70;
+        using var table = new Table(realm);
+        var (ash, birch) = (table.Seat("ash", () => 4), table.Seat("birch"));
+        table.Run(60);
+        Assert.InRange(ash.Lands!.Blight.Reach, 70, 70.1);
+        Assert.Null(ash.Heart);
+        var body = realm.Here.Single(t => t.Name == "ash").Journey;
+        body.Curtain.Jump(DimensionId.Bottom, realm.Lands.Blight.Root + 15);
+        body.Body.State = new BodyState(realm.Lands.Blight.Root + 15, 200, 0, 0, false, 1);
+        table.Run(400);
+        Assert.Null(birch.Heart);
+        var (seen, truth) = (ash.Heart!, realm.Heart!);
+        Assert.Equal(0, Land.Between(truth.X, seen.X), 1.5);
+        Assert.Equal(truth.Row, seen.Row, 1.5);
+        // It is hurt, and what that does to the corruption is known at once.
+        realm.DarknessKept = realm.DarknessKept with { Reach = 30 };
+        table.Run(20);
+        Assert.Equal(realm.Lands.Blight.Reach, ash.Lands.Blight.Reach, 0.002);
+        Assert.Equal(realm.Lands.Blight.Reach, birch.Lands!.Blight.Reach, 0.002);
     }
 
     [Fact]

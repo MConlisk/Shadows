@@ -20,7 +20,7 @@ public enum NoticeKind : byte
     LogFull,
     /// <summary>A: columns gained on each side. B: lamps.</summary>
     QuestDone,
-    /// <summary>You fell. Who: the person who did it. A: or the kind of beast, counted from 1.</summary>
+    /// <summary>You fell. Who: the person who did it. A: or the kind of beast, counted from 1. With neither, it was the darkness.</summary>
     Fell,
     /// <summary>You brought someone down. Who: them.</summary>
     Felled,
@@ -73,14 +73,24 @@ public enum NoticeKind : byte
     NoPower,
     /// <summary>You pressed a button, and a cart hasn't the coal to come. A: how much more it needs.</summary>
     NoFuel,
-    /// <summary>You took a snapshot. A: how many you have now.</summary>
-    Captured,
-    /// <summary>You have as many snapshots as anyone can.</summary>
-    AlbumFull,
-    /// <summary>You moved, or were hurt, before you were through the snapshot you were looking into.</summary>
-    LookedAway,
-    /// <summary>You are through a snapshot, but outside the land that the place in it is on now. Who: whoever's that is.</summary>
-    Barred,
+    /// <summary>You made a card of where you are. A: how many you have now.</summary>
+    Snapped,
+    /// <summary>You have as many cards as anyone can.</summary>
+    DeckFull,
+    /// <summary>Corrupted land is nobody's to claim.</summary>
+    Unclaimable,
+    /// <summary>You have walked onto corrupted land.</summary>
+    Blighted,
+    /// <summary>The corruption has come nearer to the town. A: how many clicks it is off.</summary>
+    Nearing,
+    /// <summary>The corruption has the town.</summary>
+    TownTaken,
+    /// <summary>The corruption had the town, and doesn't any more.</summary>
+    TownFreed,
+    /// <summary>The heart of the darkness has been beaten. Who: whoever did it.</summary>
+    HeartBeaten,
+    /// <summary>The heart of the darkness beats again.</summary>
+    HeartBack,
 }
 
 /// <summary>How someone stands with you.</summary>
@@ -111,10 +121,13 @@ public sealed class Traveller
     /// <summary>What they keep to hand. The arranging is all theirs, and this is only kept for them.</summary>
     public Belt Belt { get; internal set; } = Belt.Empty;
     internal bool ToldOfEchoes { get; set; }
+    internal bool ToldOfBlight { get; set; }
+    /// <summary>They are in the light of a lamp, or were when last it was looked into.</summary>
+    internal bool IsInLight { get; set; }
 }
 
 /// <summary>What is kept of a player between visits.</summary>
-internal sealed record Remembered(string Key, string Name, DimensionId Here, double X, double Feet, double Health, IReadOnlyList<(Item Item, int Count)> Pack, int Finished, IReadOnlyList<(Quest Quest, int Slain)> Quests, CharacterState Character = default, Belt? Belt = null, IReadOnlyList<Snapshot>? Snapshots = null);
+internal sealed record Remembered(string Key, string Name, DimensionId Here, double X, double Feet, double Health, IReadOnlyList<(Item Item, int Count)> Pack, int Finished, IReadOnlyList<(Quest Quest, int Slain)> Quests, CharacterState Character = default, Belt? Belt = null, IReadOnlyList<Card>? Cards = null);
 
 public enum Entry
 {
@@ -139,6 +152,12 @@ public sealed class Realm
     internal const int MostBundles = 500;
     /// <summary>And how many of them can be one person's, or somebody could throw stones about until everyone else's things were gone.</summary>
     internal const int MostBundlesEach = 20;
+    /// <summary>Ticks between one look at who is in the light of a lamp and the next. Nothing about it changes any faster.</summary>
+    private const int Glance = 10;
+    /// <summary>Clicks between one word to everybody of how near the corruption is and the next.</summary>
+    private const int Milestone = 8;
+    /// <summary>What there is for everyone who hurt the heart of the darkness, once it is beaten.</summary>
+    private const int Crystals = 20, Renown = 800;
     /// <summary>Columns either side in which others are worth telling a player about.</summary>
     private const int Earshot = 64;
 
@@ -147,16 +166,20 @@ public sealed class Realm
     private readonly List<Journey> _journeys = [];
     private readonly List<Bundle> _bundles = [];
     private readonly Herd _herd;
+    private readonly Darkness _darkness;
     private readonly Machinery _machinery;
     private readonly Engines _engines;
-    private int _lastId, _lastBundle, _comings;
+    private int _lastId, _lastBundle, _comings, _glance;
 
     public Realm(ulong seed = Universe, EditBook? edits = null, ClaimBook? claims = null, int roomy = Lands.Roomy, Random? random = null, Mode mode = Mode.Normal)
     {
         (Seed, Edits, Claims) = (seed, edits ?? new EditBook(), claims ?? new ClaimBook());
         Claims.Mode = mode;
         Lands = new Lands(new Land(seed), Edits, Claims, roomy);
-        _herd = new Herd(Lands, Claims, random ?? new Random());
+        random ??= new Random();
+        _herd = new Herd(Lands, Claims, random);
+        _darkness = new Darkness(Lands, random);
+        Lands.Blight.Reach = Darkness.AtFirst;
         _engines = new Engines(Lands, Chests);
         _machinery = new Machinery(Lands, Claims, _engines);
     }
@@ -177,6 +200,9 @@ public sealed class Realm
     public Town Town => Lands.Town;
     public IReadOnlyList<Traveller> Here => _here;
     public IReadOnlyList<Beast> Beasts => _herd.All;
+    /// <summary>The heart of the darkness, or null while it is beaten.</summary>
+    public Heart? Heart => _darkness.Heart;
+    internal DarknessState DarknessKept { get => _darkness.State; set => _darkness.State = value; }
     /// <summary>Goes up whenever anyone's <see cref="Company"/> may have changed.</summary>
     public int CompanyChanges => _comings + Claims.Teams.Changes;
     internal IReadOnlyList<Bundle> Bundles => _bundles;
@@ -195,6 +221,12 @@ public sealed class Realm
 
     /// <summary>What someone new is already, if the realm is for one kind of person.</summary>
     public CharacterClass Calling { get; init; }
+
+    /// <summary>What someone new has put the points they came with into, one for each time it is named. It takes a calling.</summary>
+    public IReadOnlyList<AttributeKind> Practice { get; init; } = [];
+
+    /// <summary>How far the corruption has come already.</summary>
+    public double Corruption { init => Lands.Blight.Reach = value; }
 
     /// <summary>Trims a name to something that can be shown, or null if nothing is left to call them by.</summary>
     public static string? CleanName(string? name)
@@ -230,7 +262,7 @@ public sealed class Realm
             character.TryRestore(r.Character);
             journey = new Journey(clean, Lands, Claims, r.Here, r.X, r.Feet, pack, r.Health, Chests, character);
             quests.Restore(r.Finished, r.Quests);
-            journey.Album.Restore(r.Snapshots ?? []);
+            journey.Deck.Restore(r.Cards ?? []);
         }
         else
         {
@@ -239,6 +271,8 @@ public sealed class Realm
             foreach (var (item, count) in Gifts) journey.Gain(item, count);
             journey.Character.Learn(Schooling);
             if (Calling != CharacterClass.None) journey.Character.TryChoose(Calling);
+            foreach (var kind in Practice) journey.Character.TryRaise(kind);
+            journey.Correct(journey.Character.FullHealth, 0);
             journey.Character.Dress(Looks.Of(clean));
         }
         traveller = new Traveller(++_lastId, key, journey, quests) { Belt = r?.Belt ?? Belt.Empty };
@@ -264,7 +298,7 @@ public sealed class Realm
     {
         var (id, x) = Arrivals ?? (Town.Dimension, Town.Middle);
         return t.Journey.Here == id && Math.Abs(Land.Between(x, t.Journey.Body.X)) < 100 && t.Quests is { Finished: 0, Taken.Count: 0 }
-            && Claims.Of(t.Name) is null && t.Journey.Team.Count == 0 && t.Journey.Album.Taken.Count == 0 && Gifts.Count == 0 && t.Journey.Pack.Counts.Count == 0 && t.Journey.Character is { Experience: 0, Class: CharacterClass.None };
+            && Claims.Of(t.Name) is null && t.Journey.Team.Count == 0 && t.Journey.Deck.Taken.Count == 0 && Gifts.Count == 0 && t.Journey.Pack.Counts.Count == 0 && t.Journey.Character is { Experience: 0, Class: CharacterClass.None };
     }
 
     /// <summary>One tick of one player doing what they want.</summary>
@@ -283,6 +317,7 @@ public sealed class Realm
             case ClaimOutcome.StoneInUse: Told?.Invoke(t, new(NoticeKind.StoneInUse)); break;
             case ClaimOutcome.TooClose: Told?.Invoke(t, new(NoticeKind.TooClose)); break;
             case ClaimOutcome.InShadow: Told?.Invoke(t, new(NoticeKind.InShadow)); break;
+            case ClaimOutcome.Blighted: Told?.Invoke(t, new(NoticeKind.Unclaimable)); break;
         }
         if (journey.Unclaimed is var (claim, lost)) TellOfStone(claim.Holder, lost, t.Name == claim.Holder ? "" : t.Name);
         if (journey.DugEcho && !t.ToldOfEchoes)
@@ -296,11 +331,6 @@ public sealed class Realm
             if (on is not null && !Claims.IsTheirs(t.Name, on))
                 foreach (var robbed in _here.Where(o => Claims.IsTheirs(o.Name, on))) Told?.Invoke(robbed, new(NoticeKind.Robbed, t.Name));
         }
-        if (journey.Looked is var (arrived, barred))
-        {
-            if (!arrived) Told?.Invoke(t, new(NoticeKind.LookedAway));
-            else if (barred is not null) Told?.Invoke(t, new(NoticeKind.Barred, barred.Claims[0].Holder));
-        }
         Spill(t);
         if (journey.Swung is { } at) Strike(t, at);
     }
@@ -310,6 +340,7 @@ public sealed class Realm
     {
         var standing = _here.Where(t => t.Journey.Fallen <= 0).ToArray();
         _herd.Step(_journeys, dt);
+        Spread(standing, dt);
         foreach (var t in standing)
             if (t.Journey.Fallen > 0) Fall(t);
         _machinery.Signal(_journeys, _herd.All);
@@ -324,22 +355,16 @@ public sealed class Realm
 
     public void Arrange(Traveller t, Belt belt) => t.Belt = belt;
 
-    /// <summary>Takes a snapshot of where someone is.</summary>
-    public void Capture(Traveller t)
+    /// <summary>Makes a card of where someone is, for their deck.</summary>
+    public void Snap(Traveller t)
     {
         if (t.Journey.Fallen > 0) return;
-        var isTaken = t.Journey.TryCapture();
-        Told?.Invoke(t, isTaken ? new(NoticeKind.Captured, A: t.Journey.Album.All.Count) : new(NoticeKind.AlbumFull));
+        var isMade = t.Journey.TrySnap();
+        Told?.Invoke(t, isMade ? new(NoticeKind.Snapped, A: t.Journey.Deck.All.Count) : new(NoticeKind.DeckFull));
     }
 
-    /// <summary>Has someone look into one of their snapshots. If nothing disturbs them they are soon in the place it shows.</summary>
-    public void LookInto(Traveller t, int which) => t.Journey.LookInto(which);
-
-    /// <summary>Throws one of someone's snapshots away. Whatever they were looking into, they look away.</summary>
-    public void Discard(Traveller t, int which)
-    {
-        if (t.Journey.Album.TryDiscard(which)) t.Journey.LookInto(null);
-    }
+    /// <summary>Throws one of someone's cards away.</summary>
+    public void Discard(Traveller t, int which) => t.Journey.Deck.TryDiscard(which);
 
     /// <summary>Puts one of someone's points into an attribute.</summary>
     public void Raise(Traveller t, AttributeKind kind) => t.Journey.Character.TryRaise(kind);
@@ -439,9 +464,10 @@ public sealed class Realm
         Spill(t);
     }
 
+    /// <summary>Takes a quest on, unless the corruption has the town. Then there is only one thing anybody there wants done.</summary>
     public void Take(Traveller t, Trade trade, int which)
     {
-        if (!IsBeside(t, trade)) return;
+        if (!IsBeside(t, trade) || Lands.Blight.HasTown) return;
         var offers = t.Quests.Offers(t.Name, trade);
         if (which < 0 || which >= offers.Count) return;
         if (t.Quests.TryTake(offers[which])) Told?.Invoke(t, new(NoticeKind.QuestTaken));
@@ -504,29 +530,32 @@ public sealed class Realm
     /// <summary>Everyone and everything else a player might be able to see.</summary>
     public IEnumerable<Sighting> Around(Traveller t)
     {
-        var (here, x) = (t.Journey.Here, t.Journey.Body.X);
-        bool Near(DimensionId id, Body body) => id.ClicksTo(here) <= Sight.Reach && Math.Abs(Land.Between(x, body.X)) <= Earshot;
         foreach (var other in _here)
-            if (other != t && Near(other.Journey.Here, other.Journey.Body))
+            if (other != t && IsNear(t, other.Journey.Here, other.Journey.Body.X))
                 yield return new Sighting(other.Id, null, other.Name, other.Journey.Here, other.Journey.Body.X, other.Journey.Body.Feet, other.Journey.Body.Facing)
                 {
                     Health = (float)(other.Journey.Health / other.Journey.Character.FullHealth), Swing = (float)other.Journey.Swing, Grounded = other.Journey.Body.Grounded,
                     Outfit = Outfit.Of(other.Journey), Looks = other.Journey.Character.Looks, Rides = Machinery.UnderfootOf(Lands, other.Journey.Here, other.Journey.Body),
                 };
         foreach (var beast in _herd.All)
-            if (Near(beast.Dimension, beast.Body))
+            if (IsNear(t, beast.Dimension, beast.Body.X))
                 yield return new Sighting(beast.Id, beast.Kind, "", beast.Dimension, beast.Body.X, beast.Body.Feet, beast.Body.Facing)
                 {
                     Health = (float)Math.Clamp(beast.Health / beast.FullHealth, 0, 1), Grounded = beast.Body.Grounded, Rides = Machinery.UnderfootOf(Lands, beast.Dimension, beast.Body),
                 };
         foreach (var bundle in _bundles)
-            if (bundle.Dimension.ClicksTo(here) <= Sight.Reach && Math.Abs(Land.Between(x, bundle.X)) <= Earshot)
+            if (IsNear(t, bundle.Dimension, bundle.X))
                 yield return new Sighting(bundle.Id, null, bundle.Whose, bundle.Dimension, bundle.X, bundle.Feet, 1) { IsBundle = true };
     }
 
+    /// <summary>The heart of the darkness, if it is near enough for a player to see.</summary>
+    internal Heart? HeartNear(Traveller t) => Heart is { } heart && IsNear(t, DimensionId.Bottom, heart.X) ? heart : null;
+
+    private static bool IsNear(Traveller t, DimensionId id, double x) => id.ClicksTo(t.Journey.Here) <= Sight.Reach && Math.Abs(Land.Between(t.Journey.Body.X, x)) <= Earshot;
+
     /// <summary>Everything that can move and is near enough for a player to see.</summary>
     internal IEnumerable<Machine> MachinesAround(Traveller t) =>
-        Lands.Machines.All.Where(m => m.Dimension.ClicksTo(t.Journey.Here) <= Sight.Reach && Math.Abs(Land.Between(t.Journey.Body.X, m.Motion.At.X)) <= Earshot);
+        Lands.Machines.All.Where(m => IsNear(t, m.Dimension, m.Motion.At.X));
 
     /// <summary>Puts a beast in the world. For setting a scene; beasts find their own way in otherwise.</summary>
     public Beast Loose(BeastKind kind, DimensionId id, double x, double feet) => _herd.Add(kind, id, x, feet);
@@ -620,6 +649,7 @@ public sealed class Realm
             beast.Body.Knock(way * 12, beast.Nature.Flies ? 0 : -9);
             if (beast.Health <= 0) Share(beast);
         }
+        if (here == DimensionId.Bottom && Heart is not null && Hits(_darkness.Body) && _darkness.Hurt(weapon.Harm, t.Name)) Beat();
         foreach (var other in _here)
         {
             if (other == t || Claims.Teams.AreTogether(t.Name, other.Name) || !_herd.IsFair(other.Journey, here) || IsPeaceful(t.Journey) || IsPeaceful(other.Journey) || !Hits(other.Journey.Body)) continue;
@@ -646,6 +676,50 @@ public sealed class Realm
         }
     }
 
+    /// <summary>One tick of the corruption, and of whoever is on land that it has.</summary>
+    private void Spread(Traveller[] standing, double dt)
+    {
+        var (before, had, blight) = (Lands.Blight.Reach, Lands.Blight.HasTown, Lands.Blight);
+        if (_darkness.Step(_journeys, dt)) Tell(new(NoticeKind.HeartBack));
+        else if (blight.HasTown != had) Tell(new(had ? NoticeKind.TownFreed : NoticeKind.TownTaken));
+        else if (!blight.HasTown && blight.Reach > before && Math.Floor(blight.Reach / Milestone) > Math.Floor(before / Milestone)) Tell(new(NoticeKind.Nearing, A: (int)Math.Ceiling(blight.FromTown)));
+
+        var isGlancing = ++_glance % Glance == 0;
+        foreach (var t in standing)
+        {
+            // Nobody comes to any harm of it in the town, even once it is there, or whoever has only just come would have nowhere to be.
+            var (journey, at) = (t.Journey, t.Journey.Body.Column);
+            if (!blight.IsOn(journey.Here, at) || Claims.At(journey.Here, at) is { IsCommon: true }) continue;
+            if (!t.ToldOfBlight)
+            {
+                t.ToldOfBlight = true;
+                Told?.Invoke(t, new(NoticeKind.Blighted));
+            }
+            if (isGlancing) t.IsInLight = journey.IsInLight();
+            if (!t.IsInLight) journey.Wither(Darkness.Wither * dt);
+        }
+    }
+
+    /// <summary>The heart of the darkness is beaten. Everyone who had a hand in it gets their share, and everyone hears of it.</summary>
+    private void Beat()
+    {
+        var who = _here.Where(t => _darkness.HurtBy.Contains(t.Name)).ToArray();
+        Tell(new(NoticeKind.HeartBeaten, string.Join(", ", who.Select(t => t.Name))));
+        foreach (var t in who)
+        {
+            t.Journey.Gain(Tile.Crystal, Crystals);
+            Told?.Invoke(t, new(NoticeKind.Spoils, A: ((Item)Tile.Crystal).Code, B: Crystals));
+            Spill(t);
+            Learn(t, Renown);
+        }
+        _darkness.HurtBy.Clear();
+    }
+
+    private void Tell(Notice notice)
+    {
+        foreach (var t in _here.ToArray()) Told?.Invoke(t, notice);
+    }
+
     private void Share(Beast beast)
     {
         foreach (var hunter in _here.Where(t => beast.HurtBy.Contains(t.Name) && t.Journey.Fallen <= 0))
@@ -665,5 +739,5 @@ public sealed class Realm
     private static Remembered Remember(Traveller t) => Remember(t, t.Journey.Fallen > 0 ? (t.Journey.WakesAt.Id, t.Journey.WakesAt.X + 0.5, t.Journey.WakesAt.Row) : (t.Journey.Here, t.Journey.Body.X, t.Journey.Body.Feet));
 
     private static Remembered Remember(Traveller t, (DimensionId Id, double X, double Feet) at) => new(t.Key, t.Name, at.Id, at.X, at.Feet,
-        t.Journey.Fallen > 0 ? t.Journey.Character.FullHealth : t.Journey.Health, t.Journey.Pack.List, t.Quests.Finished, [.. t.Quests.Taken], t.Journey.Character.State, t.Belt, t.Journey.Album.Taken);
+        t.Journey.Fallen > 0 ? t.Journey.Character.FullHealth : t.Journey.Health, t.Journey.Pack.List, t.Quests.Finished, [.. t.Quests.Taken], t.Journey.Character.State, t.Belt, t.Journey.Deck.Taken);
 }

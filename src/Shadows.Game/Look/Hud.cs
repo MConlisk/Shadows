@@ -34,6 +34,12 @@ internal sealed record HudState
     public bool IsTurning { get; init; }
     public required Lands Lands { get; init; }
     public Goal? Goal { get; init; }
+    /// <summary>The card held up, which is where the goal is then.</summary>
+    public Card? Card { get; init; }
+    /// <summary>A picture on its way from a part of the screen into the deck, and how far on its way it is.</summary>
+    public (Texture2D Picture, Rectangle From, float Share)? Flying { get; init; }
+    /// <summary>The heart of the darkness, if it is near.</summary>
+    public Heart? Heart { get; init; }
     public Conversation? Talk { get; init; }
     public IReadOnlyList<(string Who, string Words, float Fade)> Said { get; init; } = [];
     /// <summary>What you are in the middle of typing, if you are.</summary>
@@ -47,12 +53,16 @@ internal sealed record HudState
 }
 
 /// <summary>The lock along the top, the belt along the bottom, and words when there is something to say.</summary>
-internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen, Pictures pictures)
+internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen, Cards cards)
 {
     private const int DialWide = 40, Line = 16;
+    private static readonly Color Corrupt = new(186, 118, 255);
 
     private readonly double[] _rolls = new double[DimensionId.Dials];
     private bool _rolled;
+    /// <summary>The card last held up, and how far up it is.</summary>
+    private Card? _card;
+    private float _raised;
 
     public void Draw(Journey journey, View view, HudState s, Func<DimensionId, Palette> paletteOf, double dt)
     {
@@ -64,9 +74,10 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen, Pictures pict
             return;
         }
         if (journey.Fallen > 0) DrawFallen(journey, view, s);
-        if (journey.Looking is var (which, left)) DrawLooking(journey.Album.All[Math.Min(which, journey.Album.All.Count - 1)], left, view, s, paletteOf);
         DrawLock(journey, view, s, dt);
         DrawPlace(journey, view, s);
+        DrawCard(view, s, dt);
+        DrawHeart(journey, view, s);
         DrawBelt(journey, view, s, paletteOf);
         DrawQuests(journey, s);
         DrawPromise(journey, view, s);
@@ -82,6 +93,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen, Pictures pict
         else if (s.Panel is { } open) open.Draw(journey, view, paletteOf(journey.Here));
         else if (s.Talk is { } talk) DrawTalk(journey, view, talk, s.Quests);
         else if (s.Help) DrawHelp(view);
+        if (s.Flying is var (picture, from, share)) DrawFlying(view, picture, from, share);
         batch.End();
     }
 
@@ -106,9 +118,14 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen, Pictures pict
             if (s.Goal is not { } goal) continue;
             // Which way to walk with this dial held to open the place you are looking for, and how many clicks.
             var way = heading.WayTo(goal.Dimension, dial);
-            pen.Centred(way == 0 ? "=" : way > 0 ? $"< {way}" : $"{-way} >", x + DialWide / 2, 35, way == 0 ? Pen.Good * 0.7f : Pen.Good, Pen.Small);
+            pen.Centred(way == 0 ? "=" : s.Card is not null ? $"{Math.Abs(way)}" : way > 0 ? $"< {way}" : $"{-way} >", x + DialWide / 2, 35, way == 0 ? Pen.Good * 0.7f : Pen.Good, Pen.Small);
         }
         _rolled = true;
+        if (s.Card is not null)
+        {
+            pen.Centred(heading == s.Goal!.Dimension ? $"{s.Goal.Name}: you are there" : $"{s.Goal.Name}: walk either way", view.Size.X / 2, 44, Pen.Lit);
+            return;
+        }
         // What the next click either way would make of it, on the side to walk to.
         var (name, y, notch) = ($"{s.Dial}: {DialWords.Of(s.Dial, heading[s.Dial])}", s.Goal is null ? 34 : 44, heading[s.Dial]);
         var (half, quiet) = (pen.Width(name) / 2 + 18, s.IsTurning ? Pen.Lit * 0.75f : Pen.Quiet * 0.8f);
@@ -139,14 +156,49 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen, Pictures pict
         pen.Box(7, y + 8, (int)Math.Ceiling(wide * load), 2, load >= 0.97 ? new Color(255, 170, 72) : new Color(150, 146, 128));
 
         // Beside the bar and not on the line below it, where a full belt would cover it.
-        pen.Text($"{whose}{(s.Mode == Mode.Hardcore ? "  hardcore" : "")}", wide + 14, y - 3, Pen.Ink);
+        if (s.Lands.Blight.IsOn(here, journey.Body.Column)) pen.Text("corrupted", wide + 14 + pen.Width($"{whose}  "), y - 3, Corrupt);
+        pen.Text(whose, wide + 14, y - 3, Pen.Ink);
+        if (s.Mode == Mode.Hardcore) pen.Text("hardcore", wide + 14, y + 9, Pen.Ink);
 
         if (s.Goal is not { } goal) return;
         var clicks = here.ClicksTo(goal.Dimension);
         var walk = Land.Between(journey.Body.Column, goal.X);
         var way = Math.Abs(walk) < 3 ? "right here" : $"{Math.Abs(walk)} {(walk < 0 ? "west" : "east")}";
         var note = clicks == 0 ? $"{goal.Name}: {way}" : $"{goal.Name}: {Words.Count(clicks, "click")}, {way}";
-        pen.Text(note, view.Size.X - 6 - pen.Width(note), y - 3, Pen.Good);
+        pen.Text(note, view.Size.X - 6 - pen.Width(note) - (s.Card is null ? 0 : 106), y - 3, Pen.Good);
+    }
+
+    /// <summary>The card in hand, big enough to make out, in the corner. It is brought up and put down.</summary>
+    private void DrawCard(View view, HudState s, double dt)
+    {
+        _card = s.Card ?? _card;
+        _raised += ((s.Card is null ? 0 : 1) - _raised) * (float)(1 - Math.Exp(-dt * 14));
+        if (_card is not { } card || _raised < 0.02f) return;
+        cards.Smoothly(() => cards.Draw(card, Cards.HandOf(view) + new Vector2(0, (1 - _raised) * 90), Cards.InHand, 0.05f, Color.White));
+    }
+
+    /// <summary>What was on the screen is a card, and goes into the deck.</summary>
+    private void DrawFlying(View view, Texture2D picture, Rectangle from, float share)
+    {
+        // It holds still for a moment, to be looked at.
+        var away = MathHelper.SmoothStep(0, 1, Math.Clamp((share - 0.3f) / 0.7f, 0, 1));
+        var where = Vector2.Lerp(from.Center.ToVector2(), Cards.HandOf(view) + new Vector2(0, 20 + 70 * Math.Max(0, away - 0.8f) * 5), away);
+        cards.Smoothly(() => cards.Draw(picture, where, MathHelper.Lerp(from.Width / (float)Pictures.Wide * (1 - 0.12f * Math.Min(1, share / 0.15f)), Cards.InHand, away), 0.05f * away + 0.25f * MathF.Sin(away * MathF.PI), Color.White));
+        if (share < 0.16f) pen.Box(0, 0, view.Size.X, view.Size.Y, Color.White * (0.6f * (1 - share / 0.16f)));
+    }
+
+    /// <summary>How much there is left of what everyone is trying to stop, for as long as it knows that somebody is there.</summary>
+    private void DrawHeart(Journey journey, View view, HudState s)
+    {
+        if (s.Heart is not { Mood: not Mood.Asleep } heart || Sight.Between(journey.Here, DimensionId.Bottom) <= 0) return;
+        const int wide = 240;
+        var (x, y) = ((view.Size.X - wide) / 2, 82);
+        pen.Centred("The heart of the darkness", view.Size.X / 2, y - 16, Corrupt);
+        pen.Box(x - 1, y - 1, wide + 2, 8, Corrupt * 0.5f);
+        pen.Box(x, y, wide, 6, new Color(14, 4, 24));
+        pen.Box(x, y, (int)Math.Ceiling(wide * heart.Health), 6, heart.Mood == Mood.Spent ? new Color(150, 255, 150) : new Color(56, 196, 78));
+        pen.Box(x, y, (int)Math.Ceiling(wide * heart.Health), 1, Color.White * 0.4f);
+        if (heart.Mood == Mood.Spent) pen.Centred("It is spent. Strike it now!", view.Size.X / 2, y + 7, Pen.Lit);
     }
 
     /// <summary>Where on the picture a place in the row in reach is.</summary>
@@ -172,9 +224,10 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen, Pictures pict
         {
             var place = Grid.Place(left - Grid.Cell - 8, top, 0, 0);
             Grid.DrawCell(pen, place, Pen.Lit);
-            DrawHeld(s.Held, place);
+            if (s.Card is null) DrawHeld(s.Held, place);
+            else Icons.DrawCard(pen, place);
         }
-        pen.Centred(s.Held.Item == Item.Cutter ? "wire" : !s.Held.Item.IsNothing ? Words.Of(s.Held.Item) : s.Held.Fights ? "fists" : "dig", view.Size.X / 2, top - 10, Pen.Quiet, Pen.Small);
+        pen.Centred(s.Card is not null ? "card" : s.Held.Item == Item.Cutter ? "wire" : !s.Held.Item.IsNothing ? Words.Of(s.Held.Item) : s.Held.Fights ? "fists" : "dig", view.Size.X / 2, top - 10, Pen.Quiet, Pen.Small);
 
         void DrawHeld(Grip grip, Rectangle place)
         {
@@ -232,17 +285,6 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen, Pictures pict
             }
     }
 
-    /// <summary>The place in a snapshot comes up all round whoever is looking into it.</summary>
-    private void DrawLooking(Snapshot snapshot, double left, View view, HudState s, Func<DimensionId, Palette> paletteOf)
-    {
-        var share = (float)Math.Clamp(1 - left / Journey.LookingIn, 0, 1);
-        if (pictures.Of(snapshot, s.Lands, paletteOf) is { } picture) batch.Draw(picture, new Rectangle(0, 0, view.Size.X, view.Size.Y), Color.White * (0.15f + 0.8f * share * share));
-        const int wide = 200;
-        pen.Centred("Stepping in. Stand still.", view.Size.X / 2, 132, Pen.Ink);
-        pen.Box((view.Size.X - wide) / 2 - 1, 151, wide + 2, 5, Color.Black * 0.6f);
-        pen.Box((view.Size.X - wide) / 2, 152, (int)(wide * share), 3, Pen.Lit);
-    }
-
     private void DrawFallen(Journey journey, View view, HudState s)
     {
         pen.Box(0, 0, view.Size.X, view.Size.Y, new Color(40, 6, 14) * 0.55f);
@@ -295,7 +337,8 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen, Pictures pict
             "A D  walk      Space  jump      Shift  run      W S  up and down a ladder",
             "Q E  choose a dial      Walk without R to stay in this dimension",
             "R  hold it and walk through shadow: right turns the dial counterclockwise",
-            "F  your snapshots: take one of this place, or step into one",
+            "N  make a card of this place      F  take out your cards",
+            "Hold a card up and walk, left or right: it takes you to what is on it",
             "Left click  dig      Right click  build, or press a button",
             "1-0 or wheel  what is in hand.  Hold Shift, Ctrl or Alt  three more rows",
             "T  make things: start by cutting trees for a work bench",
@@ -310,6 +353,6 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen, Pictures pict
         var (w, h) = (472, lines.Length * Line + 14);
         var (x, y) = ((view.Size.X - w) / 2, (view.Size.Y - h) / 2 + 4);
         pen.Box(x, y, w, h, Pen.Panel * 0.84f);
-        for (var n = 0; n < lines.Length; n++) pen.Centred(lines[n], view.Size.X / 2, y + 7 + n * Line, n is 2 or 3 ? Pen.Lit : Pen.Ink);
+        for (var n = 0; n < lines.Length; n++) pen.Centred(lines[n], view.Size.X / 2, y + 7 + n * Line, n is >= 2 and <= 4 ? Pen.Lit : Pen.Ink);
     }
 }

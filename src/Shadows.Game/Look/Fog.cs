@@ -22,6 +22,8 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
     /// <summary>How much of the picture shows through.</summary>
     public static readonly Color Ink = Color.White * 0.42f;
 
+    private static readonly Color Corrupted = new(84, 40, 128);
+
     private static readonly BlendState Mask = new()
     {
         ColorSourceBlend = Blend.Zero, ColorDestinationBlend = Blend.SourceColor,
@@ -70,7 +72,8 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
     private bool IsPlain(int x, int row) => vision.Reaches(x, row) && lighting[x, row] >= Plain;
 
     /// <summary>Paints whatever is remembered of the squares that can't be made out. Leaves nothing set to draw on.</summary>
-    public void Paint(Recollection seen, Journey journey, Rectangle at, Func<DimensionId, Palette> paletteOf)
+    /// <param name="goneAt">How corrupted a column is, 0 to 1. Whatever is remembered there, it is remembered darkly.</param>
+    public void Paint(Recollection seen, Journey journey, Rectangle at, Func<DimensionId, Palette> paletteOf, Func<int, float> goneAt)
     {
         Prepare(at);
         for (var cx = 0; cx < at.Width; cx++)
@@ -86,7 +89,7 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
         for (var cx = 0; cx < at.Width; cx++)
         {
             // By night it is remembered as a night, though never as dark as one.
-            var day = Color.Lerp(paletteOf(journey.Curtain.At(at.X + cx)).Daylight, Color.White, 0.3f);
+            var day = Color.Lerp(Color.Lerp(paletteOf(journey.Curtain.At(at.X + cx)).Daylight, Color.White, 0.3f), Corrupted, goneAt(at.X + cx));
             for (var cy = 0; cy < at.Height; cy++) _texels[cy * at.Width + cx] = day * (_need[cy * at.Width + cx] * Around(at, cx, cy));
         }
         _mask!.SetData(_texels);
