@@ -5,8 +5,8 @@ using Shadows.Core.Worlds;
 namespace Shadows.Net;
 
 /// <summary>
-/// A realm kept in a file, or with no path, one that is never kept. Never overwrites a save it could not read, or one of a
-/// world that is over, and never lets two hosts write to the same one.
+/// A realm kept in a file, or with no path, one that is never kept. Never overwrites a save it could not read, and never
+/// lets two hosts write to the same one.
 /// </summary>
 public sealed class RealmFile : IDisposable
 {
@@ -33,18 +33,16 @@ public sealed class RealmFile : IDisposable
         if (!File.Exists(_path)) return (_begin(), null);
         try
         {
-            Realm realm;
-            using (var from = File.OpenRead(_path)) realm = SavedRealm.Read(from, _roomy);
-            // There is nothing more to do in one that is over.
-            return realm.Ending.IsOver ? (_begin(), $"The last world is over, and a new one has begun. The old one is kept as {SetAside("over")}.") : (realm, null);
+            using var from = File.OpenRead(_path);
+            return (SavedRealm.Read(from, _roomy), null);
         }
-        catch (InvalidDataException e) { return (_begin(), $"{e.Message} It is kept as {SetAside("unread")}, and a new world is open."); }
+        catch (InvalidDataException e) { return (_begin(), $"{e.Message} It is kept as {SetAside()}, and a new world is open."); }
     }
 
     /// <summary>Moves the save out of the way, and says what it is called now.</summary>
-    private string SetAside(string why)
+    private string SetAside()
     {
-        var aside = $"{_path}.{DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)}.{why}";
+        var aside = $"{_path}.{DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)}.unread";
         File.Move(_path!, aside);
         return Path.GetFileName(aside);
     }

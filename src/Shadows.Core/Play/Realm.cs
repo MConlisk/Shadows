@@ -83,7 +83,7 @@ public enum NoticeKind : byte
     Blighted,
     /// <summary>A piece of where you are has been corrupted. A: which <see cref="Dial"/> is for it.</summary>
     Blackened,
-    /// <summary>The corruption has a quarter more of everything than it had. A: how many quarters.</summary>
+    /// <summary>The corruption has a quarter more of everything than it had. A: how many quarters, or 0 if it has only just come back.</summary>
     Spreading,
     /// <summary>The town has lost a piece of itself. A: which <see cref="Dial"/> is for it. B: how many it has left.</summary>
     TownLosing,
@@ -111,6 +111,18 @@ public enum NoticeKind : byte
     HoldFallen,
     /// <summary>You helped bring down the last of the dead in a ruin.</summary>
     RuinQuiet,
+    /// <summary>The corruption has the town, and has killed everyone. It is drawing back to where it came from, to begin again. A: how many times it has had it now.</summary>
+    TownTaken,
+    /// <summary>The heart of the darkness is beaten, and the corruption is drawing back. Who: everyone who had a hand in it. A: how many times it has been beaten now.</summary>
+    HeartBeaten,
+    /// <summary>The corruption has got to where your claim stone stands, and what is built there will be the worse for it.</summary>
+    HomeOvertaken,
+    /// <summary>There are things on your land that the corruption has had. A: how many. B: how far gone the worst of them is, in the steps of a <see cref="Mend"/>.</summary>
+    HomeWorn,
+    /// <summary>Something on your land is as it was built. Who: whoever saw to it, or nobody if it was you.</summary>
+    Mended,
+    /// <summary>You haven't what it takes to mend something, on you or in the chests on your land. A: how much more wood it needs. B: how much more stone.</summary>
+    MendLacks,
 }
 
 /// <summary>How someone stands with you.</summary>
@@ -146,6 +158,9 @@ public sealed class Traveller
     public Belt Belt { get; internal set; } = Belt.Empty;
     internal bool ToldOfEchoes { get; set; }
     internal bool ToldOfBlight { get; set; }
+    /// <summary>They know that the corruption has got to their stronghold in this round, and what became of it in the last.</summary>
+    internal bool ToldOfHome { get; set; }
+    internal bool ToldOfWear { get; set; }
     /// <summary>What they have seen corrupted in the dimension they are in, a bit for each dial.</summary>
     internal (DimensionId Id, int Pieces) Lost { get; set; }
     /// <summary>The vendor they are talking to.</summary>
@@ -199,6 +214,7 @@ public sealed class Realm
     private readonly Bandits _bandits;
     private readonly Haunts _haunts;
     private readonly Critters _critters;
+    private readonly Decay _decay;
     private int _lastId, _lastBundle, _comings, _glance;
 
     public Realm(ulong seed = Universe, EditBook? edits = null, ClaimBook? claims = null, int roomy = Lands.Roomy, Random? random = null, Mode mode = Mode.Normal, double played = 0)
@@ -219,6 +235,7 @@ public sealed class Realm
         _bandits = new Bandits(Lands, Claims, _herd, Chests, fighters, Sealed, random, Tell, Leave);
         _haunts = new Haunts(Lands, _herd, fighters, _missiles, random, Tell);
         _critters = new Critters(Lands, Claims, _herd, random);
+        _decay = new Decay(Lands, Edits, Claims, Chests, Leave);
         Chests.Hoard = Unearth;
     }
 
@@ -238,10 +255,10 @@ public sealed class Realm
     public Town Town => Lands.Town;
     public IReadOnlyList<Traveller> Here => _here;
     public IReadOnlyList<Beast> Beasts => _herd.All;
-    /// <summary>The heart of the darkness, or null once it has been stopped.</summary>
+    /// <summary>The heart of the darkness, or null while there is none.</summary>
     public Heart? Heart => _darkness.Heart;
-    /// <summary>How it all ended, if it has.</summary>
-    public Ending Ending { get; internal set; }
+    /// <summary>How often the darkness has come, and what came of it.</summary>
+    public Rounds Rounds { get; internal set; }
     /// <summary>Seconds that anybody has been playing.</summary>
     public double Played { get; private set; }
     /// <summary>What is on every sealed card.</summary>
@@ -261,7 +278,7 @@ public sealed class Realm
     /// <summary>Where someone new arrives: the town square, unless the realm says otherwise.</summary>
     public (DimensionId Id, int X)? Arrivals { get; init; }
 
-    /// <summary>A claim stone that stands where people arrive and is nobody's yet. Whoever comes first has it.</summary>
+    /// <summary>A claim stone that stands where people arrive and is nobody's yet. Whoever comes first has it, and begins beside it.</summary>
     public Spot? Homestead { get; init; }
 
     /// <summary>What someone new arrives with. Whatever is too much for them to carry is at their feet.</summary>
@@ -278,6 +295,20 @@ public sealed class Realm
 
     /// <summary>How far the corruption has come already.</summary>
     public double Corruption { init => Lands.Blight.Reach = value; }
+
+    /// <summary>How many times the darkness has had the town, and everything that was built, before anybody came. It has only just begun again.</summary>
+    public int Lost
+    {
+        init
+        {
+            for (var n = 0; n < value; n++)
+            {
+                Lands.Blight.State = new(Blight.Most, Blight.Most);
+                EndRound(Outcome.Taken);
+            }
+            if (value > 0) Lands.Blight.State = new(0, 0, IsWaste: true);
+        }
+    }
 
     /// <summary>A seed for a new world. All that is left to chance in one follows from it: its land and its town, what the corruption takes first, and who comes by.</summary>
     /// <remarks>Ten digits at most, so that one person can read it out to another.</remarks>
@@ -323,7 +354,7 @@ public sealed class Realm
         {
             var (id, x) = Arrivals ?? (Town.Dimension, Town.Middle);
             journey = new Journey(clean, Lands, Claims, id, x, Chests);
-            if (Homestead is { } stone && Claims.At(id, stone.X) is null) Claims.Place(clean, id, stone.X, stone.Row);
+            if (Homestead is { } stone && Claims.At(id, stone.X) is null && Claims.Place(clean, id, stone.X, stone.Row) == ClaimOutcome.Granted) journey.GoHome();
             foreach (var (item, count) in Gifts) journey.Gain(item, count);
             journey.Character.Learn(Schooling);
             if (Calling != CharacterClass.None) journey.Character.TryChoose(Calling);
@@ -361,8 +392,7 @@ public sealed class Realm
     public void Act(Traveller t, Intent want)
     {
         var journey = t.Journey;
-        // Once it is over there is nothing left to do but look.
-        journey.Step(Ending.IsOver ? new Intent() : want, Journey.Tick);
+        journey.Step(want, Journey.Tick);
         switch (journey.Claimed)
         {
             case ClaimOutcome.Granted when Claims.StrongholdOf(t.Name) is { } land:
@@ -399,12 +429,6 @@ public sealed class Realm
     /// <summary>One tick of everything that isn't a player.</summary>
     public void Step(double dt = Journey.Tick)
     {
-        if (Ending.IsOver)
-        {
-            // It draws back out of everywhere while they watch, or it has everything there is.
-            if (Ending.How == Outcome.Won) _darkness.Step(_journeys, dt);
-            return;
-        }
         if (_here.Count > 0)
         {
             Played += dt;
@@ -420,7 +444,6 @@ public sealed class Realm
         _traps.Step(_journeys, dt);
         _missiles.Step(_journeys, dt);
         Spread(standing, dt);
-        if (Ending.IsOver) return;
         foreach (var t in standing)
             if (t.Journey.Fallen > 0) Fall(t);
         _machinery.Signal(_journeys, _herd.All);
@@ -561,6 +584,33 @@ public sealed class Realm
         }
         Lands.Fit(id, at.X, at.Row, fitting.With(fitting.Part.Next()));
         Told?.Invoke(t, new(NoticeKind.Noticing, A: (int)fitting.Part.Next()));
+    }
+
+    /// <summary>
+    /// Mends something on the land of somebody who is at their claim stone, if they have what it takes. That comes out of
+    /// their pack first, and then out of the chests on that land.
+    /// </summary>
+    public void Mend(Traveller t, Spot at)
+    {
+        if (t.Journey.AtStone is not { } land || Play.Mend.On(land, Lands).FirstOrDefault(m => m.At == at) is not { } mend) return;
+        Chest[] stores = [.. Chests.Filled.Where(c => c.Kind == StoreKind.Chest && c.Dimension == land.Dimension && land.Covers(c.X))];
+        int Lacks(Item item) => mend.Needs.Where(n => n.Item == item).Sum(n => Math.Max(0, n.Count - t.Journey.Pack[item] - stores.Sum(s => s.Holds.GetValueOrDefault(item))));
+        if ((Lacks(Tile.Wood), Lacks(Tile.Stone)) is var (wood, stone) && wood + stone > 0)
+        {
+            Told?.Invoke(t, new(NoticeKind.MendLacks, A: wood, B: stone));
+            return;
+        }
+        if (_decay.PutRight(land, mend) is not { } over) return;
+        foreach (var (item, count) in mend.Needs)
+        {
+            var left = count - Math.Min(count, t.Journey.Pack[item]);
+            if (left < count) t.Journey.Pack.TryTake(item, count - left);
+            foreach (var store in stores)
+                if (Math.Min(left, store.Holds.GetValueOrDefault(item)) is > 0 and var taken && store.TryTake(item, taken)) left -= taken;
+        }
+        foreach (var (item, count) in over) t.Journey.Gain(item, count);
+        foreach (var o in Team(t.Name)) Told?.Invoke(o, new(NoticeKind.Mended, o == t ? "" : t.Name));
+        Spill(t);
     }
 
     public void PutIn(Traveller t, Item item, int count) => t.Journey.PutIn(item, count);
@@ -827,11 +877,11 @@ public sealed class Realm
         if (beast.Health <= 0) Share(beast);
     }
 
-    /// <summary>Somebody has struck the heart of the darkness. Returns whether that was the end of it, and with it of everything.</summary>
+    /// <summary>Somebody has struck the heart of the darkness. Returns whether that was all it could take.</summary>
     internal bool HurtHeart(double by, string who)
     {
         if (!_darkness.Hurt(by, who)) return false;
-        Beat();
+        EndRound(Outcome.Beaten, string.Join(", ", _here.Where(t => _darkness.HurtBy.Contains(t.Name)).Select(t => t.Name)));
         return true;
     }
 
@@ -840,12 +890,8 @@ public sealed class Realm
     {
         var (before, had, blight) = (Lands.Blight.Reach, Lands.Blight.OfTown, Lands.Blight);
         _darkness.Step(_journeys, dt);
-        if (blight.HasTown)
-        {
-            End(new(Outcome.Lost, "", Played));
-            return;
-        }
-        if (blight.OfTown > had && blight.Last is { } piece) Tell(new(NoticeKind.TownLosing, A: (int)piece, B: DimensionId.Dials - blight.OfTown));
+        if (blight.HasTown && !blight.IsEbbing) EndRound(Outcome.Taken);
+        else if (blight.OfTown > had && blight.Last is { } piece) Tell(new(NoticeKind.TownLosing, A: (int)piece, B: DimensionId.Dials - blight.OfTown));
         else if (Quarters(blight.Reach) > Quarters(before)) Tell(new(NoticeKind.Spreading, A: Quarters(blight.Reach)));
 
         var isGlancing = ++_glance % Glance == 0;
@@ -853,13 +899,20 @@ public sealed class Realm
         {
             var (journey, at) = (t.Journey, t.Journey.Body.Column);
             var pieces = blight.PiecesAt(journey.Here, at);
+            if (blight.IsEbbing)
+            {
+                t.Lost = (journey.Here, pieces);
+                continue;
+            }
+            if (isGlancing) TellOfHome(t);
             var isCommon = Claims.At(journey.Here, at) is { IsCommon: true };
             // Whoever sees it happen is told what it was. Whoever comes to where it has happened already can see for themselves.
             var seen = t.Lost.Id == journey.Here ? t.Lost.Pieces : pieces;
             if ((pieces & ~seen) is var lost and not 0 && !isCommon) Told?.Invoke(t, new(NoticeKind.Blackened, A: System.Numerics.BitOperations.TrailingZeroCount(lost)));
             t.Lost = (journey.Here, seen | pieces);
             // Nobody comes to any harm of it in the town, even once most of that is gone, or whoever has only just come would have nowhere to be.
-            if (isCommon || blight.HarmAt(journey.Here, at) is var harm && harm <= 0) continue;
+            // And in a normal world a claim stone looks after whoever is on its land, though it can do nothing for the land itself.
+            if (isCommon || IsPeaceful(journey) || blight.HarmAt(journey.Here, at) is var harm && harm <= 0) continue;
             if (!t.ToldOfBlight)
             {
                 t.ToldOfBlight = true;
@@ -872,17 +925,36 @@ public sealed class Realm
         static int Quarters(double reach) => (int)Math.Floor(4 * reach / Blight.Most);
     }
 
-    /// <summary>The heart of the darkness has been stopped. That was the only thing there was to do, and it is done.</summary>
-    private void Beat() => End(new(Outcome.Won, string.Join(", ", _here.Where(t => _darkness.HurtBy.Contains(t.Name)).Select(t => t.Name)), Played));
-
-    /// <summary>It is over, for everybody. Nothing moves any more that could hurt anyone.</summary>
-    private void End(Ending how)
+    /// <summary>
+    /// The darkness has the town, or its heart is beaten. Whatever it had overtaken is a step further gone, and it draws back
+    /// to where it came from. If it was the town that fell, everyone falls with it, and the land is laid waste.
+    /// </summary>
+    private void EndRound(Outcome how, string by = "")
     {
-        Ending = how;
-        _herd.Scatter();
+        Rounds = Rounds.With(how, by);
         _bandits.Clear();
+        _herd.Scatter();
         _traps.Clear();
         _missiles.Clear();
+        _decay.Wear();
+        _darkness.TurnBack(laysWaste: how == Outcome.Taken);
+        foreach (var t in _here) (t.ToldOfHome, t.ToldOfWear) = (false, false);
+        Tell(how == Outcome.Taken ? new(NoticeKind.TownTaken, A: Rounds.Taken) : new(NoticeKind.HeartBeaten, by, Rounds.Beaten));
+        if (how == Outcome.Taken) foreach (var t in _here) t.Journey.Perish();
+    }
+
+    /// <summary>Tells somebody what has become of their stronghold, once in every round and whenever they come back to the world.</summary>
+    private void TellOfHome(Traveller t)
+    {
+        if (t.ToldOfHome && t.ToldOfWear || Claims.HomeOf(t.Name) is not { } home) return;
+        if (!t.ToldOfWear)
+        {
+            t.ToldOfWear = true;
+            if (Play.Mend.On(Claims.StrongholdOf(home.Holder)!, Lands) is { Count: > 0 } worn) Told?.Invoke(t, new(NoticeKind.HomeWorn, A: worn.Count, B: worn[0].Step));
+        }
+        if (t.ToldOfHome || Lands.Blight.HarmAt(home.Dimension, home.X) <= 0) return;
+        t.ToldOfHome = true;
+        Told?.Invoke(t, new(NoticeKind.HomeOvertaken));
     }
 
     private void Tell(Notice notice)

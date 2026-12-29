@@ -5,15 +5,19 @@ using Shadows.Core.Worlds;
 namespace Shadows.Core.Play;
 
 /// <summary>What is kept of the darkness while nobody is playing.</summary>
-internal readonly record struct DarknessState(double Reach, double Health)
+internal readonly record struct DarknessState(BlightState Blight, double Health)
 {
-    public bool IsSound => Reach is >= Blight.Cleared and <= Blight.Most && Health is >= 0 and <= 1;
+    public bool IsSound => Blight.IsSound && Health is >= 0 and <= 1 && (Health > 0 || Blight.IsEbbing);
 }
 
 /// <summary>
 /// The one darkness there is for the whole world, and what everyone in it is trying to stop. All the time anyone is playing
 /// its corruption spreads toward the town. Its heart hangs in the dimension opposite the town's: hurting that drives the
-/// corruption back, and whoever stops it has ended it for good.
+/// corruption back.
+///
+/// It comes in rounds. One is over when the corruption has the town, or when somebody has beaten the heart. Either way
+/// it draws back to where it came from, faster than anybody could walk, and begins another. After it has had the town
+/// that is at once. After a beating, though, there is none of it anywhere for a while.
 /// </summary>
 internal sealed class Darkness(Lands lands, Random random)
 {
@@ -21,7 +25,7 @@ internal sealed class Darkness(Lands lands, Random random)
     public const double PerClick = 15 * 60;
     /// <summary>Clicks it is driven back by losing as much health as it ever has.</summary>
     public const double DrivenBack = 24;
-    /// <summary>Clicks a second it draws back once its heart has stopped.</summary>
+    /// <summary>Clicks a second it draws back once a round is over.</summary>
     public const double Withdraws = 16;
     /// <summary>What it can take.</summary>
     public const double Hardiness = 6000;
@@ -49,28 +53,31 @@ internal sealed class Darkness(Lands lands, Random random)
     public double Row { get; private set; } = double.NaN;
     /// <summary>Everyone who has hurt it since it last beat undisturbed.</summary>
     public HashSet<string> HurtBy { get; } = new(StringComparer.Ordinal);
-    public Heart? Heart => Mood == Mood.Gone || double.IsNaN(Row) ? null : new(X, Row, Mood, (float)_health, _marks);
+    /// <summary>Null while there is none: when it draws back, and until it has begun to spread again.</summary>
+    public Heart? Heart => double.IsNaN(Row) ? null : new(X, Row, Mood, (float)_health, _marks);
     public Body Body => new(X, Row + Round.Height / 2, Round);
 
     public DarknessState State
     {
-        get => new(Blight.Reach, _health);
+        get => new(Blight.State, _health);
         set
         {
-            (Blight.Reach, _health) = (value.Reach, value.Health);
-            (Mood, Row) = (value.Health <= 0 ? Mood.Gone : Mood.Asleep, double.NaN);
+            (Blight.State, _health) = (value.Blight, value.Health);
+            Hide();
         }
     }
 
     public void Step(IReadOnlyCollection<Journey> people, double dt)
     {
         if (people.Count == 0) return;
-        if (Mood == Mood.Gone)
+        if (Blight.IsEbbing)
         {
-            Blight.Reach -= Withdraws * dt;
+            // Beaten, it goes back past where it began, and has that far to come before anyone sees it again.
+            if (Blight.Ebb(Withdraws * dt, _health <= 0 ? Blight.Cleared : 0)) (_health, _sinceHurt) = (1, 100);
             return;
         }
         Blight.Reach += dt / PerClick;
+        if (Blight.IsCleared) return;
         if (double.IsNaN(Row)) (X, Row) = (Blight.Root + 0.5, GroundUnder(Blight.Root) - High);
         _sinceHurt += dt;
         var near = people.Where(p => p.Fallen <= 0 && p.Here == DimensionId.Bottom && Math.Abs(Land.Between(X, p.Body.X)) < Notices).OrderBy(p => Math.Abs(Land.Between(X, p.Body.X))).ToArray();
@@ -80,16 +87,27 @@ internal sealed class Darkness(Lands lands, Random random)
         foreach (var person in near) if (round.Touches(person.Body)) person.Hurt(Touch, Land.Between(X, person.Body.X) < 0 ? -1 : 1, new Foe());
     }
 
-    /// <summary>Takes a blow. Returns whether that was the end of it.</summary>
+    /// <summary>The round is over, and it draws back.</summary>
+    /// <param name="laysWaste">It had the town.</param>
+    public void TurnBack(bool laysWaste)
+    {
+        Blight.TurnBack(laysWaste);
+        HurtBy.Clear();
+        Hide();
+    }
+
+    private void Hide() => (Mood, Row, _marks, _bursts) = (Mood.Asleep, double.NaN, [], 0);
+
+    /// <summary>Takes a blow. Returns whether that was all it could take.</summary>
     public bool Hurt(double by, string who)
     {
-        if (Mood == Mood.Gone) return false;
+        if (Heart is null) return false;
         var share = Math.Min(_health, by / Hardiness);
         (_health, _sinceHurt) = (_health - share, 0);
         HurtBy.Add(who);
         Blight.Reach = Math.Max(0, Blight.Reach - share * DrivenBack);
         if (_health > 0) return false;
-        (_health, _marks, Mood) = (0, [], Mood.Gone);
+        _health = 0;
         return true;
     }
 

@@ -132,8 +132,12 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
     /// <summary>Has whoever would raid somebody do so once they have been at home for so many seconds.</summary>
     public void Expect(string holder, double seconds) => _due[holder] = seconds;
 
-    /// <summary>Everyone goes home.</summary>
-    public void Clear() => _raids.Clear();
+    /// <summary>Everyone is gone, and whatever they were making off with is left where they were.</summary>
+    public void Clear()
+    {
+        foreach (var raider in _raids.SelectMany(r => r.Raiders)) if (raider.Duty is { Loot.Count: > 0 } duty) Drop(raider.Dimension, raider.Body.X, raider.Body.Feet, duty.Loot);
+        _raids.Clear();
+    }
 
     /// <summary>Whether there are any bandits near enough to somewhere to come raiding.</summary>
     public bool AreNear(DimensionId id) => lands.Sites.HoldsBeside(id).Any() || FurtherFrom(id) is not null;

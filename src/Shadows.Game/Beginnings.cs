@@ -256,6 +256,26 @@ internal static class Beginnings
         return realm;
     }
 
+    /// <summary>What it takes to mend the whole of it from as far gone as anything can be.</summary>
+    private static readonly (Item, int)[] Makings = [(Tile.Wood, 90), (Tile.Stone, 90), (Tile.Lamp, 10), (new Item(Gear.Pick, Grade.Iron), 1), (new Item(Gear.Shovel, Grade.Iron), 1), (new Item(Gear.Axe, Grade.Iron), 1)];
+
+    /// <summary>At their claim stone, in what the darkness has left of their stronghold after some rounds, with what it takes to mend it.</summary>
+    /// <param name="isFalling">The town is about to be lost once more.</param>
+    public static Realm Worn(int rounds, Mode mode, bool isFalling = false)
+    {
+        var (edits, claims) = (new EditBook(), new ClaimBook());
+        var lands = new Lands(new Land(Realm.Universe), edits, claims);
+        var (x, floor) = Flattest(lands, Edge, Stronghold[0].Length);
+        var stone = Settle(lands, Edge, x, floor);
+        foreach (var (across, up) in new[] { (-14, 5), (-9, 2), (-6, 7), (0, 7), (7, 5) }) lands.Change(Edge, stone.X + across, stone.Row - up, Tile.Lamp);
+        lands.Change(Edge, stone.X + 4, stone.Row, Tile.Chest);
+        return new Realm(edits: edits, claims: claims, mode: mode)
+        {
+            Arrivals = (Edge, stone.X - 2), Homestead = stone, Gifts = Makings, Schooling = Schooled, Calling = CharacterClass.Builder, Practice = Trained,
+            Lost = rounds, Corruption = isFalling ? Blight.Most - 0.013 : 0,
+        };
+    }
+
     /// <summary>Where there is most room to build without moving a hill, well away from anything that was there already, and how high the ground is there.</summary>
     private static (int X, int Floor) Flattest(Lands lands, DimensionId home, int wide, bool highest = false)
     {

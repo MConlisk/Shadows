@@ -37,7 +37,7 @@ internal sealed class MenuPanel(Pen pen) : IPanel
         ("A D", "walk"), ("Space", "jump"), ("Shift", "run"), ("W S", "up and down a ladder"), ("Q E", "have something in mind"), ("R", "hold on to it as you walk"),
         ("N", "make a card of this place"), ("F", "your cards"), ("Left click", "dig, or strike"), ("Right click", "build, open or press"), ("1 to 0", "what is in your hand"), ("Enter", "say something"),
         ("X", "your weapon"), ("C", "your claim stone"), ("T", "make things"), ("I", "what you carry"), ("K", "you"), ("P", "your team"),
-        ("J", "your jobs"), ("M", "what was said"), ("V", "talk, open or press"), ("Z", "pick things up"), ("F11", "full screen"), ("Esc", "back, or the menu"),
+        ("J", "your jobs"), ("M", "what was said"), ("V", "talk, open or press"), ("Z", "pick things up"), ("B", "mend what you built"), ("H", "these keys"), ("F11", "full screen"), ("Esc", "back, or the menu"),
     ];
 
     private Reading? _reading;
@@ -232,14 +232,15 @@ internal sealed class MenuPanel(Pen pen) : IPanel
 
     private void DrawKeys(int x, int y)
     {
+        const int step = Line + 4;
         var half = (KeyList.Length + 1) / 2;
         for (var n = 0; n < KeyList.Length; n++)
         {
-            var (left, top) = (x + n / half * 238, y + n % half * (Line + 5));
+            var (left, top) = (x + n / half * 238, y + n % half * step);
             pen.Text(KeyList[n].Keys, left, top, Pen.Lit);
             pen.Text(KeyList[n].Does, left + (n < half ? 74 : 34), top, Pen.Ink);
         }
-        pen.Text("Hold Shift, Ctrl or Alt with 1 to 0 for the rest of your belt.", x, y + half * (Line + 5), Pen.Quiet);
+        pen.Text("Hold Shift, Ctrl or Alt with 1 to 0 for the rest of your belt.", x, y + half * step, Pen.Quiet);
     }
 
     private void DrawOptions(View view, Shows shows, int x, int y)

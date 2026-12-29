@@ -4,8 +4,8 @@ using Shadows.Core.Generation;
 namespace Shadows.Core.Worlds;
 
 /// <summary>
-/// Every dimension as it stands now: land made on demand with whatever ruins there are on it, its ore turned if the corruption has that, then the echoes of what is built nearby in shadow, then what
-/// people have really done here, and then whatever machines are at rest on it. Each layer covers the one before.
+/// Every dimension as it stands now: land made on demand, bare if it has been laid waste, with whatever ruins there are on it, its ore turned if the corruption has that, then the echoes of what is
+/// built nearby in shadow, then what is left of anything here that has worn down, then what people have really done here, and then whatever machines are at rest on it. Each layer covers the one before.
 /// </summary>
 public sealed class Lands
 {
@@ -31,9 +31,9 @@ public sealed class Lands
         public Column Natural { get; } = natural;
         public Column? Now { get; set; }
         public long LastSeen { get; set; }
-        /// <summary>Whether the corruption has the ore in it, and as of when.</summary>
-        public bool IsTurned { get; set; }
-        public int TurnedAsOf { get; set; } = -1;
+        /// <summary>Whether the corruption has the ore in it, whether it is laid waste, and as of when.</summary>
+        public (bool IsTurned, bool IsBare) Blight { get; set; }
+        public int BlightAsOf { get; set; } = -1;
     }
 
     public Lands(Land land, EditBook edits, ClaimBook claims, int roomy = Roomy)
@@ -41,7 +41,7 @@ public sealed class Lands
         (_land, _edits, _claims, _roomy) = (land, edits, claims, roomy);
         claims.Reserve(land.Town.Plot);
         claims.Sites = Sites = new SiteBook(land);
-        Blight = new Blight(claims, land);
+        Blight = new Blight(land);
         // Claimed land shuts echoes out, so what is there changes when it is claimed and when it is let go.
         claims.Changed += (_, land) => Refresh(land.First, land.Wide, id => id == land.Dimension);
     }
@@ -57,6 +57,9 @@ public sealed class Lands
 
     /// <summary>Raised when the last of a machine is taken down.</summary>
     internal event Action<Machine>? Dismantled;
+
+    /// <summary>Raised when so much of a dimension has changed at once that whoever knows of it has to be told all of it again.</summary>
+    internal event Action<DimensionId>? Overhauled;
 
     public Town Town => _land.Town;
 
@@ -83,13 +86,13 @@ public sealed class Lands
             _columns[(id, x)] = entry = new Entry(_land.Raise(SurveyOf(id), x));
         }
         entry.LastSeen = ++_clock;
-        if (entry.TurnedAsOf != Blight.OreChanges || entry.Now is null)
+        if (entry.BlightAsOf != Blight.Changes || entry.Now is null)
         {
-            var isTurned = Blight.Has(id, Dial.Ore, x);
-            if (isTurned != entry.IsTurned) entry.Now = null;
-            (entry.IsTurned, entry.TurnedAsOf) = (isTurned, Blight.OreChanges);
+            var blight = (Blight.Has(id, Dial.Ore, x), Blight.IsBare(x));
+            if (blight != entry.Blight) entry.Now = null;
+            (entry.Blight, entry.BlightAsOf) = (blight, Blight.Changes);
         }
-        return entry.Now ??= Compose(entry.Natural, entry.IsTurned);
+        return entry.Now ??= Compose(entry.Natural, entry.Blight.IsTurned, entry.Blight.IsBare);
     }
 
     public void Change(DimensionId id, int x, int row, Tile tile)
@@ -214,7 +217,14 @@ public sealed class Lands
         Rework(id);
     }
 
-    private void Rework(DimensionId id)
+    /// <summary>Makes a dimension again after a great deal of it has been changed at once.</summary>
+    internal void Overhaul(DimensionId id)
+    {
+        Rework(id);
+        Overhauled?.Invoke(id);
+    }
+
+    internal void Rework(DimensionId id)
     {
         _layouts.Remove(id);
         _buildings.Remove(id);
@@ -222,9 +232,11 @@ public sealed class Lands
     }
 
     /// <param name="isTurned">Whatever ore was there from the first is umbrite now. What somebody put there is still what it was.</param>
-    private Column Compose(Column natural, bool isTurned)
+    /// <param name="isBare">It has been laid waste, and hasn't grown back.</param>
+    private Column Compose(Column natural, bool isTurned, bool isBare)
     {
         var column = natural.Copy();
+        if (isBare) LayWaste(column);
         var (id, x) = (column.Dimension, column.X);
         var site = Sites.At(id, x);
         if (Town.Covers(id, x)) Town.Lay(column);
@@ -239,13 +251,24 @@ public sealed class Lands
                 .Select(from => (From: from, Clicks: from.ClicksTo(id))).Where(s => s.Clicks is > 0 and <= EchoReach)
                 .OrderByDescending(s => s.Clicks).ThenBy(s => s.From.Code);
             foreach (var (from, clicks) in sources)
-                foreach (var building in BuildingsIn(from)) building.Echo(column, clicks, GroundAt);
+                foreach (var building in BuildingsIn(from)) building.Echo(column, clicks + building.Wear, GroundAt);
         }
+        var own = BuildingsIn(id);
+        // What has worn down is where it always was, whoever's land that is.
+        if (site is null && !Town.Covers(id, x)) foreach (var building in own) if (building.Relic is not null) building.Echo(column, building.Wear, GroundAt);
         // Someone may have dug here before the town was thought of.
         if (!Town.Covers(id, x)) _edits.Restore(column);
-        foreach (var building in BuildingsIn(id)) building.Shelter(column);
+        foreach (var building in own) if (building.Relic is null) building.Shelter(column);
         foreach (var machine in Machines.In(id)) if (machine.IsShown) Lay(machine, column);
         return column;
+    }
+
+    /// <summary>Leaves a stump of a tree, and earth where there was grass.</summary>
+    private static void LayWaste(Column column)
+    {
+        const int stump = 2;
+        for (var row = column.Surface - 1; column[row] == Tile.Trunk; row--) if (column.Surface - row > stump) column.Set(row, Tile.Air);
+        foreach (ref var tile in column.Raw) if (tile == Tile.Turf) tile = Tile.Dirt;
     }
 
     private void Lay(Machine machine, Column column)
@@ -263,10 +286,13 @@ public sealed class Lands
             if (_columns.TryGetValue((machine.Dimension, x), out var entry)) entry.Now = null;
     }
 
-    private IReadOnlyList<Building> BuildingsIn(DimensionId id)
+    /// <summary>Everything anybody has built in a dimension, and what is left of what has worn down there.</summary>
+    internal IReadOnlyList<Building> BuildingsIn(DimensionId id)
     {
-        if (!_buildings.TryGetValue(id, out var found)) _buildings[id] = found = Building.FindAll(id == Town.Dimension ? _edits.In(id).Concat(Town.Squares) : _edits.In(id), id, GroundAt);
-        return found;
+        if (_buildings.TryGetValue(id, out var known)) return known;
+        var standing = Building.FindAll(id == Town.Dimension ? _edits.In(id).Concat(Town.Squares) : _edits.In(id), id, GroundAt);
+        if (_edits.HasWorn(id)) foreach (var building in standing) building.Wear = building.Placed.Any(p => _edits.IsWorn(id, p.At.X, p.At.Row)) ? 1 : 0;
+        return _buildings[id] = [.. standing, .. _edits.RelicsIn(id).Select(r => r.Shape ??= Building.Of(r, id, GroundAt))];
     }
 
     /// <summary>What is in a square of a ruin, without the work of making the column it is in. No echo gets into one, so it is as it was built or as somebody left it.</summary>

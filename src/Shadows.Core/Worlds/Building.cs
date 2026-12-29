@@ -7,12 +7,15 @@ namespace Shadows.Core.Worlds;
 /// One thing somebody built, and how it shows in the dimensions around it.
 ///
 /// Nobody ever stores an echo. A column of land is made fresh from its combination, and while it is being made each
-/// building near enough in shadow lays its own worn copy over it. The wear depends on nothing but distance:
+/// building near enough in shadow lays its own worn copy over it. How worn depends on how far off it is:
 ///
 /// 1 click: the building itself. 2: a cave in a mound, with some of the woodwork left. 3: a smaller cave, all stone.
 /// 4: the mound alone. 5: nothing.
 ///
 /// So an echo costs nothing to keep, is the same for everyone, and changes the moment the building does.
+///
+/// A building can go the same way where it stands. Each time the corruption has had it, it is as far gone as its echo was
+/// a click further off (<see cref="Wear"/>), and so is every echo of it.
 /// </summary>
 internal sealed class Building
 {
@@ -48,6 +51,41 @@ internal sealed class Building
     private readonly bool _aloft, _buried;
     private readonly Dictionary<DimensionId, int> _settling = [];
 
+    /// <summary>Clicks' worth of wear it has where it stands: 1 is still all there, and past that there is only a <see cref="Worlds.Relic"/> of it.</summary>
+    public int Wear { get; set; }
+
+    /// <summary>All that is left of it, if it no longer stands.</summary>
+    public Relic? Relic { get; private init; }
+
+    /// <summary>The column it is judged by, for whose it is and what has got to it.</summary>
+    public int Middle => Land.Around(_west + (_firstWall + _lastWall) / 2);
+
+    /// <summary>Its first square, from the top and then from the west. No other building has that one, so it does for a name.</summary>
+    public Spot Corner => Placed.First().At;
+
+    /// <summary>Everything in it that holds it together, from the top down.</summary>
+    public IEnumerable<(Spot At, Tile Tile)> Placed => from n in Enumerable.Range(0, _placed.Length) where _placed[n] != Tile.Air select (SpotOf(n), _placed[n]);
+
+    /// <summary>Every other square somebody has changed that is part of it: what is dug out for its rooms, and what stands in them.</summary>
+    public IEnumerable<Spot> Rooms => from n in Enumerable.Range(0, _cleared.Length) where _cleared[n] && _placed[n] == Tile.Air select SpotOf(n);
+
+    /// <summary>Whether a square is between its walls, or right up against them.</summary>
+    public bool Holds(Spot at) => Land.Around(at.X - _west) is var c && c >= _firstWall - 1 && c <= _lastWall + 1 && at.Row - _top is var r && r >= Rim - 1 && r <= _tall - Rim;
+
+    private Spot SpotOf(int n) => new(Land.Around(_west + n % _wide), _top + n / _wide);
+
+    /// <summary>What something that no longer stands was like when it did.</summary>
+    public static Building Of(Relic relic, DimensionId id, Func<DimensionId, int, int> surfaceRow)
+    {
+        // It is all one thing however little of it there is, so all there is to do is unroll it.
+        var start = relic.Squares[0].At.X;
+        var pieces = relic.Squares.Where(s => IsPiece(s.Tile)).Select(s => (start + Land.Between(start, s.At.X), s.At.Row, s.Tile)).ToList();
+        return new(id, pieces, [.. relic.Squares.Where(s => !IsPiece(s.Tile)).Select(s => (s.At.X, s.At.Row))], surfaceRow) { Wear = relic.Step, Relic = relic };
+    }
+
+    /// <summary>A post holds a building together, though anyone can walk past it.</summary>
+    internal static bool IsPiece(Tile tile) => tile.IsSolid() || tile == Tile.Trunk;
+
     /// <summary>Finds everything built in one dimension: placed squares that touch or nearly touch are one building.</summary>
     public static IReadOnlyList<Building> FindAll(IEnumerable<(int X, int Row, Tile Tile)> squares, DimensionId id, Func<DimensionId, int, int> surfaceRow)
     {
@@ -55,8 +93,7 @@ internal sealed class Building
         var open = new List<(int X, int Row)>();
         foreach (var (x, row, tile) in squares)
         {
-            // A post holds a building together, though anyone can walk past it.
-            if (!tile.IsSolid() && tile != Tile.Trunk)
+            if (!IsPiece(tile))
             {
                 open.Add((x, row));
                 continue;

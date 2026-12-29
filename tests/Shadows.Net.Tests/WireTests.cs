@@ -126,7 +126,7 @@ public class WireTests
         }, iter: 300);
 
     [Fact]
-    public void Vendors_sealed_cards_and_endings_arrive_as_they_were_sent()
+    public void Vendors_sealed_cards_and_rounds_arrive_as_they_were_sent()
     {
         var stall = new Stall(9, VendorKind.Cryptographer, "Quill", 3, [(new Deal(Tile.Coal, 20, Good.Fiber, 14), 2), (new Deal(Things[^1], 1, Tile.Silver, 300), 0)], (Good.Dust, 3));
         var back = Assert.IsType<Tell.StallIs>(Wire.ReadTell(Wire.Write(new Tell.StallIs(stall)))).Stall!;
@@ -136,11 +136,11 @@ public class WireTests
         var many = stall with { Deals = [.. Enumerable.Repeat(stall.Deals[0], Stall.MostDeals + 1)] };
         Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(new Tell.StallIs(many))));
 
-        foreach (Tell tell in new Tell[] { new Tell.EndingIs(new Ending(Outcome.Won, "ash and birch", 3600.5)), new Tell.BlightIs(Blight.Cleared), new Tell.SealedIs(7, new SealedCard(new Card(Table.Middle, 9, 300), "ash")) })
+        foreach (Tell tell in new Tell[] { new Tell.RoundsAre(new Rounds(4, 2, Outcome.Beaten, "ash, birch")), new Tell.RoundsAre(new Rounds(0, 1, Outcome.Taken, "")), new Tell.BlightIs(new(Blight.Cleared, 0)), new Tell.SealedIs(7, new SealedCard(new Card(Table.Middle, 9, 300), "ash")) })
             Assert.Equal(tell, Wire.ReadTell(Wire.Write(tell)));
-        foreach (Tell tell in new Tell[] { new Tell.EndingIs(new Ending((Outcome)9)), new Tell.BlightIs(double.NaN), new Tell.BlightIs(-1.5), new Tell.SealedIs(7, new SealedCard(new Card(Table.Middle, 5000, 300), "ash")) })
+        foreach (Tell tell in new Tell[] { new Tell.RoundsAre(new Rounds(1, 0, (Outcome)9)), new Tell.RoundsAre(new Rounds(1, -1, Outcome.Beaten)), new Tell.RoundsAre(new Rounds(1, 0)), new Tell.BlightIs(new(double.NaN, 0)), new Tell.BlightIs(new(-1.5, 0)), new Tell.SealedIs(7, new SealedCard(new Card(Table.Middle, 5000, 300), "ash")) })
             Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(tell)));
-        foreach (Ask ask in new Ask[] { new Ask.Hail(12), new Ask.Hail(null), new Ask.Barter(3), new Ask.Seal(200), new Ask.Unseal(Item.Sealed(5)) })
+        foreach (Ask ask in new Ask[] { new Ask.Hail(12), new Ask.Hail(null), new Ask.Barter(3), new Ask.Seal(200), new Ask.Unseal(Item.Sealed(5)), new Ask.Mend(new Spot(4095, 300)) })
             Assert.Equal(ask, Wire.ReadAsk(Wire.Write(ask)));
     }
 
@@ -160,8 +160,10 @@ public class WireTests
     [Fact]
     public void How_far_the_corruption_reaches_arrives_unless_it_is_nowhere_it_could_be()
     {
-        foreach (var reach in new[] { Blight.Cleared, 0, 41.0625, Blight.Most }) Assert.Equal(reach, Assert.IsType<Tell.BlightIs>(Wire.ReadTell(Wire.Write(new Tell.BlightIs(reach)))).Reach);
-        foreach (var reach in new[] { Blight.Cleared - 0.1, Blight.Most + 0.1, double.NaN, double.PositiveInfinity }) Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(new Tell.BlightIs(reach))));
+        foreach (var blight in new BlightState[] { new(Blight.Cleared, 0), new(0, 0), new(41.0625, 50), new(Blight.Most, Blight.Most), new(30, Blight.Most, true, true), new(3, 5, false, true) })
+            Assert.Equal(blight, Assert.IsType<Tell.BlightIs>(Wire.ReadTell(Wire.Write(new Tell.BlightIs(blight)))).Blight);
+        foreach (var blight in new BlightState[] { new(Blight.Cleared - 0.1, 0), new(Blight.Most + 0.1, Blight.Most + 0.1), new(double.NaN, 0), new(double.PositiveInfinity, 9), new(5, 4), new(3, double.NaN), new(30, 30, false, true) })
+            Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(new Tell.BlightIs(blight))));
     }
 
     [Fact]

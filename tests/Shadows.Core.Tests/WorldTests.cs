@@ -45,7 +45,7 @@ public class WorldTests
         var book = new EditBook();
         book.Record(Any.Middle, 5, 300, Tile.Stone);
         var good = book.Pack(Any.Middle);
-        byte[][] bad = [[], good[..^1], [.. good, 0], With(0, 9), With(4, 99), With(8, 200), With(13, 0xFF), With(15, 0xFF), With(16, 200)];
+        byte[][] bad = [[], good[..^1], [.. good, 0], With(0, 9), With(4, 99), With(8, 200), With(13, 0xFF), With(15, 0x7F), With(16, 200), With(17, 1), With(21, 1)];
         var copy = new EditBook();
         Assert.All(bad, b => Assert.False(copy.TryUnpack(Any.Middle, b)));
         Assert.Empty(copy.Touched);
@@ -140,7 +140,7 @@ public class WorldTests
         // One thing in two places, and something there isn't.
         var bad = Bytes(realm);
         // From the end: the belt, the cards after it, and the darkness, the vendors and what became of the ruins after everything.
-        var (wood, other) = (bad.Length - 95 - 56, bad.Length - 93 - 56);
+        var (wood, other) = (bad.Length - 95 - 66, bad.Length - 93 - 66);
         Assert.Equal((byte)Tile.Wood, bad[wood]);
         bad[other] = (byte)Tile.Wood;
         Assert.Throws<InvalidDataException>(() => Back(bad));

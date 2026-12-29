@@ -77,6 +77,7 @@ internal static class Words
         NoticeKind.Blackened => $"The {Piece((Dial)n.A)} here {(IsMany((Dial)n.A) ? "are" : "is")} going black.",
         NoticeKind.Spreading => n.A switch
         {
+            0 => "The darkness has begun to spread again.",
             1 => "The darkness is spreading. It is on more and more of what there is.",
             2 => "The darkness has half of all there is.",
             _ => "There is hardly anywhere left that the darkness hasn't touched.",
@@ -98,6 +99,12 @@ internal static class Words
             _ => "The bandits have had enough, and are gone.",
         },
         NoticeKind.RuinQuiet => "That was the last of the dead in here. They won't get up again.",
+        NoticeKind.TownTaken => "The darkness took the town, and nobody lived through it. It is drawing back now, to begin again.",
+        NoticeKind.HeartBeaten => $"{(n.Who.Length > 0 ? n.Who : "Somebody")} beat the heart of the darkness. It is drawing back everywhere.",
+        NoticeKind.HomeOvertaken => "The darkness has got to your stronghold. What is built there will be the worse for it when this is over, but it can be mended.",
+        NoticeKind.HomeWorn => $"{(n.B == 1 ? "The darkness has worn what you built, though it still stands." : "Some of what you built no longer stands.")} Go to your claim stone and press B to mend it.",
+        NoticeKind.Mended => n.Who.Length > 0 ? $"{n.Who} has mended something on your team's land." : "There it is, as it was built.",
+        NoticeKind.MendLacks => $"That takes {(n.A > 0 ? $"{n.A} more wood" : "")}{(n.A > 0 && n.B > 0 ? " and " : "")}{(n.B > 0 ? $"{n.B} more stone" : "")}. You can carry it, or have it in a chest on this land.",
         NoticeKind.HoldFallen => "Their chief is dead, and the hold has fallen. Nobody will come raiding from here again.",
         NoticeKind.NoFuel => $"The cart hasn't the coal to come. It needs {n.A} more: right click the cart to put it in.",
         NoticeKind.Noticing => (Part)n.A switch
@@ -483,7 +490,7 @@ internal static class Words
 
     public static string About(Mode mode) => mode == Mode.Hardcore
         ? "Hardcore: if you fall, all you carry stays where you fell for anyone to take, and your stronghold can be broken into."
-        : "Normal: if you fall you keep all you carry, and your claim stone protects what you build on its land.";
+        : "Normal: if you fall you keep all you carry, and nobody else can break what you build on your claim stone's land.";
 
     private static Item ItemOf(int code) => Item.TryRead((ushort)code, out var item) ? item : default;
 
@@ -553,10 +560,13 @@ internal static class Words
         "Far off from here, as far as there is, lives the darkness. There's only the one, and it spreads. Grass goes black, then the trees, then the ground under them, with green lightning in it.",
         share < 0.05 ? "They say the darkness is hardly awake yet. I'd use the time, if I were you."
             : share < 0.5 ? "I can feel it, you know. There is less of everything than there was. It's coming this way."
-            : share < 0.85 ? "More than half of all there is has gone black. If it ever has all of this town, that is the end. For everybody."
-            : "Look about you. It's here. Once it has all of this town there's nothing left to save, so if anybody means to stop it, it has to be now.",
+            : share < 0.85 ? "More than half of all there is has gone black. If it ever has all of this town, nobody lives through that. Nobody anywhere."
+            : "Look about you. It's here. Once it has all of this town it kills everybody there is, so if anybody means to stop it, it has to be now.",
         "Where there's little left that isn't black, the land takes the life out of you. It can't stand a lamp, though. Hang one and stay close by it, and you can get your breath back.",
-        "The darkness has a heart. Hurt that, and it draws back everywhere. Stop it, and it's done for good. It's out of reach until it has thrown all the lightning it has. Then it sinks, and that's when you go for it.",
+        "The darkness has a heart. Hurt that, and it draws back everywhere. Beat it, and we're rid of all of it for a while. It's out of reach until it has thrown all the lightning it has. Then it sinks, and that's when you go for it.",
+        "It always goes back to where it came from, whether somebody beats it or it gets what it came for. And then it begins again. My grandmother saw it take this town, and here we are.",
+        "Whatever you've built where the darkness has been is the worse for it. The first time that's soot and cracks. The next, the roof comes down, and after that it's a cave, and then a hill, and in the end there's only grass.",
+        "Nothing you've built is ever lost while you'll still come back for it. Stand by your claim stone, press B, and for some wood and some stone you can have it just as it was.",
         "Two claim stones side by side hold as much as both. Press P and find somebody to team up with. Set yours to the east of theirs and the land grows east, to the west and it grows west.",
         "Dig up grass and you'll find tough stems in it. Wind copper round those and that's wire. It takes a builder to lay it, and a builder to see it.",
         "A builder can hang a platform on a track and ride it, swing a bridge down and turn a gate edge on. Wire them all to one button, or to something that watches for you.",
@@ -603,12 +613,35 @@ internal static class Words
     public static string Of(Deal deal) => $"{Some(deal.Gives, deal.Count)} for {Some(deal.Takes, deal.Price)}";
 
     /// <summary>What happened, in a few words and then in a few more.</summary>
-    public static (string Title, string More) Of(Ending ending) => ending.How == Outcome.Won
-        ? ("The darkness is no more", $"{(string.IsNullOrEmpty(ending.Who) ? "Somebody" : ending.Who)} stopped its heart, and the light is coming back everywhere.")
-        : ("The darkness has the town", "There was nowhere left for it to go, and nobody to stop it.");
+    public static (string Title, string More) Of(Rounds rounds) => rounds.Last == Outcome.Beaten
+        ? ("The heart is beaten", $"{(string.IsNullOrEmpty(rounds.By) ? "Somebody" : rounds.By)} beat the heart of the darkness, and the light is coming back everywhere. What it had already got to is the worse for it, but everything else is as it was. It will be a while before it comes again.")
+        : ("The darkness has the town", "Nobody lived through it, and it has left the worlds in ruins. What people built is still there, though most of it is the worse for it. Now it is drawing back to where it came from, and it will begin again.");
+
+    /// <summary>What has come of the darkness so far.</summary>
+    public static string Past(Rounds rounds) => (rounds.Beaten, rounds.Taken) switch
+    {
+        (0, 0) => "It hasn't had the town yet, and nobody has beaten it.",
+        (0, var taken) => $"It has had the town {Times(taken)}, and nobody has beaten it yet.",
+        (var beaten, 0) => $"It has been beaten {Times(beaten)}, and has never had the town.",
+        var (beaten, taken) => $"It has been beaten {Times(beaten)}, and has had the town {Times(taken)}.",
+    };
+
+    private static string Times(int n) => n switch { 1 => "once", 2 => "twice", _ => $"{n} times" };
+
+    /// <summary>What is left to see of something that wants mending.</summary>
+    public static string Of(Mend mend) => mend.Step switch
+    {
+        1 => "It still stands, with soot on it",
+        2 => "A cave, with timbers in it",
+        3 => "A small cave",
+        _ => "Only a mound",
+    };
+
+    /// <summary>How far off something is, to the east or, if it is less than nothing, to the west.</summary>
+    public static string Off(double squares) => (int)Math.Round(Math.Abs(squares)) is var far && far < 4 ? "right here" : $"{Count(far, "square")} {(squares < 0 ? "west" : "east")}";
 
     /// <summary>How far the darkness has got, as anybody could tell by looking about them.</summary>
-    public static string Dread(double share) => share switch
+    public static string Dread(Blight blight) => blight.IsEbbing ? "It is drawing back to where it came from." : blight.IsCleared ? "There is none of it anywhere, for now." : blight.Share switch
     {
         <= 0.01 => "It has hardly begun.",
         < 0.25 => "It has a little of what there is, a long way from the town.",
@@ -617,9 +650,6 @@ internal static class Words
         < 0.9 => "There is hardly anywhere it hasn't touched.",
         _ => "It is in the town. There isn't much time.",
     };
-
-    /// <summary>So many seconds, as anybody would say it.</summary>
-    public static string Time(double seconds) => (int)(seconds / 60) is var minutes && minutes < 60 ? Count(minutes, "minute") : $"{Count(minutes / 60, "hour")}{(minutes % 60 > 0 ? $" and {Count(minutes % 60, "minute")}" : "")}";
 
     /// <summary>What to hold down to reach a row of the belt.</summary>
     public static string KeyFor(int row) => row switch { 0 => "Shift", 1 => "Ctrl", 2 => "Alt", _ => "" };

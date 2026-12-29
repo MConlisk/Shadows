@@ -56,6 +56,8 @@ public abstract record Ask
     public sealed record Seal(int Which) : Ask;
     /// <summary>Put this sealed card in my deck.</summary>
     public sealed record Unseal(Item Item) : Ask;
+    /// <summary>Put this thing on my land right again. It is known by its first square.</summary>
+    public sealed record Mend(Spot At) : Ask;
 }
 
 /// <summary>Something the host says to a guest.</summary>
@@ -95,12 +97,12 @@ public abstract record Tell
     public sealed record BeltIs(Belt Belt) : Tell;
     /// <summary>Every card you have made. The one of the town goes without saying.</summary>
     public sealed record DeckIs(IReadOnlyList<Card> Taken) : Tell;
-    /// <summary>How far the corruption reaches. Which land that is, everyone can work out for themselves.</summary>
-    public sealed record BlightIs(double Reach) : Tell;
+    /// <summary>How far the corruption reaches, and how far it did. Which land that is, everyone can work out for themselves.</summary>
+    public sealed record BlightIs(BlightState Blight) : Tell;
     /// <summary>These holds have fallen, by the dimension each is in and its first column. Nobody goes raiding from there any more.</summary>
     public sealed record HoldsFell(IReadOnlyCollection<(DimensionId Id, int First)> Holds) : Tell;
-    /// <summary>It is over, and this is how it ended.</summary>
-    public sealed record EndingIs(Ending Ending) : Tell;
+    /// <summary>How often the darkness has come, and what came of it.</summary>
+    public sealed record RoundsAre(Rounds Rounds) : Tell;
     /// <summary>What the vendor you are talking to has, or null if you are talking to none any more.</summary>
     public sealed record StallIs(Stall? Stall) : Tell;
     /// <summary>What is on a sealed card that you have, or can see in the chest you have open.</summary>
@@ -118,7 +120,7 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 16;
+    public const int Protocol = 17;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
@@ -162,6 +164,7 @@ public static class Wire
             case Ask.Barter m: w.Write((byte)26); w.Write((byte)m.Which); break;
             case Ask.Seal m: w.Write((byte)27); w.Write((byte)m.Which); break;
             case Ask.Unseal m: w.Write((byte)28); w.Write(m.Item.Code); break;
+            case Ask.Mend m: w.Write((byte)29); w.Write(m.At.X); w.Write(m.At.Row); break;
             default: throw new ArgumentOutOfRangeException(nameof(ask));
         }
     });
@@ -191,8 +194,8 @@ public static class Wire
             case Tell.MachineGone m: w.Write((byte)19); w.Write(m.Number); break;
             case Tell.BeltIs m: w.Write((byte)20); SavedRealm.WriteBelt(w, m.Belt); break;
             case Tell.DeckIs m: w.Write((byte)21); SavedRealm.WriteCards(w, m.Taken); break;
-            case Tell.BlightIs m: w.Write((byte)22); w.Write(m.Reach); break;
-            case Tell.EndingIs m: w.Write((byte)23); w.Write((byte)m.Ending.How); w.Write(m.Ending.Who); w.Write(m.Ending.Played); break;
+            case Tell.BlightIs m: w.Write((byte)22); SavedRealm.WriteBlight(w, m.Blight); break;
+            case Tell.RoundsAre m: w.Write((byte)23); SavedRealm.WriteRounds(w, m.Rounds); break;
             case Tell.StallIs m: w.Write((byte)24); w.Write(m.Stall is not null); if (m.Stall is { } stall) Put(w, stall); break;
             case Tell.SealedIs m: w.Write((byte)25); SavedRealm.WriteSealed(w, m.Number, m.On); break;
             case Tell.HoldsFell m: w.Write((byte)26); SavedRealm.WriteSites(w, m.Holds); break;
@@ -230,6 +233,7 @@ public static class Wire
         26 => new Ask.Barter(r.ReadByte()),
         27 => new Ask.Seal(r.ReadByte()),
         28 => new Ask.Unseal(Thing(r)),
+        29 => new Ask.Mend(Place(r)),
         _ => throw new InvalidDataException("Nobody asks that."),
     });
 
@@ -256,8 +260,8 @@ public static class Wire
         19 => new Tell.MachineGone(r.ReadInt32()),
         20 => new Tell.BeltIs(SavedRealm.ReadBelt(r)),
         21 => new Tell.DeckIs(SavedRealm.ReadCards(r)),
-        22 => new Tell.BlightIs(r.ReadDouble() is >= Blight.Cleared and <= Blight.Most and var reach ? reach : throw new InvalidDataException("It can't reach that far.")),
-        23 => new Tell.EndingIs(new Ending(One<Outcome>(r), r.ReadString(), Math.Max(0, Real(r.ReadDouble())))),
+        22 => new Tell.BlightIs(SavedRealm.ReadBlight(r)),
+        23 => new Tell.RoundsAre(SavedRealm.ReadRounds(r)),
         24 => new Tell.StallIs(r.ReadBoolean() ? Stocked(r) : null),
         25 => SavedRealm.ReadSealed(r) is var (number, on) ? new Tell.SealedIs(number, on) : null!,
         26 => new Tell.HoldsFell(SavedRealm.ReadSites(r)),

@@ -36,8 +36,9 @@ internal sealed class PlayScreen : IScreen
     private int? _hailed;
     /// <summary>Where in the menu whatever is open was opened from, so that it can be gone back to.</summary>
     private MenuRow? _cameFrom;
-    /// <summary>When the world came to its end, if it has.</summary>
-    private double? _overAt;
+    /// <summary>When a round of the darkness ended, for as long as there is anything of that to be seen, and how.</summary>
+    private (Rounds Rounds, double At)? _turned;
+    private int _round;
     private int _lore;
     /// <summary>A card is to be made of whatever is drawn next, and how many there were before it.</summary>
     private bool _isSnapping;
@@ -69,7 +70,6 @@ internal sealed class PlayScreen : IScreen
         if (_sitting.Guest is not { Journey: { } journey, Lands: { } lands } guest)
             return _shell.Input.Tapped(Keys.Escape) ? new TitleScreen(_shell, _sitting.Leave()) : this;
         if (!_begun) Begin(guest);
-        if (guest.Ending.IsOver) return Conclude(guest, journey);
         Stage.PackPanel.Know(guest.Belt);
         Stage.DeckPanel.Know(c => NameOf(guest, journey, c), guest.Sealed);
         Stage.Menu.Know(new Reading { Quests = guest.Quests, Log = _log, World = AboutWorld(guest, journey), Shows = _shell.Profile.Shows, Waiting = Waiting(guest, journey) });
@@ -105,6 +105,7 @@ internal sealed class PlayScreen : IScreen
             }
             if (_shell.Input.Tapped(Keys.N) && journey.Fallen <= 0 && _isGiven) Snap(guest, journey);
             if (_shell.Input.Tapped(Keys.Z)) guest.PickUp();
+            if (_shell.Input.Tapped(Keys.B) && journey.Fallen <= 0) TryMend(guest, journey);
             if (_shell.Input.Tapped(Keys.G) && IsShutIn(guest, journey)) guest.AskOut();
             if (_shell.Input.Tapped(Keys.F3)) _shell.Profile.Remember(_shell.Profile.Shows.Turn(Shown.Speed));
             Converse(guest, journey, lands.Town);
@@ -141,22 +142,11 @@ internal sealed class PlayScreen : IScreen
         _controls.HoldUp(null);
     }
 
-    /// <summary>The world is over. There is only that to look at, and then to leave.</summary>
-    private IScreen Conclude(Guest guest, Journey journey)
+    /// <summary>Shows them everything there is to mend, if they are at a claim stone of theirs, or puts that away again. Otherwise it says where to go.</summary>
+    private void TryMend(Guest guest, Journey journey)
     {
-        if (_overAt is null)
-        {
-            _overAt = _time;
-            _draft = null;
-            Stage.Creator.Close();
-            PutAway(guest, journey);
-            _controls.HoldUp(null);
-        }
-        guest.Act(new Intent());
-        Notice(guest, journey);
-        var input = _shell.Input;
-        var isDone = input.Tapped(Keys.Escape) || (Finale.IsSaid(_time - _overAt.Value) && (input.Tapped(Keys.Enter) || input.LeftClicked));
-        return isDone ? new TitleScreen(_shell, _sitting.Leave() ?? (_sitting.IsMine ? "That world is over. Play again, and another begins." : "That world is over. Whoever has it can begin another.")) : this;
+        if (Stage.MendPanel.IsOpen || journey.AtStone is not null) Turn(guest, journey, Stage.MendPanel);
+        else Say(Home(guest) is null ? "You have no claim stone standing. What is built on its land can be mended there." : "Go to your claim stone. What is built on its land can be mended there.");
     }
 
     /// <summary>The end of every step: does what the keys say, and hears what came of it.</summary>
@@ -194,22 +184,17 @@ internal sealed class PlayScreen : IScreen
         _frameTime += (dt - _frameTime) * 0.05;
         view.Follow(journey.Body, dt);
         Stage.Pictures.Develop(lands, guest.Claims, _time);
-        var aim = _controls.Aim is { } a && Near(journey, a) && !_controls.Held.Fights && !_isSnapping && _overAt is null ? _controls.Aim : null;
+        var aim = _controls.Aim is { } a && Near(journey, a) && !_controls.Held.Fights && !_isSnapping ? _controls.Aim : null;
         // Before a claim stone is set down, what it would do can be seen.
         var claim = aim is { } set && _want.Holding == Tile.ClaimStone ? journey.ForeseeClaim(set) : null;
         Stage.Scene.Draw(Stage.Frame, view, new Sights(journey, guest.Claims, lands, [.. journey.InSight(guest.Others)], aim,
             journey.Swing < 1 ? (_swingWay, (float)journey.Swing) : null, Ready(guest.Quests, journey),
             _talking is null && journey.Fallen <= 0 ? lands.Town.Beside(journey.Here, journey.Body.X, journey.Body.Feet)?.Trade : null, _time - _hurtAt < 0.14, _time, claim?.Land,
             aim is { } on && !_want.Down && journey.WouldRide(on, _want.Holding), Seen: _sitting.Seen, Heart: guest.Heart,
-            Vendor: Stage.VendorPanel.IsOpen || _talking is not null ? null : VendorNear(guest, journey)?.Id, HasNames: _shell.Profile.Shows[Shown.Names], HasKeys: _shell.Profile.Shows[Shown.Keys] && _overAt is null,
+            Vendor: Stage.VendorPanel.IsOpen || _talking is not null ? null : VendorNear(guest, journey)?.Id, HasNames: _shell.Profile.Shows[Shown.Names], HasKeys: _shell.Profile.Shows[Shown.Keys],
             Flights: [.. guest.Flights], Snares: guest.Snares));
         if (_isSnapping) Photograph(journey);
 
-        if (_overAt is { } over)
-        {
-            Stage.Finale.Draw(view, guest.Ending, _time - over, AboutEnd(guest, journey));
-            return;
-        }
         var card = journey.Deck[_controls.Card];
         Stage.Hud.Draw(journey, view, new HudState
         {
@@ -218,10 +203,11 @@ internal sealed class PlayScreen : IScreen
             Flying = _snapped is var (picture, from, at) && (_time - at) / FlyTime is < 1 and var share ? (picture, from, (float)share) : null,
             Talk = _talking is { } trade ? Conversation(trade, guest, lands.Town) : null,
             Said = [.. _said.TakeLast(12).Select(s => (s.Who, s.Words, _draft is not null ? 1f : (float)Math.Clamp(SaidTime - (_time - s.At), 0, 1))).Where(s => s.Item3 > 0)],
-            Draft = _draft, Waiting = Waiting(guest, journey), FelledBy = _felledBy, HasHome = Home(guest) is not null, Where = WhereIs(guest, journey),
+            Draft = _draft, Waiting = Waiting(guest, journey), CanMend = journey.AtStone is { } mine && Mend.IsAnyOn(mine, lands), FelledBy = _felledBy, HasHome = Home(guest) is not null, Where = WhereIs(guest, journey),
             Message = claim is var (outcome, land) ? (Words.Foreseen(outcome, land, guest.Named), 1) : _message is { } words ? (words, (float)Math.Clamp(_messageLeft / 0.6, 0, 1)) : AboutWire(journey, aim) is { } wire ? (wire, 1) : null,
             Speed = $"{1 / _frameTime:0} frames a second. Column {journey.Body.Column}, row {journey.Body.Feet:0}. Put right {guest.Corrections} times.",
         }, Stage.Scene.PaletteAt(journey.Body.Column), dt);
+        if (_turned is var (rounds, since) && !Finale.IsDone(_time - since)) Stage.Finale.Draw(view, rounds, _time - since);
     }
 
     public void Dispose() => _sitting.Dispose();
@@ -231,6 +217,7 @@ internal sealed class PlayScreen : IScreen
         _begun = true;
         _isNew = Home(guest) is null && guest.Quests is { Finished: 0, Taken.Count: 0 };
         _healthBefore = guest.Journey!.Health;
+        _round = guest.Rounds.Now;
         foreach (var panel in Stage.Panels) panel.Close();
         Stage.Pictures.Open(_sitting.CardsPath);
         Stage.DeckPanel.Show(0);
@@ -250,7 +237,7 @@ internal sealed class PlayScreen : IScreen
             (mode, $"{char.ToUpperInvariant(words[0])}{words[1..]}"),
             ("Seed", $"{guest.Lands!.Seed}. A world begun from the same number has the same land."),
             ("Here", $"{WhereIs(guest, journey)}."),
-            ("Darkness", Words.Dread(guest.Lands.Blight.Share)),
+            ("Darkness", $"{Words.Dread(guest.Lands.Blight)} {Words.Past(guest.Rounds)}"),
         ];
         if (_sitting.Port is not { } port) return about;
         var ending = port == Door.UsualPort ? "" : $":{port}";
@@ -269,14 +256,6 @@ internal sealed class PlayScreen : IScreen
         if (journey.Ground is { IsCommon: true }) return place;
         var whose = journey.Ground is not { } land ? "nobody's land" : !journey.IsTheirs(land) ? $"{Words.Whose(land)} land" : land.Claims.Count == 1 && land.Of(journey.Name) is not null ? "your land" : "your team's land";
         return $"{place}, {Words.Whereabouts(journey.Here)}, {whose}";
-    }
-
-    private List<string> AboutEnd(Guest guest, Journey journey)
-    {
-        var you = journey.Character;
-        List<string> notes = [$"This world was played for {Words.Time(guest.Ending.Played)}."];
-        if (you.Class != CharacterClass.None) notes.Add($"You were a {Words.Of(you.Class)}, level {you.Level}, and did {Words.Count(guest.Quests.Finished, "job")}.");
-        return notes;
     }
 
     /// <summary>Somebody they could team up with, who has asked.</summary>
@@ -327,6 +306,7 @@ internal sealed class PlayScreen : IScreen
             PutAway(guest, journey);
             guest.Open(spot);
         }
+        else if (journey.TileAt(spot.X, spot.Row) == Tile.ClaimStone && land is not null && journey.IsTheirs(land)) TryMend(guest, journey);
         else if (journey.CanWork(spot)) guest.Work(spot);
         else if (journey.StoreAt(spot) is not null && land is not null) Say(Words.Shut(land, guest.Mode));
         else if (part.IsGenerator()) Say(Running(journey, spot, part));
@@ -380,6 +360,16 @@ internal sealed class PlayScreen : IScreen
             var order = workshop.Step(_shell.Input, Stage.View, journey);
             if (order.Upgrade is { } station) guest.Upgrade(station);
             if (order.Make is { } recipe) for (var n = 0; n < order.Times; n++) guest.Make(recipe);
+        }
+        else if (panel is MendPanel mending)
+        {
+            if (journey.AtStone is not { } land)
+            {
+                mending.Close();
+                return;
+            }
+            mending.Know(Mend.On(land, guest.Lands!));
+            if (mending.Step(_shell.Input, Stage.View) is { } mend) guest.Mend(mend.At);
         }
         else if (panel is TeamPanel team)
         {
@@ -531,11 +521,14 @@ internal sealed class PlayScreen : IScreen
     private void Notice(Guest guest, Journey journey)
     {
         while (guest.TryGetSaying(out var said)) Hear(said.Who, said.Words);
+        if (guest.Rounds.Now != _round) (_round, _turned) = (guest.Rounds.Now, (guest.Rounds, _time));
         var told = new List<string>();
         while (guest.TryGetNotice(out var notice))
         {
             var words = Words.Of(notice, guest.Named);
             if (notice.Kind == NoticeKind.Fell) _felledBy = words;
+            // That is worth more than a line at the bottom, but it can be read again with the rest.
+            else if (notice.Kind is NoticeKind.TownTaken or NoticeKind.HeartBeaten) Remember("", words);
             else if (told.LastOrDefault() != words) told.Add(words);
         }
         if (told.Count > 0) Say(string.Join(' ', told));

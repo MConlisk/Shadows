@@ -46,6 +46,8 @@ internal sealed record HudState
     public (string Words, float Fade)? Message { get; init; }
     /// <summary>Someone who would like to be in a team with you, and is waiting to hear.</summary>
     public string? Waiting { get; init; }
+    /// <summary>They are where they can mend something of theirs, and there is something to mend.</summary>
+    public bool CanMend { get; init; }
     public string? FelledBy { get; init; }
     /// <summary>Whether they have somewhere of their own to wake.</summary>
     public bool HasHome { get; init; }
@@ -234,6 +236,7 @@ internal sealed class Hud(SpriteBatch batch, Sheet sheet, Pen pen, Cards cards)
     {
         var (you, y) = (journey.Character, 6);
         if (s.Waiting is { } who) Say($"P  {who} wants to team up", Pen.Good);
+        if (s.CanMend) Say("B  mend what the darkness has worn", Pen.Good);
         if (you.Class == CharacterClass.None) Say("K  choose what you are", Pen.Lit);
         else if (Character.Attributes.Any(you.CanRaise)) Say($"K  {Words.Count(you.Unspent, "point")} to spend", Pen.Lit);
 

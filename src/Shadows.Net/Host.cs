@@ -40,6 +40,8 @@ public sealed class Host : IDisposable
     private readonly List<Session> _sessions = [];
     private readonly System.Collections.Concurrent.ConcurrentQueue<ILink> _arriving = new();
     private long _tick;
+    /// <summary>The round of the darkness it was when that was last looked at. One can end in the middle of somebody's turn.</summary>
+    private int _round;
 
     private sealed class Session(ILink link, bool owner, long since)
     {
@@ -59,8 +61,8 @@ public sealed class Host : IDisposable
         public int QuestsSent { get; set; } = -1;
         public int CharacterSent { get; set; } = -1;
         public int DeckSent { get; set; } = -1;
-        public double BlightSent { get; set; } = double.NaN;
-        public Ending EndingSent { get; set; }
+        public BlightState BlightSent { get; set; } = new(double.NaN, 0);
+        public Rounds RoundsSent { get; set; }
         public (Vendor? Who, int Changes, int Stays) StallSent { get; set; }
         /// <summary>What they have been told is on each sealed card they have had or seen.</summary>
         public Dictionary<int, SealedCard> Sealed { get; } = [];
@@ -77,7 +79,7 @@ public sealed class Host : IDisposable
     public Host(Realm realm, HostRules? rules = null)
     {
         ArgumentNullException.ThrowIfNull(realm);
-        (Realm, _rules) = (realm, rules ?? new HostRules());
+        (Realm, _rules, _round) = (realm, rules ?? new HostRules(), realm.Rounds.Now);
         realm.Told += (who, notice) => _sessions.Find(s => s.Traveller == who)?.Send(new Tell.Told(notice));
         realm.Lands.Changed += (id, x, row, tile) => Spread(id, s => s.Send(new Tell.Edit(id, x, row, tile)));
         realm.Lands.Fitted += (id, x, row, fitting) => Spread(id, s => s.Send(new Tell.Fit(id, x, row, fitting)));
@@ -87,6 +89,10 @@ public sealed class Host : IDisposable
             s.Followed.Remove(machine.Number);
             s.Send(new Tell.MachineGone(machine.Number));
         });
+        realm.Lands.Overhauled += id =>
+        {
+            foreach (var s in _sessions) if (s.Known.Contains(id)) ShareAgain(s, id);
+        };
         realm.Lands.Sites.Fell += hold =>
         {
             foreach (var s in _sessions) if (s.Traveller is not null) s.Send(new Tell.HoldsFell([hold.Key]));
@@ -125,9 +131,12 @@ public sealed class Host : IDisposable
         while (_arriving.TryDequeue(out var link)) Welcome(link, owner: false);
         foreach (var s in _sessions.ToArray()) Hear(s);
         foreach (var s in _sessions) if (s.Traveller is { } t) Play(s, t);
-        var wasOver = Realm.Ending.IsOver;
         Realm.Step();
-        if (!wasOver && Realm.Ending is { IsOver: true } ending) Logged?.Invoke(ending.How == Outcome.Won ? $"The world is over: {ending.Who} stopped the darkness." : "The world is over: the darkness has the town.");
+        if (Realm.Rounds is var rounds && rounds.Now != _round)
+        {
+            _round = rounds.Now;
+            Logged?.Invoke(rounds.Last == Outcome.Beaten ? $"{rounds.By} beat the heart of the darkness, and it is drawing back." : "The darkness took the town, and is drawing back.");
+        }
         foreach (var s in _sessions) if (s.Traveller is { } t) Inform(s, t);
         foreach (var s in _sessions.Where(s => !s.Link.IsOpen).ToArray()) PartFrom(s);
     }
@@ -254,6 +263,7 @@ public sealed class Host : IDisposable
             case Ask.Barter barter: Realm.Barter(t, barter.Which); break;
             case Ask.Seal seal: Realm.Seal(t, seal.Which); break;
             case Ask.Unseal unseal: Realm.Unseal(t, unseal.Item); break;
+            case Ask.Mend mend: Realm.Mend(t, mend.At); break;
             case Ask.Say say when _tick - s.LastSpoke > 20:
                 var words = new string([.. say.Words.Where(c => !char.IsControl(c)).Take(Wire.LongestSaying)]).Trim();
                 if (words.Length == 0) break;
@@ -315,16 +325,16 @@ public sealed class Host : IDisposable
             s.StallSent = stall;
             s.Send(new Tell.StallIs(t.Hailed?.Stall));
         }
-        if (s.EndingSent != Realm.Ending)
+        if (s.RoundsSent != Realm.Rounds)
         {
-            s.EndingSent = Realm.Ending;
-            s.Send(new Tell.EndingIs(Realm.Ending));
+            s.RoundsSent = Realm.Rounds;
+            s.Send(new Tell.RoundsAre(Realm.Rounds));
         }
         if (!s.IsOwner && _tick % Beat != 0) return;
-        if (Realm.Lands.Blight.Reach is var reach && !(Math.Abs(reach - s.BlightSent) < Creep))
+        if (Realm.Lands.Blight.State is var blight && !(Math.Abs(blight.Reach - s.BlightSent.Reach) < Creep && (blight.IsEbbing, blight.IsWaste) == (s.BlightSent.IsEbbing, s.BlightSent.IsWaste)))
         {
-            s.BlightSent = reach;
-            s.Send(new Tell.BlightIs(reach));
+            s.BlightSent = blight;
+            s.Send(new Tell.BlightIs(blight));
         }
         s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, Realm.HeartNear(t), Moved(s, t), [.. Realm.Around(t).Take(Wire.MostAtOnce)],
             [.. Realm.FlightsAround(t).Take(Wire.MostAtOnce)], [.. Realm.SnaresAround(t).Take(Wire.MostAtOnce)]));
@@ -396,6 +406,15 @@ public sealed class Host : IDisposable
         s.Send(new Tell.Page(id, Realm.Edits.Pack(id)));
         foreach (var land in Realm.Claims.Strongholds) if (land.Dimension == id) s.Send(new Tell.LandIs(land));
         Follow(s, Realm.Lands.Machines.In(id));
+    }
+
+    /// <summary>Tells a guest all about a dimension from the beginning, because too much of it is not what it was.</summary>
+    private void ShareAgain(Session s, DimensionId id)
+    {
+        s.Known.Remove(id);
+        foreach (var number in s.Followed.Keys.Where(n => Realm.Lands.Machines[n] is not { } machine || machine.Dimension == id).ToArray()) s.Followed.Remove(number);
+        s.Send(new Tell.Forget(id));
+        Share(s, id);
     }
 
     /// <summary>Tells a guest of machines, as many to a message as it may hold: one apiece, and a place full of them would be more messages than a link lets wait.</summary>

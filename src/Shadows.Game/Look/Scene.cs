@@ -378,6 +378,12 @@ internal sealed class Scene : IDisposable
                     else _blocks.Draw(tile, roll, x, p, MiddleOf(view, x, row), new Pose(), isDeep: depth > 270);
                     break;
             }
+            // The corruption has been here, and it hasn't been seen to since.
+            if (column.IsWorn(row) && tile != Tile.Air)
+            {
+                _batch.Draw(_sheet.Texture, new Rectangle(x * U - view.Corner.X, row * U - view.Corner.Y, U, U), Sheet.White, new Color(12, 6, 18) * (0.2f + 0.16f * Noise.Unit(11, at, row)));
+                if ((roll >> 9) % 3 > 0) Put(view, Sheet.Cracks((roll >> 5 & 3) / 4.0), x, row, Color.White * 0.62f);
+            }
             if (!tile.IsSolid()) continue;
             // An edge wherever land meets open space: lit above, dark below and beside.
             var (px, py) = (x * U - view.Corner.X, row * U - view.Corner.Y);

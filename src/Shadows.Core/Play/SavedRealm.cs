@@ -10,7 +10,7 @@ public static class SavedRealm
     /// <summary>"SHW". The byte after it is the version.</summary>
     private const uint Mark = 0x574853;
     /// <summary>Goes up whenever what a save holds changes. No other version is read: see rule 1 in CLAUDE.md.</summary>
-    private const uint Version = 65;
+    private const uint Version = 66;
     private const int Most = 1 << 24;
 
     public static void Write(Stream to, Realm realm)
@@ -22,9 +22,7 @@ public static class SavedRealm
         w.Write(realm.Seed);
         w.Write((byte)realm.Mode);
         w.Write(realm.Played);
-        w.Write((byte)realm.Ending.How);
-        w.Write(realm.Ending.Who ?? "");
-        w.Write(realm.Ending.Played);
+        WriteRounds(w, realm.Rounds);
         w.Write(realm.Sealed.All.Count);
         foreach (var (number, on) in realm.Sealed.All) WriteSealed(w, number, on);
         w.Write(realm.Claims.Strongholds.Count());
@@ -46,6 +44,12 @@ public static class SavedRealm
         // One on its way along a track is kept as if it had stopped at the last square it passed.
         w.Write(realm.Lands.Machines.All.Count);
         foreach (var machine in realm.Lands.Machines.All) WriteMachine(w, machine, machine.RunsOnTrack ? machine.Motion.Stopped : machine.Motion);
+        // And one that ran on what no longer stands is kept with what is left of that.
+        foreach (var relic in realm.Edits.Touched.SelectMany(realm.Edits.RelicsIn))
+        {
+            w.Write(relic.Machines.Count);
+            foreach (var machine in relic.Machines) WriteMachine(w, machine, machine.Motion);
+        }
         var everybody = realm.Everybody().ToArray();
         w.Write(everybody.Length);
         foreach (var r in everybody)
@@ -84,7 +88,7 @@ public static class SavedRealm
         }
         w.Write(realm.World);
         var darkness = realm.DarknessKept;
-        w.Write(darkness.Reach);
+        WriteBlight(w, darkness.Blight);
         w.Write(darkness.Health);
         var vendors = realm.Wanderers.State;
         w.Write(vendors.Visits);
@@ -143,8 +147,8 @@ public static class SavedRealm
             var mode = (Mode)r.ReadByte();
             Demand(Enum.IsDefined(mode), "The save is damaged.");
             var played = r.ReadDouble();
-            var ending = new Ending((Outcome)r.ReadByte(), r.ReadString(), r.ReadDouble());
-            Demand(played is >= 0 and < 1e12 && ending.IsSound, "The save is damaged.");
+            var rounds = ReadRounds(r);
+            Demand(played is >= 0 and < 1e12, "The save is damaged.");
             var cards = new List<(int Number, SealedCard On)>();
             for (var n = Count(r); n > 0; n--) cards.Add(ReadSealed(r));
 
@@ -152,14 +156,15 @@ public static class SavedRealm
             for (var n = Count(r); n > 0; n--) Demand(claims.Restore(ReadStronghold(r)), "Two claims conflict.");
             for (var n = Count(r); n > 0; n--) Demand(claims.RestoreReach(r.ReadString(), r.ReadInt32()), "A player's reach is damaged.");
 
-            var edits = new EditBook();
+            var (edits, touched) = (new EditBook(), new List<DimensionId>());
             for (var n = Count(r); n > 0; n--)
             {
                 var id = Id(r);
+                touched.Add(id);
                 Demand(edits.TryUnpack(id, r.ReadBytes(Count(r))), "The changes to a dimension are damaged.");
             }
 
-            var realm = new Realm(seed, edits, claims, roomy, mode: mode, played: played) { Ending = ending };
+            var realm = new Realm(seed, edits, claims, roomy, mode: mode, played: played) { Rounds = rounds };
             foreach (var (number, on) in cards) Demand(realm.Sealed.Restore(number, on), "A sealed card is damaged.");
             void Check(IEnumerable<(Item Item, int Count)> holds) => Demand(holds.All(h => h.Item.AsSealed is null || realm.Sealed[h.Item] is not null), "There is nothing on a sealed card.");
             var filled = new HashSet<(DimensionId, Spot)>();
@@ -171,6 +176,15 @@ public static class SavedRealm
                 Demand((kept.IsSettled || !kept.RunsOnTrack) && kept.Pieces.Keys.All(p => kept.SquareOf(p, layout) is { Row: > 0 and < Column.Height } at && (!kept.IsShown || filled.Add((kept.Dimension, Track.Folded(at))))), "Two things that move are in one place.");
                 realm.Lands.Put(kept);
             }
+            foreach (var id in touched)
+                foreach (var relic in edits.RelicsIn(id))
+                {
+                    var ran = new Machine[Math.Min(Count(r), relic.Fittings.Count + 1)];
+                    for (var n = 0; n < ran.Length; n++) ran[n] = ReadMachine(r, 0);
+                    Demand(ran.Length <= relic.Fittings.Count && Array.TrueForAll(ran, m => m.Dimension == id && (m.IsSettled || !m.RunsOnTrack) && relic.Fittings.Any(f => f.At == m.Motion.At && f.Fitting.Part == Machine.PartFor(m.Kind))),
+                        "Something that moved had nothing to hang from.");
+                    relic.Machines = ran;
+                }
             for (var n = Count(r); n > 0; n--)
             {
                 var (key, name, here, x, feet) = (r.ReadString(), r.ReadString(), Id(r), r.ReadDouble(), r.ReadDouble());
@@ -220,7 +234,7 @@ public static class SavedRealm
             }
             Demand(claims.Strongholds.All(l => l.Claims.All(c => claims.Teams.AreTogether(c.Holder, l.Claims[0].Holder))), "A stronghold is held by people who aren't together.");
             realm.World = r.ReadUInt64();
-            var darkness = new DarknessState(r.ReadDouble(), r.ReadDouble());
+            var darkness = new DarknessState(ReadBlight(r), r.ReadDouble());
             Demand(darkness.IsSound, "The darkness is damaged.");
             realm.DarknessKept = darkness;
             var (visits, looks, passing) = (r.ReadInt32(), r.ReadInt32(), r.ReadDouble());
@@ -245,6 +259,36 @@ public static class SavedRealm
         {
             throw new InvalidDataException("The save ends early or is damaged.", e);
         }
+    }
+
+    internal static void WriteRounds(BinaryWriter w, Rounds rounds)
+    {
+        w.Write(rounds.Beaten);
+        w.Write(rounds.Taken);
+        w.Write((byte)rounds.Last);
+        w.Write(rounds.By ?? "");
+    }
+
+    internal static Rounds ReadRounds(BinaryReader r)
+    {
+        var rounds = new Rounds(r.ReadInt32(), r.ReadInt32(), (Outcome)r.ReadByte(), r.ReadString());
+        Demand(rounds.IsSound, "The rounds of the darkness are damaged.");
+        return rounds;
+    }
+
+    internal static void WriteBlight(BinaryWriter w, BlightState blight)
+    {
+        w.Write(blight.Reach);
+        w.Write(blight.Peak);
+        w.Write(blight.IsEbbing);
+        w.Write(blight.IsWaste);
+    }
+
+    internal static BlightState ReadBlight(BinaryReader r)
+    {
+        var blight = new BlightState(r.ReadDouble(), r.ReadDouble(), r.ReadBoolean(), r.ReadBoolean());
+        Demand(blight.IsSound, "The corruption is damaged.");
+        return blight;
     }
 
     internal static void WriteSites(BinaryWriter w, IReadOnlyCollection<(DimensionId Id, int First)> sites)

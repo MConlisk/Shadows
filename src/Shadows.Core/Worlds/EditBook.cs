@@ -18,6 +18,15 @@ public sealed class EditBook
     {
         public Dictionary<int, Dictionary<int, Tile>> Tiles { get; } = [];
         public Dictionary<int, Dictionary<int, Fitting>> Fittings { get; } = [];
+        /// <summary>Squares that the corruption has had once already, by column.</summary>
+        public Dictionary<int, HashSet<int>> Worn { get; } = [];
+        /// <summary>Whatever it has had more often than that.</summary>
+        public List<Relic> Relics { get; } = [];
+
+        public void Renew(int x, int row)
+        {
+            if (Worn.TryGetValue(x, out var column) && column.Remove(row) && column.Count == 0) Worn.Remove(x);
+        }
     }
 
     private readonly Dictionary<DimensionId, Page> _pages = [];
@@ -37,6 +46,54 @@ public sealed class EditBook
         var page = Open(id, x);
         if (!page.Tiles.TryGetValue(x, out var column)) page.Tiles[x] = column = [];
         column[row] = tile;
+        // Whatever it was before, this is new.
+        page.Renew(x, row);
+    }
+
+    /// <summary>Lets a square be as the land made it.</summary>
+    internal void Clear(DimensionId id, Spot at)
+    {
+        var x = Land.Around(at.X);
+        if (!_pages.TryGetValue(id, out var page) || !page.Tiles.TryGetValue(x, out var column) || !column.Remove(at.Row)) return;
+        Changes++;
+        if (column.Count == 0) page.Tiles.Remove(x);
+        page.Renew(x, at.Row);
+    }
+
+    /// <summary>The corruption has had what stands in a square.</summary>
+    internal void Wear(DimensionId id, Spot at)
+    {
+        if (At(id, at.X, at.Row) is null) return;
+        var page = Open(id, Land.Around(at.X));
+        if (!page.Worn.TryGetValue(Land.Around(at.X), out var column)) page.Worn[Land.Around(at.X)] = column = [];
+        column.Add(at.Row);
+    }
+
+    /// <summary>Somebody has put a square right again.</summary>
+    internal void Renew(DimensionId id, Spot at)
+    {
+        Changes++;
+        if (_pages.TryGetValue(id, out var page)) page.Renew(Land.Around(at.X), at.Row);
+    }
+
+    internal bool HasWorn(DimensionId id) => _pages.TryGetValue(id, out var page) && page.Worn.Count > 0;
+
+    internal bool IsWorn(DimensionId id, int x, int row) => _pages.TryGetValue(id, out var page) && page.Worn.TryGetValue(Land.Around(x), out var column) && column.Contains(row);
+
+    /// <summary>What is left of everything here that no longer stands.</summary>
+    internal IReadOnlyList<Relic> RelicsIn(DimensionId id) => _pages.TryGetValue(id, out var page) ? page.Relics : [];
+
+    internal void Add(DimensionId id, Relic relic)
+    {
+        // Both ends of it may be on stretches where nothing else is.
+        foreach (var x in relic.Squares.Select(s => s.At.X / Stretch).Distinct()) Open(id, x * Stretch);
+        _pages[id].Relics.Add(relic);
+    }
+
+    internal void Remove(DimensionId id, Relic relic)
+    {
+        Changes++;
+        if (_pages.TryGetValue(id, out var page)) page.Relics.Remove(relic);
     }
 
     /// <summary>Puts something on the wall of a square, or takes the last of it away.</summary>
@@ -87,6 +144,7 @@ public sealed class EditBook
     {
         if (!_pages.TryGetValue(column.Dimension, out var page)) return;
         if (page.Tiles.TryGetValue(column.X, out var changes)) foreach (var (row, tile) in changes) column.SetPlaced(row, tile);
+        if (page.Worn.TryGetValue(column.X, out var worn)) foreach (var row in worn) column.SetWorn(row);
         if (page.Fittings.TryGetValue(column.X, out var fittings)) foreach (var (row, fitting) in fittings) column.Fit(row, fitting);
     }
 
@@ -106,27 +164,34 @@ public sealed class EditBook
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, Column.Height);
     }
 
-    private const int HeaderSize = 12;
+    private const int HeaderSize = 8;
     private const int EntrySize = 5;
+    /// <summary>Set in the row of a square that is worn.</summary>
+    private const int Worn = 0x8000;
     private const uint Mark = 0x57444853; // "SHDW"
 
     /// <summary>
-    /// One dimension's changes as bytes, for a file or a network message. What is on the walls comes after everything
-    /// else, with how many of those there are first, and is left out if there is none.
+    /// One dimension's changes as bytes, for a file or a network message: every square first, then what is on the walls, and
+    /// then what is left of whatever has worn down. Machines that ran on any of that are left out.
     /// </summary>
     public byte[] Pack(DimensionId id)
     {
-        var changes = In(id).OrderBy(e => (e.X, e.Row)).Select(e => (e.X, e.Row, (byte)e.Tile)).ToArray();
+        var changes = In(id).OrderBy(e => (e.X, e.Row)).Select(e => (e.X, e.Row | (IsWorn(id, e.X, e.Row) ? Worn : 0), (byte)e.Tile)).ToArray();
         var fittings = FittingsIn(id).OrderBy(e => (e.X, e.Row)).Select(e => (e.X, e.Row, e.Fitting.Code)).ToArray();
-        var bytes = new byte[HeaderSize + changes.Length * EntrySize + (fittings.Length == 0 ? 0 : 4 + fittings.Length * EntrySize)];
+        var relics = RelicsIn(id);
+        var bytes = new byte[HeaderSize + 12 + (changes.Length + fittings.Length + relics.Sum(r => r.Squares.Count + r.Fittings.Count)) * EntrySize + relics.Count * 9];
         var span = bytes.AsSpan();
         BinaryPrimitives.WriteUInt32LittleEndian(span, Mark);
         BinaryPrimitives.WriteInt32LittleEndian(span[4..], Land.Version);
-        BinaryPrimitives.WriteInt32LittleEndian(span[8..], changes.Length);
-        span = WriteEntries(span[HeaderSize..], changes);
-        if (fittings.Length == 0) return bytes;
-        BinaryPrimitives.WriteInt32LittleEndian(span, fittings.Length);
-        WriteEntries(span[4..], fittings);
+        span = WriteEntries(WriteEntries(span[8..], changes), fittings);
+        BinaryPrimitives.WriteInt32LittleEndian(span, relics.Count);
+        span = span[4..];
+        foreach (var relic in relics)
+        {
+            span[0] = (byte)relic.Step;
+            span = WriteEntries(span[1..], [.. relic.Squares.Select(s => (s.At.X, s.At.Row, (byte)s.Tile))]);
+            span = WriteEntries(span, [.. relic.Fittings.Select(f => (f.At.X, f.At.Row, f.Fitting.Code))]);
+        }
         return bytes;
     }
 
@@ -137,17 +202,39 @@ public sealed class EditBook
         if (bytes.Length < HeaderSize || BinaryPrimitives.ReadUInt32LittleEndian(bytes) != Mark) return false;
         if (BinaryPrimitives.ReadInt32LittleEndian(bytes[4..]) != Land.Version) return false;
         bytes = bytes[8..];
-        if (!TryReadEntries(ref bytes, code => Enum.IsDefined((Tile)code), out var changes)) return false;
-        List<(int X, int Row, byte Code)> fittings = [];
-        if (bytes.Length > 0 && (!TryReadEntries(ref bytes, code => new Fitting(code).IsSound, out fittings) || fittings.Count == 0 || bytes.Length > 0)) return false;
+        if (!TryReadEntries(ref bytes, IsTile, out var changes, canBeWorn: true) || !TryReadEntries(ref bytes, IsFitting, out var fittings)) return false;
+        if (bytes.Length < 4 || BinaryPrimitives.ReadInt32LittleEndian(bytes) is var count && (count < 0 || count > bytes.Length)) return false;
+        var relics = new List<Relic>();
+        for (bytes = bytes[4..]; relics.Count < count;)
+        {
+            if (bytes.Length == 0) return false;
+            var step = bytes[0];
+            bytes = bytes[1..];
+            if (!TryReadEntries(ref bytes, IsTile, out var squares) || !TryReadEntries(ref bytes, IsFitting, out var walls)) return false;
+            var relic = new Relic(step, [.. squares.Select(s => (new Spot(s.X, s.Row), (Tile)s.Code))], [.. walls.Select(f => (new Spot(f.X, f.Row), new Fitting(f.Code)))]);
+            if (!relic.IsSound) return false;
+            relics.Add(relic);
+        }
+        if (bytes.Length > 0) return false;
 
-        foreach (var (x, row, code) in changes) Record(id, x, row, (Tile)code);
+        foreach (var (x, row, code) in changes)
+        {
+            Record(id, x, row & ~Worn, (Tile)code);
+            if ((row & Worn) != 0) Wear(id, new(x, row & ~Worn));
+        }
         foreach (var (x, row, code) in fittings) Fit(id, x, row, new Fitting(code));
+        foreach (var relic in relics) Add(id, relic);
         return true;
+
+        static bool IsTile(byte code) => Enum.IsDefined((Tile)code);
+        static bool IsFitting(byte code) => new Fitting(code).IsSound;
     }
 
-    private static Span<byte> WriteEntries(Span<byte> to, ReadOnlySpan<(int X, int Row, byte Code)> entries)
+    /// <summary>How many there are, and then each.</summary>
+    private static Span<byte> WriteEntries(Span<byte> to, IReadOnlyCollection<(int X, int Row, byte Code)> entries)
     {
+        BinaryPrimitives.WriteInt32LittleEndian(to, entries.Count);
+        to = to[4..];
         foreach (var (x, row, code) in entries)
         {
             BinaryPrimitives.WriteUInt16LittleEndian(to, (ushort)x);
@@ -158,7 +245,7 @@ public sealed class EditBook
         return to;
     }
 
-    private static bool TryReadEntries(ref ReadOnlySpan<byte> from, Func<byte, bool> isSound, out List<(int X, int Row, byte Code)> entries)
+    private static bool TryReadEntries(ref ReadOnlySpan<byte> from, Func<byte, bool> isSound, out List<(int X, int Row, byte Code)> entries, bool canBeWorn = false)
     {
         entries = [];
         if (from.Length < 4 || BinaryPrimitives.ReadInt32LittleEndian(from) is var count && (count < 0 || (from.Length - 4) / EntrySize < count)) return false;
@@ -166,7 +253,7 @@ public sealed class EditBook
         for (from = from[4..]; entries.Count < count; from = from[EntrySize..])
         {
             var (x, row) = (BinaryPrimitives.ReadUInt16LittleEndian(from), BinaryPrimitives.ReadUInt16LittleEndian(from[2..]));
-            if (x >= Land.Width || row >= Column.Height || !isSound(from[4])) return false;
+            if (x >= Land.Width || (canBeWorn ? row & ~Worn : row) >= Column.Height || !isSound(from[4])) return false;
             entries.Add((x, row, from[4]));
         }
         return true;

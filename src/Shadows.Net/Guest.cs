@@ -67,8 +67,8 @@ public sealed class Guest : IDisposable
     public GuestState State { get; private set; }
     /// <summary>Why you are no longer there, once you aren't.</summary>
     public string? Parting { get; private set; }
-    /// <summary>How the world ended, if it has. You can still look at it, but nothing happens there any more.</summary>
-    public Ending Ending { get; private set; }
+    /// <summary>How often the darkness has come to this world, and what came of it.</summary>
+    public Rounds Rounds { get; private set; }
     /// <summary>What the vendor you are talking to has. Null until they have answered, and once there is nobody to talk to.</summary>
     public Stall? Stall { get; private set; }
     /// <summary>You mean to be talking to somebody. Word of one you have just turned from may still be on its way.</summary>
@@ -134,7 +134,7 @@ public sealed class Guest : IDisposable
     public void Act(Intent want)
     {
         if (State != GuestState.Inside || Journey is not { } journey) return;
-        want = Ending.IsOver ? new Intent() : Wire.AsSent(want);
+        want = Wire.AsSent(want);
         journey.Foresee(want, Journey.Tick);
         _machinery!.Step([journey.AsPassenger], Journey.Tick, isGuess: true);
         _steps.Enqueue((++_tick, want, journey.Body.State, journey.Curtain.Fingerprint));
@@ -174,6 +174,8 @@ public sealed class Guest : IDisposable
     public void Barter(int which) => Say(new Ask.Barter(which));
     public void Seal(int which) => Say(new Ask.Seal(which));
     public void Unseal(Item item) => Say(new Ask.Unseal(item));
+    /// <summary>Asks for something on your land to be put right. It has to be one of <see cref="Mend.On"/>.</summary>
+    public void Mend(Spot at) => Say(new Ask.Mend(at));
 
     /// <summary>Starts to talk to a vendor, or stops. What they have to say is <see cref="Stall"/>.</summary>
     public void Hail(int? visit)
@@ -251,9 +253,9 @@ public sealed class Guest : IDisposable
             case Tell.Moment m: Settle(m); break;
             case Tell.BeltIs m when Journey is null: _keeper = new BeltKeeper(_beltKept = m.Belt); break;
             case Tell.DeckIs m: _cards = m.Taken; Journey?.Deck.Restore(m.Taken); break;
-            case Tell.BlightIs m when Lands is not null: Lands.Blight.Reach = m.Reach; break;
+            case Tell.BlightIs m when Lands is not null: Lands.Blight.State = m.Blight; break;
             case Tell.HoldsFell m: foreach (var hold in m.Holds) Lands?.Sites.Fall(hold); break;
-            case Tell.EndingIs m: Ending = m.Ending with { Who = Short(m.Ending.Who) }; break;
+            case Tell.RoundsAre m: Rounds = m.Rounds with { By = Short(m.Rounds.By ?? "") }; break;
             // None is only news if they were the ones talked to, and have gone.
             case Tell.StallIs m when m.Stall?.Visit == _hailing || (m.Stall is null && Stall is not null): (Stall, _hailing) = (m.Stall, m.Stall?.Visit); break;
             case Tell.SealedIs m: Demand(Sealed.Restore(m.Number, m.On)); break;

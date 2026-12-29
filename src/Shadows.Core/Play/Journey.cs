@@ -19,6 +19,8 @@ public sealed class Journey
     public const int BenchReach = 5;
     /// <summary>How far from a lamp there is light enough to keep corruption off, in squares.</summary>
     public const int LampReach = 7;
+    /// <summary>How far off a claim stone can be for what is on its land to be mended there, in squares to either side and up or down.</summary>
+    private const int MendsAcross = 6, MendsUp = Building.Skirt;
     private const double LieStill = 3.5, Unhurt = 0.34, UnhurtByBeasts = 0.7, BeforeHealing = 6, HealingRate = 5;
 
     private readonly Lands _lands;
@@ -184,6 +186,12 @@ public sealed class Journey
         if (Health <= 0) (Foe, Fallen) = (new(), LieStill);
     }
 
+    /// <summary>The darkness has had the town, and nobody lives through that.</summary>
+    internal void Perish()
+    {
+        if (Fallen <= 0) (Health, _sinceHurt, Foe, Fallen) = (0, 0, new(), LieStill);
+    }
+
     /// <summary>Takes a blow. Returns whether it landed: someone just hurt has a moment to get clear, and longer from beasts, which come in packs.</summary>
     internal bool Hurt(double by, int way, Foe from)
     {
@@ -202,8 +210,11 @@ public sealed class Journey
     private void Wake()
     {
         (Health, Fallen, _sinceHurt) = (Character.FullHealth, 0, BeforeHealing);
-        Arrive(WakesAt.Id, WakesAt.X, WakesAt.Row);
+        GoHome();
     }
+
+    /// <summary>Beside their claim stone, or in the town if it isn't standing anywhere.</summary>
+    internal void GoHome() => Arrive(WakesAt.Id, WakesAt.X, WakesAt.Row);
 
     /// <summary>
     /// Out past the nearer border of someone else's land. Where nobody can dig, this is what keeps a visitor from being
@@ -227,7 +238,7 @@ public sealed class Journey
             return;
         }
         // It is claimed all the way round, so there is nowhere left in it to be put down.
-        Arrive(WakesAt.Id, WakesAt.X, WakesAt.Row);
+        GoHome();
     }
 
     /// <summary>Makes a card of where they stand. False if they have as many as anyone can.</summary>
@@ -280,6 +291,13 @@ public sealed class Journey
 
     /// <summary>The land under your feet, if it is somebody's.</summary>
     public Stronghold? Ground => _claims.At(Here, Body.Column);
+
+    /// <summary>
+    /// The land they are on, if it is theirs and they are near enough to a claim stone on it to have what stands there mended.
+    /// That is not arm's length, since the stone may be under a good deal of earth by then.
+    /// </summary>
+    public Stronghold? AtStone =>
+        Fallen <= 0 && Ground is { IsCommon: false } land && IsTheirs(land) && land.Claims.Any(c => Math.Abs(Land.Between(Body.X, c.X + 0.5)) <= MendsAcross && Math.Abs(Body.Feet - c.Row) <= MendsUp) ? land : null;
 
     /// <summary>Whether land is their own, or their team's.</summary>
     public bool IsTheirs(Stronghold land) => _claims.IsTheirs(Name, land);

@@ -114,7 +114,7 @@ public class HostTests(ITestOutputHelper output)
         Assert.Equal(0, Land.Between(truth.X, seen.X), 1.5);
         Assert.Equal(truth.Row, seen.Row, 1.5);
         // It is hurt, and what that does to the corruption is known at once.
-        realm.DarknessKept = realm.DarknessKept with { Reach = 30 };
+        realm.DarknessKept = realm.DarknessKept with { Blight = realm.Lands.Blight.State with { Reach = 30 } };
         table.Run(20);
         Assert.Equal(realm.Lands.Blight.Reach, ash.Lands.Blight.Reach, 0.002);
         Assert.Equal(realm.Lands.Blight.Reach, birch.Lands!.Blight.Reach, 0.002);

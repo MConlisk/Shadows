@@ -19,6 +19,7 @@ public sealed class Column(DimensionId dimension, int x)
     private BitArray? _indoors;
     private BitArray? _placed;
     private BitArray? _carried;
+    private BitArray? _worn;
     private Fitting[]? _fittings;
 
     public DimensionId Dimension { get; } = dimension;
@@ -64,10 +65,16 @@ public sealed class Column(DimensionId dimension, int x)
     /// <summary>What fills this square belongs to something that can move, and is only resting here.</summary>
     public bool IsCarried(int row) => _carried is not null && row is >= 0 and < Height && _carried[row];
 
+    /// <summary>The corruption has had what somebody put here. It still stands, but it won't a second time.</summary>
+    public bool IsWorn(int row) => _worn is not null && row is >= 0 and < Height && _worn[row];
+
+    internal void SetWorn(int row) => (_worn ??= new BitArray(Height))[row] = true;
+
     /// <summary>Puts down something real.</summary>
     internal void Set(int row, Tile tile)
     {
         _tiles[row] = tile;
+        if (_worn is not null) _worn[row] = false;
         if (_echo is not null) _echo[row] = false;
     }
 

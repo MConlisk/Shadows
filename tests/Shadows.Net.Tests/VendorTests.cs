@@ -88,26 +88,84 @@ public class VendorTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void The_end_reaches_everybody_at_once_and_whoever_comes_after_it(bool isWon)
+    public void The_end_of_a_round_reaches_everybody_at_once_and_whoever_comes_after_it(bool isBeaten)
     {
         using var table = new Table();
         var (ash, birch) = (table.Seat("ash"), table.Seat("birch", () => 6));
-        Intent Walk(Guest guest, int n) => new() { Walk = 1, Jump = n % 40 == 0 };
-        table.Run(60, Walk);
-        Assert.False(ash.Ending.IsOver || birch.Ending.IsOver);
-        table.Realm.DarknessKept = isWon ? new DarknessState(30, 1e-9) : new DarknessState(Blight.Most, 1);
-        if (isWon) table.Realm.HurtHeart(5, "ash");
-        table.Run(60, Walk);
-        Assert.Equal((isWon ? Outcome.Won : Outcome.Lost, isWon ? "ash" : ""), (table.Realm.Ending.How, table.Realm.Ending.Who));
-        Assert.Equal((table.Realm.Ending, table.Realm.Ending), (ash.Ending, birch.Ending));
-        // Everything stands still, and nobody has to be put right any more.
-        var (put, x) = (ash.Corrections + birch.Corrections, table["birch"].Journey.Body.X);
+        var logged = new List<string>();
+        table.Host.Logged += logged.Add;
+        table.Run(60);
+        Assert.Equal((1, 1), (ash.Rounds.Now, birch.Rounds.Now));
+        table.Realm.DarknessKept = isBeaten ? new DarknessState(new(30, 30), 1e-9) : new DarknessState(new(Blight.Most, Blight.Most), 1);
+        table.Run(1);
+        if (isBeaten) table.Realm.HurtHeart(5, "ash");
+        table.Run(30);
+        Assert.Equal(isBeaten ? new Rounds(1, 0, Outcome.Beaten, "ash") : new Rounds(0, 1, Outcome.Taken, ""), table.Realm.Rounds);
+        Assert.Equal((table.Realm.Rounds, table.Realm.Rounds), (ash.Rounds, birch.Rounds));
+        Assert.Equal((!isBeaten, !isBeaten), (ash.Journey!.Fallen > 0, birch.Journey!.Fallen > 0));
+        Assert.Equal((true, true, !isBeaten), (ash.Lands!.Blight.IsEbbing, birch.Lands!.Blight.IsEbbing, birch.Lands.Blight.IsWaste));
+        Assert.Single(logged, l => l.Contains("drawing back"));
         var cedar = table.Seat("cedar");
-        table.Run(120, Walk);
-        Assert.Equal((put, x, x), (ash.Corrections + birch.Corrections, table["birch"].Journey.Body.X, birch.Journey!.Body.X));
-        Assert.Equal((GuestState.Inside, table.Realm.Ending), (cedar.State, cedar.Ending));
-        if (!isWon) return;
-        table.Run(60 * 4);
-        Assert.True(ash.Lands!.Blight.IsCleared && birch.Lands!.Blight.IsCleared);
+        table.Run(60 * 8);
+        Assert.Equal((GuestState.Inside, table.Realm.Rounds), (cedar.State, cedar.Rounds));
+        foreach (var guest in new[] { ash, birch, cedar })
+        {
+            Assert.Equal((false, isBeaten, !isBeaten), (guest.Lands!.Blight.IsEbbing, guest.Lands.Blight.IsCleared, guest.Lands.Blight.IsWaste));
+            Assert.True(guest.Journey!.Fallen <= 0);
+        }
+        // And everybody can go on.
+        var x = birch.Journey!.Body.X;
+        table.Run(120, (_, n) => new() { Walk = 1, Jump = n % 40 == 0 });
+        Assert.NotEqual(x, birch.Journey.Body.X, 1.0);
+    }
+
+    /// <summary>A guest works out for themselves what is left of something. It had better be what the host has.</summary>
+    [Fact]
+    public void Everybody_near_sees_the_same_of_what_has_worn_down_and_of_what_is_mended()
+    {
+        using var table = new Table();
+        var (ash, birch) = (table.Seat("ash"), table.Seat("birch", () => 5));
+        table.Run(30);
+        var lands = table.Realm.Lands;
+        var ground = lands.At(Table.Middle, 12).Surface;
+        for (var x = 6; x <= 20; x++) for (var row = ground - 8; row <= ground; row++) lands.Change(Table.Middle, x, row, x is 6 or 20 || row == ground - 8 || row == ground ? Tile.Wood : Tile.Air);
+        for (var row = ground - 7; row < ground; row++) lands.Fit(Table.Middle, 16, row, Fitting.Of(Part.WallTrack, hasWire: false, hasWall: true));
+        lands.Build(MachineKind.Platform, Table.Middle, new Spot(16, ground - 3), [((0, 0), Tile.Platform), ((1, 0), Tile.Platform)]);
+        lands.Change(Table.Middle, 12, ground - 1, Tile.ClaimStone);
+        Assert.Equal(ClaimOutcome.Granted, table.Realm.Claims.Place("ash", Table.Middle, 12, ground - 1));
+        var me = table["ash"].Journey;
+        me.Pack.Add(Tile.Wood, 90);
+        me.Pack.Add(Tile.Stone, 90);
+        table.Run(30);
+        var (whole, number) = (Seen(lands), Assert.Single(ash.Lands!.Machines.All).Number);
+        for (var step = 1; step <= 4; step++)
+        {
+            table.Realm.DarknessKept = new DarknessState(new(95, 95), 1e-9);
+            table.Run(1);
+            Assert.True(table.Realm.HurtHeart(5, "ash"));
+            // All the way back, so that there is nothing on its way that would show in the ore.
+            table.Realm.DarknessKept = new DarknessState(new(0, 0), 1);
+            table.Run(30);
+            Same();
+            Assert.Equal((step < 2 ? 1 : 0, step < 2 ? 1 : 0), (ash.Lands.Machines.All.Count(), birch.Lands!.Machines.All.Count()));
+            Assert.Equal((step, 1), (Assert.Single(Mend.On(ash.Claims.StrongholdOf("ash")!, ash.Lands)).Step, Mend.On(birch.Claims.StrongholdOf("ash")!, birch.Lands).Count));
+        }
+        me.Curtain.Jump(Table.Middle, 11);
+        me.Body.State = new BodyState(11.5, ground, 0, 0, true, 1);
+        table.Run(60);
+        ash.Mend(Mend.On(ash.Journey!.AtStone!, ash.Lands)[0].At);
+        table.Run(30);
+        Same();
+        Assert.Equal(whole, Seen(birch.Lands!));
+        Assert.True(Assert.Single(birch.Lands!.Machines.All).Number > number);
+        Assert.True(table.Realm.Here.Single(t => t.Name == "ash").Journey.Pack[Tile.Wood] is < 90 and var left && left == ash.Journey.Pack[Tile.Wood]);
+
+        void Same()
+        {
+            Assert.Equal(Seen(lands), Seen(ash.Lands!));
+            Assert.Equal(Seen(lands), Seen(birch.Lands!));
+        }
+
+        static string Seen(Lands lands) => string.Join(' ', Enumerable.Range(-30, 80).SelectMany(x => lands.At(Table.Middle, x) is var c ? Enumerable.Range(0, Column.Height).Select(r => $"{(byte)c[r]}{(c.IsWorn(r) ? "w" : "")}{c.FittingAt(r).Code}") : []));
     }
 }

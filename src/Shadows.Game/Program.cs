@@ -17,7 +17,8 @@ using Shadows.Net;
 //   --darkness                         beside the heart of the darkness, armed to fight it; nothing is kept
 //   --ruin <kind>                      outside a fountain, shrine, watchtower, mine, fortress or hold, armed; nothing is kept
 //   --raided                           at home, just before bandits come; nothing is kept
-//   --corrupted                        with --ruin or --raided: the darkness has got to it first
+//   --worn <rounds>                    at home, in what that many rounds of the darkness have left of it; nothing is kept
+//   --corrupted                        with --ruin or --raided: the darkness has got to it first. With --worn: it is about to take the town
 //   --example [steps]                  somebody else's stronghold, or its echo up to five steps away; nothing is kept
 //
 // Along with those:
@@ -52,6 +53,11 @@ else if (After("--ruin") is { } ruin)
     sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Ruin(kind, mode, args.Contains("--corrupted"))), profile);
 }
 else if (args.Contains("--raided")) sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Raided(profile.Name, mode, args.Contains("--corrupted"))), profile);
+else if (After("--worn") is { } worn)
+{
+    if (!int.TryParse(worn, out var rounds) || rounds is < 0 or > 5) return Refuse("The number of rounds has to be from 0 to 5.");
+    sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Worn(rounds, mode, args.Contains("--corrupted"))), profile);
+}
 else if (After("--visit") is { } visit)
 {
     if (!DimensionId.TryParse(visit, out var place)) return Refuse($"'{visit}' is not a place.");
