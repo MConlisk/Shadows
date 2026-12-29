@@ -122,6 +122,9 @@ public class ManualTests
         Assert.Contains($"up to {Darkness.Wither} health a second", darkness, StringComparison.Ordinal);
         Assert.Contains($"A lamp keeps it off for {Journey.LampReach} squares", darkness, StringComparison.Ordinal);
         Assert.Contains($"{Blight.Most * Darkness.PerClick / 3600} hours of play", darkness, StringComparison.Ordinal);
+        Assert.Contains($"over the next {Blight.Regrowth * Darkness.PerClick / 3600} hours of play", darkness, StringComparison.Ordinal);
+        Assert.Contains($"about {-Blight.Cleared * Darkness.PerClick / 60} minutes with none of it", darkness, StringComparison.Ordinal);
+        Assert.Contains($"1 wood and 1 stone for every {Mend.SquaresEach} squares", Text("claims"), StringComparison.Ordinal);
         Assert.Contains($"You can have {Deck.Most}.", cards, StringComparison.Ordinal);
         Assert.Contains($"{Lodging.Wide} squares wide and {Lodging.Tall} tall", vendors, StringComparison.Ordinal);
         Assert.Contains($"{Lodging.Least} squares", vendors, StringComparison.Ordinal);

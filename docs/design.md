@@ -26,7 +26,9 @@ manual, not the page about the project. In particular the dials are never mentio
 - Neighbouring dimensions differ slightly. The further you walk through shadow, the stranger the ground becomes.
 - You can walk without shifting. That is how you gather and build.
 - Players aren't told about the dials, or how any of this works. The screen is kept clean, and everything there is to read is in a menu.
-- Stopping the darkness ends the game, and so does losing the town to it. For now that is all there is after either.
+- Nothing ends the game. The darkness takes 24 hours to get to the town. Then it kills everyone and leaves the worlds in ruins, shrinks back to its origin and starts over. Beating it sends it back too.
+- What people build stays, but each time the corruption has overtaken it, it decays a step, the same steps that it goes through one click after another in shadow. What the corruption hadn't got to when its heart was beaten doesn't.
+  Whoever holds the land can repair it at their claim stone, back to how it was. So only a base that nobody comes back to dissolves.
 - The corruption has dials of its own, one beside each of the usual ones. It takes every dimension a piece at a time, a click of one dial after another.
 - What it takes it changes. Bandits it has got into look nothing like the others and raid from further off, the dead get up in ruins, and any ore becomes one that the best of everything is made from.
 - There are rabbits, mice, birds and butterflies in every dimension. They hurt nobody who leaves them alone, until the corruption gets into them.
@@ -150,9 +152,10 @@ last to go. That is 96 clicks, or 24 hours of play. While nobody is playing, it 
 |---|---|
 | one or two pieces | is no harm to anybody |
 | more | takes health from whoever is there, up to 2 a second when there is nothing left, whatever they wear, unless they are within 7 squares of a lamp that is lit. The land there looks as it always did, so anyone can see where they are safe |
-| half of them | can't be claimed. In a normal world the claims already standing keep it off their land. In a hardcore one they don't |
+| half of them | can't be claimed |
 
-Nobody is harmed in the town, or whoever had only just come would have nowhere to be.
+Nobody is harmed in the town, or whoever had only just come would have nowhere to be. In a normal world nobody is harmed on claimed land either. It goes black there as it does everywhere, and what is built on it
+[wears](#what-it-wears-down).
 
 **It gets into whatever it is near.** Where it does any harm, so does whatever lives there: [bandits](#bandits), [small animals](#small-ones) and [the dead in ruins](#the-dead). And once it has the ore of a dimension,
 all of it is one ore, umbrite, black and green, whatever it was before.
@@ -172,8 +175,50 @@ all of it is one ore, umbrite, black and green, whatever it was before.
 - **Hurting it drives the corruption back**, by 24 clicks for all the health it has. So even a fight that is lost buys the town time.
 - One fighter with the best gear needs a bit over two minutes, if they never miss a chance.
 
-**That is how the game ends,** one way or the other. Once its heart has stopped, the corruption draws back from everywhere within seconds, and the world is won. Once it has all twelve pieces of the town, the
-world is lost. Either way everyone in it sees what becomes of it, and then a few words about it. Nobody can do anything more there. The save is set aside, and whoever plays next begins a new world.
+**It comes in rounds,** and there is no end to them. Two things end a round:
+
+| | It has all twelve pieces of the town | Somebody beats its heart |
+|---|---|---|
+| people | all of them fall, wherever they are, and wake at home. They keep what they carry or drop it, as the mode has it | come to no harm |
+| the land | is laid waste: most of the grass goes and many of the trees. It grows back over the first 24 clicks of the next round, 6 hours of play | is as it was |
+| what was built | every building is a step further gone | a step further gone if the corruption had overtaken it, and otherwise as it was |
+| the next round | begins at once | begins after 15 minutes with none of it anywhere |
+
+Either way the corruption draws back over some 6 seconds, bandits and beasts out in the open are gone, and everyone sees a few words about it while the game goes on behind them. How many times it has been beaten and
+how many times it has had the town is kept, and is in the menu.
+
+- It was a world with an end before this: beaten or lost, it was over for good. Somebody who only wants to build would have lost everything after a day whatever they did, and whoever joined late would never have had a chance. Now nobody
+  is ever too late, and nothing that anybody looks after is lost.
+- Which land is laid waste follows from the seed, and how much of it has grown back from how far the corruption has got at its furthest. So that is not saved either.
+
+### What it wears down
+
+When a round is over, every building that the corruption had overtaken is a step further gone. The steps are those of an [echo](#echoes-how-a-build-shows-in-other-dimensions), and it is the same code that lays them over the land: a building that has worn *n* steps looks where it stands
+as its echo does *n* clicks away, and its echoes are that much further gone as well.
+
+| Overtaken | What there is where it stood |
+|---|---|
+| once | the building itself, and everything in it works. It has soot and cracks on it |
+| twice | a cave in a mound, with some of the timbers |
+| three times | a smaller cave |
+| four times | the mound |
+| five times | nothing |
+
+- It is overtaken where it does harm, that is, once more than two pieces of the dimension are gone at the middle of the building. What counts is the furthest the corruption got in that round, and not where it was when the round ended,
+  or driving it back a moment before the end would save everything.
+- Once a building no longer stands, what it was is taken out of the land and kept beside it (`Relic`): every square, what was on its walls, and the machines that ran there. Hosts send that along with the other changes, all but the machines, so
+  everybody can work out for themselves what is to be seen of it and what it takes to mend it.
+- Claim stones and chests never wear, or a round would rob people of what they had put away. What was in a burner, a grinder or a chest on a cart is left in a heap at the foot of the claim stone.
+- A mine isn't a building, and nor is anything of fewer than 8 squares. They stay as they are. So do ruins, holds and the town.
+
+**Mending** is done at the claim stone, by anybody whose land it is. It costs 1 wood and 1 stone for every 20 squares and each step, from what they carry and then from the chests on that land. It is the same whatever the thing was built of: the
+idea is that it is a chore and never a loss. It comes back square for square as it was. Whatever has been put there since is handed to whoever mends it, but for claim stones and chests, which stay.
+
+To look at it, start the game with `--worn 2`, or any number of rounds from 0 to 5. With `--corrupted` as well, the town falls a few seconds after you arrive.
+
+![What two rounds have left of a stronghold, and the same place once it is mended](mending.png)
+
+### How it is drawn
 
 It is drawn by shaders, written in GLSL in `Look/Shaders`: the sky over it, what it does to land, the heart and the lightning. MonoGame would have them compiled by a tool that needs Windows, so
 `Look/Shader.cs` packs them the way MonoGame reads them when the game starts. On a computer that can't run one, that part is drawn plainly.
@@ -800,7 +845,7 @@ until there is a release a save may change whenever that helps, and nothing is w
 
 ## Where it stands
 
-Working: finding, shifting, kinds of country, cards, trading them, vendors, the darkness, both endings, ruins, traps, mine carts, the dead who guard them, bandits, raids, umbrite, small animals, the menu, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
+Working: finding, shifting, kinds of country, cards, trading them, vendors, the darkness, its rounds, decay and mending, ruins, traps, mine carts, the dead who guard them, bandits, raids, umbrite, small animals, the menu, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
 quests, beasts, fighting, seeing only what can be seen, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, four rows to arrange it in, teams, wire, buttons, detectors and
 everything they move, power, windmills that grind, both modes, hosting, joining, talking, saving.
 
@@ -820,8 +865,10 @@ Known limits:
 These are placeholders until they are chosen properly:
 
 - **How far it is to the darkness.** At a run a click takes about a second, so the 96 of them are a minute or two. That is `Curtain.ColumnsPerClick`.
-- **How the darkness works.** That there is one, that it is a corruption, how its heart looks, that it has dials of its own and takes every dimension piece by piece, that it can be beaten once, and that either way the game is over
-  was chosen. How fast it spreads, in what order, that hurting the heart drives it back, what it does to people and land, that a new world begins after the end, and how the fight goes are guesses.
+- **How the darkness works.** That there is one, that it is a corruption, how its heart looks, that it has dials of its own and takes every dimension piece by piece, that it takes 24 hours, kills everyone once it has the town, leaves the worlds in
+  ruins and starts over, and that beating it sends it back too was chosen. In what order it takes things, that hurting the heart drives it back, what it does to people and land, what is left of land laid waste and how fast that grows back, the quiet after it is beaten, and how the fight goes are guesses.
+- **How builds decay.** That they do so a step at a time, by the steps an echo has, only where the corruption had overtaken them, that they can be repaired at the claim stone with materials, and that only what nobody comes back to is gone was chosen. That the first step is only for show, that
+  chests and claim stones last, what counts as overtaken, that it is the same in both modes, that nobody is harmed on claimed land in a normal world, and what mending costs are guesses.
 - **How cards work.** That you snap them, flip through them, walk either way with one in hand and start with one of the town was chosen. Twelve at most, no cost, how fast they
   take you, and that you come out in the right dimension but not at the very spot are guesses.
 - **How vendors work.** That a cryptographer makes a card that can be traded, that vendors wander, that they stay with whoever has a place for them, and only a couple of hours, was chosen. What a room has to be, the other four callings, what they

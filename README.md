@@ -7,10 +7,15 @@ a real place that is the same for everyone who finds it, with country of its own
 
 ![Six kinds of country: dunes with cactus, snow and pines, giant fungus, a marsh, red badlands and crystals](docs/country.png)
 
-Find somewhere worth keeping, dig in, and make it your own. But don't take for ever about it. As far from the town as anyone can go is the heart of the darkness. It takes everything,
-one piece at a time: the grass goes black here, the water there, and at last the town. Go down there together and stop it, and you have won. If it gets the whole town first, you have lost.
+Find somewhere worth keeping, dig in, and make it your own. As far from the town as anyone can go is the heart of the darkness. It takes everything, one piece at a time: the grass goes black here,
+the water there, and at last, after 24 hours of play, the town. Then nobody lives through it and the land is laid waste. Go down there together and beat it first, and everybody does.
 
 ![The heart of the darkness, black and streaked with green, throwing lightning over land that glows violet](docs/darkness.png)
+
+Either way it draws back, and in time it comes again. A world never ends, and nobody who joins one is too late. What you have built stays. If the darkness had got to it, it is a step further gone each
+time, from soot and cracks to a cave to a mound, but you can have it back just as you built it, for a little wood and stone at your claim stone. Only what nobody ever comes back to is lost.
+
+![What two rounds of the darkness have left of a stronghold, and the same place once it is mended](docs/mending.png)
 
 Snap a place, and it turns into a card for your deck. Everyone starts with one of the town:
 
@@ -130,7 +135,7 @@ Choose what your world is, then **Play alone** or **Play, and let others join yo
 | **Normal** | you keep all you carry | your claim stone protects it: nobody but you and your team can break anything on its land |
 | **Hardcore** | all you carry stays where you fell, for anyone to take | can be broken into, chests and all, one claim stone at a time. Bandits do it too |
 
-You have one world of each kind, and can go back and forth between them. Each is made from a seed of its own, so no two worlds are alike. Once the darkness is stopped, or has the town, that world is over and the next time you play a new one begins. [Playing together](docs/hosting.md) says how to host
+You have one world of each kind, and can go back and forth between them. Each is made from a seed of its own, so no two worlds are alike. The darkness wears down what is built in both, and it can be mended in both. [Playing together](docs/hosting.md) says how to host
 on your own computer or on a server online.
 
 | | |
@@ -153,6 +158,7 @@ on your own computer or on a server online.
 | Right click on a generator | see how much power it makes, or why it doesn't |
 | S, held while building | keep a block from joining whatever moves beside it |
 | V | talk to whoever is beside you: in town for work or advice, and to a vendor to trade. Talking to somebody who gave you work hands in what you have done |
+| B, or right click on your claim stone | by the stone, mend what the darkness has worn down |
 | G | in a normal world, be let out of someone else's land |
 | P | your team, and who else is here. Ask someone to team up, or say yes to them. L there leaves the team |
 | J, M | your jobs, and what has happened |
@@ -202,6 +208,12 @@ dotnet run -c Release --project src/Shadows.Game -- --raided --mode hardcore
 ```
 
 Add `--corrupted` to either, and the darkness has got there before you.
+
+To begin beside your claim stone in what some rounds of the darkness have left of your stronghold, from 0 to 5, with what it takes to mend it (nothing is saved). With `--corrupted` as well, the town falls a few seconds later:
+
+```
+dotnet run -c Release --project src/Shadows.Game -- --worn 2
+```
 
 To see somebody else's stronghold, or one of its five echoes (nothing is saved here either):
 

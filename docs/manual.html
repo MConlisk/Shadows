@@ -154,6 +154,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <tr><td><kbd>Shift</kbd> <kbd>Ctrl</kbd> <kbd>Alt</kbd></td><td>hold one, and the same keys choose from your other three rows</td></tr>
 <tr><td><kbd>X</kbd></td><td>take out a weapon, the next one, and then put it away</td></tr>
 <tr><td><kbd>C</kbd></td><td>take out your claim stone, or put it away</td></tr>
+<tr><td><kbd>B</kbd></td><td>by your claim stone, <a href="#mending">mend</a> what the darkness has worn</td></tr>
 <tr><td><kbd>T</kbd></td><td>make things, at whatever benches are near</td></tr>
 <tr><td><kbd>I</kbd></td><td>what you carry, and your four rows</td></tr>
 <tr><td><kbd>K</kbd></td><td>your class, your attributes and how you look</td></tr>
@@ -592,7 +593,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 
 <section id="darkness">
 <h2>The darkness</h2>
-<p>There is one darkness for the whole world. It lives as far from the town as anyone can go, and it is spreading for as long as anyone is playing. It is up to all of you to stop it. <b>Stop it, and you have won. If it takes the whole town, you have lost.</b> Either way that is the end of the world, and the next time you play a new one begins.</p>
+<p>There is one darkness for the whole world. It lives as far from the town as anyone can go, and it is spreading for as long as anyone is playing. It takes 24 hours of play to get to the town, if nobody does anything about it. <b>If it takes the whole town, nobody anywhere lives through it. If you beat its heart first, everybody does.</b> Either way it draws back to where it came from, and in time it begins again. The world goes on, and so does what you have built.</p>
 <figure><img src="darkness.png" width="1280" height="720" alt="The heart of the darkness, a black ball with spikes, streaked with green, throwing lightning over land that glows violet" /></figure>
 <h3>What it does</h3>
 <p>It takes a land one piece at a time. One day the grass is black. Then it may be the trees, or the water, or the sky. It has taken nearly everything far away before it takes anything near the town, and the town’s own pieces are the last to go.</p>
@@ -600,10 +601,18 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
   <li><b>It is no harm at first.</b> Once more than two pieces of a land are gone it begins to hurt to be there, and the more is gone the worse it is: up to 2 health a second, whatever you wear.</li>
   <li><b>It gets into whatever lives there:</b> <a href="#small">small animals</a>, <a href="#bandits">bandits</a>, and <a href="#dead">whoever died in a ruin</a>.</li>
   <li><b>A lamp keeps it off for 7 squares</b> around, and you can see how far that goes, so bring plenty.</li>
-  <li><b>Once it has half of a land,</b> nobody can claim any of that. In a normal world, land that is claimed already is safe from it. In a hardcore one it isn’t.</li>
-  <li><b>The whole world has 24 hours of play</b> from its beginning, if nobody does anything about it. The menu says how it is doing, under <b>This world</b>.</li>
+  <li><b>Once it has half of a land,</b> nobody can claim any of that. Land that is claimed already goes black like any other. In a normal world it does no harm to anybody who is on claimed land. In a hardcore one it does.</li>
+  <li><b>It only spreads while somebody is playing.</b> The menu says how it is doing, under <b>This world</b>.</li>
 </ul>
 <figure><img src="taken.png" width="1280" height="480" alt="The town with its sky and its grass gone black, and green lightning in the ground" /><figcaption>The town, when it has begun to go.</figcaption></figure>
+<h3 id="falls">When it has the town</h3>
+<ul>
+  <li><b>Everybody falls, wherever they are,</b> and wakes at home. It is like any other fall: in a normal world you keep what you carry, and in a hardcore one it lies where you were.</li>
+  <li><b>The land is laid waste.</b> Most of the grass is gone, and many of the trees. It grows back over the next 6 hours of play.</li>
+  <li><b>Everything people have built is still there,</b> but it is the worse for it. You can <a href="#mending">mend</a> it.</li>
+  <li>The darkness draws back within seconds, and starts again from the beginning. It takes another 24 hours to get to the town.</li>
+</ul>
+<figure><img src="waste.png" width="1280" height="528" alt="The same meadow twice: bare earth with a few tufts of grass, and green all over" /><figcaption>A meadow just after the town has fallen, and once it has grown back.</figcaption></figure>
 <h3 id="umbrite">What it does to ore</h3>
 <p>Once it has the ore of a land, coal, copper, iron, silver, gold and crystal all turn into the same thing: <b>umbrite</b>, which is black and green. Nothing is better than what is made of umbrite. You have to dig it, or find it in the chests of a ruin that the darkness has got to.</p>
 <figure><img src="umbrite.png" width="1616" height="560" alt="Somebody beside a vein of iron in a cave, and beside the same vein once it has turned black and green" /><figcaption>The same vein of iron, before and after.</figcaption></figure>
@@ -622,7 +631,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <ul>
   <li>The worse it is hurt, the quicker and thicker the lightning comes. If everyone leaves, it mends.</li>
   <li>Every wound drives the corruption back, everywhere. So a fight you lose is worth it too: it buys the town time.</li>
-  <li><b>It can be beaten once.</b> Then the light comes back everywhere, and the world is won.</li>
+  <li><b>Beat it, and the light comes back everywhere.</b> Nobody falls, and the land isn’t laid waste. Only what the darkness had already got to by then is the worse for it. You have about 15 minutes with none of it anywhere, and then it begins again.</li>
 </ul>
 </section>
 
@@ -637,9 +646,31 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <ul>
   <li>To begin with it holds 24 squares on each side. Jobs widen that, up to 256.</li>
   <li>Only you and your team can build on it.</li>
+  <li>If the darkness wears down what you have built there, <a href="#mending">this is where you mend it</a>.</li>
   <li>To move, dig your stone up and set it down somewhere else. Your land keeps its size.</li>
   <li>If somebody breaks it, it comes back to your hand at once, and the land is wild again.</li>
 </ul>
+<h3 id="mending">Mending what the darkness has worn</h3>
+<p>Whenever the darkness draws back, every building that it had overtaken is a step further gone. It had overtaken yours if more than two pieces of the land there were gone. What it never got to is as good as it was.</p>
+<div class="wide"><table>
+<thead><tr><th>Overtaken</th><th>What is left</th></tr></thead>
+<tbody>
+<tr><td>once</td><td>all of it, with soot and cracks. Everything in it still works</td></tr>
+<tr><td>twice</td><td>a cave in a mound, with some of the timbers</td></tr>
+<tr><td>three times</td><td>a smaller cave</td></tr>
+<tr><td>four times</td><td>only the mound</td></tr>
+<tr><td>five times</td><td>nothing. It is gone for good</td></tr>
+</tbody></table></div>
+<p><b>Until it is gone altogether you can have it back just as you built it.</b> Stand by your claim stone and press <kbd>B</kbd>, or right click the stone, and choose what to mend.</p>
+<ul>
+  <li>It takes 1 wood and 1 stone for every 20 squares of it, twice that if it has been overtaken twice, and so on. Whatever is in the chests on your land will do as well as what you carry.</li>
+  <li>Doors, benches, wires and machines all come back with it, where they were.</li>
+  <li><b>Your claim stone and your chests stay where they are, with all that is in them,</b> however little is left of the walls. What was in a burner, a grinder or a chest on a cart lies at the foot of the stone.</li>
+  <li>Anybody in your team can mend anything on land that you share.</li>
+  <li>Mines last, and so does anything too small to be a building.</li>
+</ul>
+<p>So only what nobody ever comes back to is lost. If you have been away, you are told what has become of your home as soon as you are back.</p>
+<figure><img src="mending.png" width="1120" height="708" alt="Above, somebody in a cave with timbers, choosing what to mend. Below, the house that it was, whole again" /><figcaption>What two rounds of the darkness have left of a stronghold, and the same place a moment later.</figcaption></figure>
 <h3>Echoes</h3>
 <p>Whatever is built leaves an echo in the lands closest to it. Beside it there is the same house again. A little further off it is a cave with some of its timbers, then a smaller cave, then only a hill, and then nothing. There is nothing worth taking in an echo, but it does mean that somebody lives close by.</p>
 <figure><img src="echoes.png" width="1944" height="896" alt="A stronghold, then a cave with timbers, a smaller cave, a hill, and flat land" /><figcaption>A stronghold, and then its echoes from the nearest to the furthest, cut open to show the inside.</figcaption></figure>
@@ -747,9 +778,10 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>Your land</td><td>nobody else can break anything on it</td><td>anyone can break in, six times slower than you could</td></tr>
 <tr><td>Your chests</td><td>nobody else can open or break them</td><td>nobody else can open them, but they can be broken</td></tr>
 <tr><td>Fighting people</td><td>anywhere but in town and on claimed land</td><td>anywhere but in town</td></tr>
+<tr><td>The darkness on your land</td><td>hurts nobody there</td><td>hurts whoever is there</td></tr>
 <tr><td>Bandits who raid you</td><td>can only fight</td><td>break in, and carry things off</td></tr>
 </tbody></table></div>
-<p>You never drop your claim stone in either. A world stays what it was made.</p>
+<p>You never drop your claim stone in either. The darkness wears down what is built in both, and you can <a href="#mending">mend it</a> in both. A world stays what it was made.</p>
 </section>
 
 <section id="together">
@@ -781,7 +813,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <tr><td><code>--password</code></td><td>what people must know to get in</td></tr>
 <tr><td><code>--players</code></td><td>how many may be there at once, 16 unless you say otherwise</td></tr>
 </tbody></table></div>
-<p>While it runs you can type <code>players</code>, <code>say</code>, <code>kick</code>, <code>save</code>, <code>new</code> and <code>stop</code>. <code>new</code> begins another world once this one is over. How to build it and keep it running is in the <a href="https://github.com/MConlisk/Shadows/blob/main/docs/hosting.md">hosting guide</a>.</p>
+<p>While it runs you can type <code>players</code>, <code>say</code>, <code>kick</code>, <code>save</code> and <code>stop</code>. A world never ends, so nobody is ever too late to join. How to build it and keep it running is in the <a href="https://github.com/MConlisk/Shadows/blob/main/docs/hosting.md">hosting guide</a>.</p>
 <p class="note">Whoever runs a host can see and change anything in its world, so join people you trust.</p>
 </section>
 
@@ -796,7 +828,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 </tbody></table></div>
 <ul>
   <li><code>world.sav</code> is your normal world and <code>hardcore.sav</code> your hardcore one. To back one up or move it, close the game and copy the file.</li>
-  <li>A world that is over is kept beside the new one, with <code>.over</code> at the end of its name.</li>
+  <li>A world never ends. To begin another, move its file somewhere else.</li>
   <li><code>me.key</code> is who you are. It is how every host knows you, whatever name you use. <b>Keep a copy, and never give it to anyone:</b> whoever has it is you.</li>
   <li><code>cards</code> holds the pictures on your cards. If one is lost, the game paints it again.</li>
   <li><code>known-hosts.txt</code> lists the hosts you have joined.</li>
@@ -817,6 +849,8 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <p>It can take the better part of an hour. If it takes longer, look for a gap in the walls, and see that the room has a door, a lamp and <a href="#vendors">space enough</a>, all of it on your own land.</p>
 <h3>I am losing health and nothing is hitting me</h3>
 <p>The darkness has <a href="#darkness">too much of this place</a>. Set down a lamp and stay in its light, or hold up your card of the town and walk.</p>
+<h3>My stronghold is a cave</h3>
+<p>The darkness has had it. Take some wood and stone to your claim stone and press <kbd>B</kbd> to <a href="#mending">mend it</a>. If there is earth over the stone, stand on top of it.</p>
 <h3>I can’t set down my claim stone</h3>
 <p>Walk on until one land is all you can see. It needs an open square on the ground or against a wall, away from the town and from other people’s land. Where the darkness has half of everything already, nobody can.</p>
 <h3>I am shut in on somebody’s land</h3>

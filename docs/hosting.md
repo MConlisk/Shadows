@@ -62,11 +62,11 @@ In a **normal** world people keep what they carry when they fall, and nobody can
 **hardcore** one they drop it all where they fell, and strongholds can be broken into. To host both, run two servers with a
 world file and a port each.
 
-While it runs you can type `players`, `say <words>`, `kick <name>`, `save`, `new` and `stop`. It saves every 30 seconds, and
+While it runs you can type `players`, `say <words>`, `kick <name>`, `save` and `stop`. It saves every 30 seconds, and
 whenever it is stopped.
 
-Once the darkness is stopped, or has the town, that world is over. Type `new`, or start the server again, and another begins. The
-old one is kept beside it, as `world.sav.` with the time and `.over` after it.
+A world never ends. Whenever the darkness is beaten, or has the town, it draws back and begins again, and the server says so. It only
+spreads while somebody is playing, so an empty server loses nothing. For another world, stop the server and give `--world` a new file.
 
 To have a Linux machine keep it running, and start it again after a restart, make `/etc/systemd/system/shadows.service`:
 
