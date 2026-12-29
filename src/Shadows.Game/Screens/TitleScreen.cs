@@ -105,7 +105,12 @@ internal sealed class TitleScreen : IScreen
             while (pen.Width(shown) > Wide / 2 + 28) shown = shown[1..];
             pen.Text(shown, middle - 36, y + 4, isAt ? Pen.Lit : Pen.Ink);
         }
-        if (_page[_at].About is { Length: > 0 } about) pen.Centred(about, middle, y + 4, Pen.Ink);
+        if (_page[_at].About is { Length: > 0 } about)
+        {
+            var wide = pen.Width(about) + 20;
+            pen.Box(middle - wide / 2, y, wide, 22, Pen.Panel * 0.8f);
+            pen.Centred(about, middle, y + 4, Pen.Ink);
+        }
         if (_message is { } words)
         {
             var lines = pen.Wrap(words, glass.Size.X - 60).ToArray();

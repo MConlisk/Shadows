@@ -28,7 +28,8 @@ internal sealed class Input
     /// <summary>Letters typed since last time, with a backspace as '\b'.</summary>
     public string Typed { get; private set; } = "";
     public Point Mouse => new(_mouse.X, _mouse.Y);
-    public bool MouseMoved => Mouse != new Point(_mouseBefore.X, _mouseBefore.Y);
+    /// <summary>One that was lying there when the window opened, or came back, has not moved.</summary>
+    public bool MouseMoved => _mouse != default && _mouseBefore != default && Mouse != new Point(_mouseBefore.X, _mouseBefore.Y);
     public bool Left => _mouse.LeftButton == ButtonState.Pressed;
     public bool Right => _mouse.RightButton == ButtonState.Pressed;
     public bool LeftClicked => Left && _mouseBefore.LeftButton == ButtonState.Released;
