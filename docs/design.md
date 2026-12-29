@@ -830,11 +830,12 @@ with SSH.
 
 ## Pictures
 
-Nothing in the land is drawn by code any more, except light, weather, water and the darkness. People, animals, ground, trees, houses, furniture and the boards that panels are made of come out of art packs: a set by GandalfHardcore, and
+People, beasts, ground, trees, houses, furniture and the boards that panels are made of come out of art packs: a set by GandalfHardcore, and
 Legacy Fantasy – High Forest by Anokolisa. They may be used in a game and changed to fit it, but not handed on by themselves. So neither they nor what is made of them is in the repository, and the game says so if it is built without them.
 
-`tools/Shadows.Art` reads the zip files as they came, cuts out what the game uses and packs it into three large pictures (`land`, `life` and `glass`), and one file of the layers that people are put together from (`people.bin`). Whatever
-the packs don't have is made there from what they do: a skeleton out of a person, a spear out of a stick, a snail that rolls out of one that crawls.
+`tools/Shadows.Art` reads the zip files as they came, cuts out what the game uses and packs it into three large pictures (`land`, `life` and `glass`), and one file of the layers that people are put together from (`people.bin`). What
+the packs don't have is made there from what they do: a skeleton out of a person, a spear out of a stick, a snail that rolls out of one that crawls. What they have nothing like is painted there: giant mushrooms, crystals, dead trees,
+cacti, ore, ladders, glass, the anvil, the armor stand and the claim stone. Rabbits, mice, birds and butterflies are painted in `Menagerie`, and light, weather, water and the darkness are drawn as the game runs.
 
 - A square of land is 8 units, and there are 2 pixels to a unit, so 16 pixels to a square, as in the packs.
 - People are sheets of 80 by 64 cells: standing, walking, running, jumping, falling, striking and dying. Each layer of clothes is a sheet of the same shape. A guise, once put together, is kept for as long as it is on the screen.

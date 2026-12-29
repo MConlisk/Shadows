@@ -184,20 +184,32 @@ internal static class Scenery
         "    ooooooooooooo     ",
     ], c => c switch { 'o' => new(24, 22, 28), 'h' => new(208, 214, 226), 'l' => new(156, 162, 178), 'm' => new(104, 108, 124), 'd' => new(66, 68, 82), 'w' => new(168, 118, 72), 'b' => new(122, 82, 52), 's' => new(84, 86, 100), _ => default });
 
-    /// <summary>A coat of mail on a stand, out of what people wear.</summary>
+    /// <summary>A coat of mail on a stand, with a helmet that people wear. What people wear of the mail has no middle to it, so the coat is painted here.</summary>
     private static Ink Armoury(Packs packs)
     {
-        var (mail, helmet) = (Trim(packs["Chainmail"].Cut(0, 0, 80, 64)), Trim(packs["Guard Helmet"].Cut(0, 0, 80, 64)));
-        var (wide, tall) = (Math.Max(28, mail.Wide + 6), 46);
+        // From the middle of it out to one side. The other side is the same.
+        string[] half =
+        [
+            "ddoo        ", "mmmooo      ", "mlmmmmoo    ", "lmlmmmmmo   ", "mlmlmmmmmo  ", "lmlmmmommmo ", "mlmlmdommmo ", "lmlmmdolmmo ", "mlmlmdommdo ", "lmlmmdoooo  ",
+            "mlmlmdo     ", "bbbbbbo     ", "gbbbbbo     ", "mlmlmdo     ", "lmlmmmdo    ", "mlmlmmdo    ", "lmlmlmmdo   ", "mlmlmlmdo   ", "ododododo   ", "o o o o o   ",
+        ];
+        var helmet = Trim(packs["Guard Helmet"].Cut(0, 0, 80, 64));
+        const int wide = 24, neck = 12;
+        var tall = neck + half.Length + 13;
         var stand = Ink.Paint(wide, tall, (x, y) =>
         {
-            var off = Math.Abs(x - wide / 2);
-            var isWood = y >= tall - 4 ? off < 11 : y > 10 && off < 2;
-            var isEdge = y >= tall - 4 ? off == 10 || y == tall - 1 || (y == tall - 4 && off > 1) : off == 1 && x < wide / 2;
-            return !isWood ? default : isEdge ? new(52, 34, 28) : new(134, 92, 58);
+            var off = x < wide / 2 ? wide / 2 - 1 - x : x - wide / 2;
+            if (y >= neck && y < neck + half.Length && half[y - neck][off] is not ' ' and var mark)
+                return mark switch
+                {
+                    'o' => new(24, 22, 28), 'l' => new(196, 200, 214), 'm' => x < wide / 2 ? new(142, 146, 164) : new(120, 124, 144), 'd' => new(82, 84, 102),
+                    'b' => new(98, 62, 40), _ => new(214, 178, 92),
+                };
+            var isFoot = y >= tall - 4;
+            if (y < neck - 4 || (isFoot ? off > 9 : off > 1)) return default;
+            return (isFoot ? off == 9 || y == tall - 1 || (y == tall - 4 && off > 0) : off == 1) ? new(52, 34, 28) : new(134, 92, 58);
         });
-        stand.Put(mail, (wide - mail.Wide) / 2, 14);
-        stand.Put(helmet, (wide - helmet.Wide) / 2, 14 - helmet.Tall + 3);
+        stand.Put(helmet, (wide - helmet.Wide) / 2, neck - helmet.Tall + 2);
         return stand;
     }
 
