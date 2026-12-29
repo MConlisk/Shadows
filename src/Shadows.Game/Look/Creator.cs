@@ -128,9 +128,9 @@ internal sealed class Creator(SpriteBatch batch, Sheet sheet, Pen pen, People pe
         var ground = place.Bottom - Ground;
         DrawBackdrop(place, ground, p);
         batch.Draw(sheet.Texture, new Rectangle(place.X + 24, place.Y + 18, 36, 36), Sheet.Disc, new Color(255, 244, 214) * (0.85f - 0.6f * p.HazeDepth));
-        var kind = Land.TreesOf(journey.Here);
-        for (var n = 1; n <= 4; n++) batch.Draw(sheet.Texture, new Rectangle(place.X + 24, ground - 16 * n, 16, 16), Sheet.Trunk((uint)n), Color.White);
-        DrawWithin(place, new Rectangle(place.X + 32 - Sheet.CrownWide, ground - 132, 2 * Sheet.CrownWide, 2 * Sheet.CrownTall), Sheet.Crown(kind, 1), p.Leaf);
+        var kind = Country.Of(journey.ColumnAt(journey.Body.Column).Ground.Biome).Tree ?? Land.TreesOf(journey.Here);
+        for (var n = 1; n <= 4; n++) batch.Draw(sheet.Texture, new Rectangle(place.X + 24, ground - 16 * n, 16, 16), Sheet.Trunk((byte)kind, (uint)n), kind == Trees.Cactus ? Palette.Cactus : Color.White);
+        DrawWithin(place, new Rectangle(place.X + 32 - Sheet.CrownWide, ground - 132, 2 * Sheet.CrownWide, 2 * Sheet.CrownTall), Sheet.Crown(kind, 1), p.LeafOf(kind));
 
         // Standing a while, then walking a while, so that both can be seen.
         var frame = _time % 5 < 2 ? 0 : 1 + (int)(_time * 7) % 4;

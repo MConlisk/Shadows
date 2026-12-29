@@ -16,7 +16,7 @@ public enum Mood : byte
     Striking,
     /// <summary>It has nothing left for a moment, and has sunk to where it can be reached.</summary>
     Spent,
-    /// <summary>It has been beaten, and isn't anywhere.</summary>
+    /// <summary>It has been stopped for good, and isn't anywhere.</summary>
     Gone,
 }
 

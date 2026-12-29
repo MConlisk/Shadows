@@ -57,6 +57,12 @@ internal sealed class Cards : IDisposable
         void Sheet(Vector2 off, float wide, float tall, Color with) => _batch.Draw(_plain, At(off), null, with, tilt, new Vector2(0.5f), new Vector2(wide, tall) * scale, SpriteEffects.None, 0);
     }
 
+    /// <summary>Light round the edge of one, drawn before it is.</summary>
+    public void DrawHalo(Vector2 middle, float scale, float tilt, Color ink)
+    {
+        for (var n = 4; n >= 1; n--) _batch.Draw(_plain, middle, null, ink * (0.3f - n * 0.05f), tilt, new Vector2(0.5f), new Vector2(Wide + n * 7, Tall + n * 7) * scale, SpriteEffects.None, 0);
+    }
+
     /// <summary>What is written under the picture, on one that is held straight and at its own size.</summary>
     public void Write(string name, string note, Vector2 middle, bool isBad = false)
     {

@@ -294,7 +294,7 @@ public class HostTests(ITestOutputHelper output)
             table.Run(40);
             for (var n = 0; n < guests.Length; n++)
             {
-                Assert.True(guests[n].State == GuestState.Inside, guests[n].Ending);
+                Assert.True(guests[n].State == GuestState.Inside, guests[n].Parting);
                 var (host, view) = (realm.Claims, table[names[n]].Journey.Curtain.InView.ToArray());
                 Assert.Equal(host.Teams.Of(names[n]), guests[n].Claims.Teams.Of(names[n]));
                 foreach (var land in host.Strongholds)
@@ -379,7 +379,7 @@ public class HostTests(ITestOutputHelper output)
         {
             var guest = table.Seat(name, null, password, key);
             table.Run(5);
-            return guest.Ending;
+            return guest.Parting;
         }
     }
 
@@ -408,7 +408,7 @@ public class HostTests(ITestOutputHelper output)
         table.Run(60);
         var tansy = table.Realm.Town.Villagers.Single(v => v.Trade == Trade.Gathering);
         table.Run(60 * 15, (g, _) => new Intent { Walk = Math.Abs(tansy.X - g.Journey!.Body.X) < 1.5 ? 0 : Math.Sign(tansy.X - g.Journey.Body.X) });
-        var offer = ash.Quests.Offers(ash.Named, Trade.Gathering)[2];
+        var offer = ash.Quests.Offers(ash.Lands!.Seed, ash.Named, Trade.Gathering)[2];
         ash.Take(Trade.Gathering, 2);
         table.Run(20);
         Assert.Equal(offer, Assert.Single(ash.Quests.Taken).Quest);

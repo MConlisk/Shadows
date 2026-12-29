@@ -49,12 +49,14 @@ public enum Grade : byte
 }
 
 /// <summary>
-/// Anything that can be carried: a square of land, something a beast left, gear, or a part to put on a wall. All of them
-/// fit in one small number, which is how they are saved and sent.
+/// Anything that can be carried: a square of land, something a beast left, gear, a part to put on a wall, or a card that
+/// somebody has had sealed. All of them fit in one small number, which is how they are saved and sent.
 /// </summary>
 public readonly record struct Item : IComparable<Item>
 {
-    private const int Goods = 256, Gears = 512, GradesEach = 32, Parts = Gears + 256 * GradesEach;
+    private const int Goods = 256, Gears = 512, GradesEach = 32, Parts = Gears + 256 * GradesEach, Cards = 0x8000;
+    /// <summary>As many sealed cards as there can be at once.</summary>
+    internal const int MostSealed = 0x7FFF;
 
     private Item(int code) => Code = (ushort)code;
 
@@ -75,20 +77,26 @@ public readonly record struct Item : IComparable<Item>
     public Good? AsGood => Code is >= Goods and < Gears ? (Good)(Code - Goods) : null;
     public (Gear Gear, Grade Grade)? AsGear => Code is >= Gears and < Parts ? ((Gear)((Code - Gears) / GradesEach), (Grade)((Code - Gears) % GradesEach)) : null;
 
-    public Part? AsPart => Code >= Parts ? (Part)(Code - Parts) : null;
+    public Part? AsPart => Code is >= Parts and < Cards ? (Part)(Code - Parts) : null;
+
+    /// <summary>Which sealed card it is. What is on it, a <see cref="SealedBook"/> knows.</summary>
+    public int? AsSealed => Code >= Cards ? Code - Cards : null;
+
+    internal static Item Sealed(int number) => new(Cards + number);
 
     /// <summary>Reads a number from a save or a stranger. False if it isn't anything.</summary>
     public static bool TryRead(ushort code, out Item item)
     {
         item = new Item(code);
         // Checked before it is narrowed to a byte, or numbers past the last kind of gear would pass for the first again.
-        return code < Parts + 256 && item switch
+        return code is < Parts + 256 or >= Cards and < Cards + MostSealed && item switch
         {
             { AsTile: { } tile } => Enum.IsDefined(tile),
             { AsGood: { } good } => Enum.IsDefined(good),
             { AsGear: (Gear.Cutter, _) } => item == Cutter,
             { AsGear: var (gear, grade) } => Enum.IsDefined(gear) && Enum.IsDefined(grade),
             { AsPart: { } part } => Enum.IsDefined(part) && part.IsThing(),
+            { AsSealed: not null } => true,
             _ => false,
         };
     }
@@ -111,7 +119,9 @@ public readonly record struct Item : IComparable<Item>
         {
             Tile.Lamp or Tile.Ladder => 1,
             Tile.Trunk or Tile.Wood or Tile.Door or Tile.Coal or Tile.Glass => 2,
-            Tile.Turf or Tile.Dirt or Tile.Sand or Tile.Brick or Tile.Crystal => 3,
+            Tile.Snow or Tile.Ash => 2,
+            Tile.Brick or Tile.Crystal => 3,
+            _ when tile.IsLoose() => 3,
             Tile.Copper or Tile.Iron or Tile.Silver => 5,
             Tile.Gold => 6,
             Tile.Chest => 10,

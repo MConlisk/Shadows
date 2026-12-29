@@ -250,7 +250,7 @@ public class MachineTests
         Assert.All(lands.Machines.All, m => Assert.False(m.IsSettled));
         foreach (var guest in new[] { ash, birch })
         {
-            Assert.Equal((GuestState.Inside, null), (guest.State, guest.Ending));
+            Assert.Equal((GuestState.Inside, null), (guest.State, guest.Parting));
             foreach (var wheel in lands.Machines.All)
             {
                 var seen = guest.Lands!.Machines[wheel.Number]!.Motion;

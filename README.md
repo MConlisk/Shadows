@@ -1,24 +1,29 @@
 # Shadows
 
-A side-on survival, crafting and building game where the world is a combination lock.
+A side-on survival, crafting and building game about walking in shadows.
 
-Twelve dials describe a dimension: its light, air, grass, trees, growth, hills, crags, caves, water, soil, stone and ore.
-Each goes round in a circle of sixteen, so there are 281,474,976,710,656 dimensions. Choose a dial, hold it and walk, and the land ahead
-changes click by click: you are walking through shadow. To the right the dial turns counterclockwise, and to the left it turns clockwise. Let go
-and you stay where you are, to dig, build and make the place your own.
+There is more than one world out there. Beside the land you start in there is another, and beside that another, more of them than anyone could ever visit. Each is
+a real place that is the same for everyone who finds it, with country of its own: dunes, marshes, snow, fungus as tall as trees, fields of crystal. How to walk from one to the next is for you to find out.
 
-The town is at the top of every dial. Half way round all twelve of them, as far from it as anyone can go, is the heart of the darkness. There is one for the whole
-world, and its corruption spreads toward the town for as long as anyone is playing. Go down there together and drive it back:
+![Six kinds of country: dunes with cactus, snow and pines, giant fungus, a marsh, red badlands and crystals](docs/country.png)
+
+Find somewhere worth keeping, dig in, and make it your own. But don't take for ever about it. As far from the town as anyone can go is the heart of the darkness. It takes everything,
+one piece at a time: the grass goes black here, the water there, and at last the town. Go down there together and stop it, and you have won. If it gets the whole town first, you have lost.
 
 ![The heart of the darkness, black and streaked with green, throwing lightning over land that glows violet](docs/darkness.png)
 
-Dials turn one at a time, so there is no going straight to a combination. But snap a place, and it turns into a card for your deck. Everyone starts with one of the town:
+Snap a place, and it turns into a card for your deck. Everyone starts with one of the town:
 
-![Somebody's cards, fanned out: a sunset in front, and the town, their stronghold and three more places behind it](docs/cards.png)
+![Somebody's cards, fanned out: giant fungus in front, and the town, dunes, snowy hills and more places behind it](docs/cards.png)
 
-Hold a card up and walk, left or right, and shadow brings you to the dimension on it:
+Hold a card up and walk, left or right, and shadow brings you to the place on it:
 
 ![Somebody walking with the card of the town held up, out of a purple dawn and into the light of day](docs/walking.png)
+
+Cards are yours alone, until a cryptographer seals a copy for you to trade. Vendors like that wander from place to place. Build a room for one and they will stay with you, but only for a
+couple of hours, so keep looking in:
+
+![A tinker, with four things to trade and what they want for each](docs/vendor.png)
 
 You see only what your character can see. Walls, hills and shut doors hide what is behind them, people and beasts too:
 
@@ -28,7 +33,7 @@ Whatever you have seen stays in the fog as a blurred picture of how it was, unti
 
 ![On the way down into a cave, with the trees outside blurred](docs/fog.png)
 
-Whatever you build shows in the dimensions around it, a little more worn with every click. Here it is cut open, to show the inside:
+Whatever you build leaves echoes in the lands closest to it. Here they are cut open, to show the inside:
 
 ![A stronghold, then a cave with timbers, a smaller cave, a hill, and flat land](docs/echoes.png)
 
@@ -37,7 +42,7 @@ fetch. Each job done widens the land you may claim.
 
 ![The town, with its huntmaster, lamplighter and quartermaster](docs/town.png)
 
-Rowan's house, on claimed land. Sorrel and Ash are here, and a tusker is after them. Rowan is two clicks away in shadow, so you can see through them:
+The screen stays clean, and all there is to read is in the menu. This is Rowan's house. Sorrel and Ash are here, and a tusker is after them. Rowan is close by in shadow, so you can see through them:
 
 ![Three players and a tusker near a house, one of the players faded](docs/together.png)
 
@@ -80,7 +85,7 @@ how much you can carry, and which gear you can use and make:
 
 ![A smith, with points to spend](docs/character.png)
 
-Written in C# on .NET 10 with [MonoGame](https://monogame.net). It is early: see [where it stands](docs/design.md#where-it-stands).
+Written in C# on .NET 10 with [MonoGame](https://monogame.net). It is early: nobody has played it yet, and it has no sound.
 
 ## Play
 
@@ -100,17 +105,17 @@ Choose what your world is, then **Play alone** or **Play, and let others join yo
 | **Normal** | you keep all you carry | your claim stone protects it: nobody but you and your team can break anything on its land |
 | **Hardcore** | all you carry stays where you fell, for anyone to take | can be broken into, chests and all, one claim stone at a time |
 
-You have one world of each kind, and can go back and forth between them. [Playing together](docs/hosting.md) says how to host
+You have one world of each kind, and can go back and forth between them. Each is made from a seed of its own, so no two worlds are alike. Once the darkness is stopped, or has the town, that world is over and the next time you play a new one begins. [Playing together](docs/hosting.md) says how to host
 on your own computer or on a server online.
 
 | | |
 |---|---|
 | A D, Space, Shift | walk, jump, run |
 | W S | up and down a ladder |
-| Q E | choose a dial |
-| **R, held while walking** | **turn it, and walk through shadow: right is counterclockwise, left is clockwise** |
+| Q E | have something in mind |
+| R | hold on to it as you walk |
 | N | snap the place you are in. The picture turns into a card, and goes into your deck |
-| **F** | **take out your cards. Q and E flip through them, and Enter or a click holds one up. Then walk, either way, to the dimension on it. F or Esc puts it away** |
+| F | take out your cards. Q and E flip through them, and Enter or a click holds one up. Then walk, either way, to the place on it. F or Esc puts it away |
 | Left click, right click | dig, build |
 | 1 to 9, 0 or wheel | choose what is in your hand. The number of what you hold already empties it, to dig |
 | Shift, Ctrl or Alt, held | the same keys choose from three more rows of ten |
@@ -122,28 +127,29 @@ on your own computer or on a server online.
 | Left click and right click, with a wire cutter in hand | lay wire, take it up. Point at wire to see how much power is on it |
 | Right click on a generator | see how much power it makes, or why it doesn't |
 | S, held while building | keep a block from joining whatever moves beside it |
-| V | in town, talk to whoever is beside you, for work or advice. Talking to them again hands in what you have done |
+| V | talk to whoever is beside you: in town for work or advice, and to a vendor to trade. Talking to somebody who gave you work hands in what you have done |
 | G | in a normal world, be let out of someone else's land |
 | P | your team, and who else is here. Ask someone to team up, or say yes to them. L there leaves the team |
-| B | show the way home, or to town: under each dial is which way to walk with it, and for how many clicks |
+| J, M | your jobs, and what has happened |
 | K | what you are: choose your class and how you look, and spend the points each level brings. L there changes how you look |
 | I | what you carry, and your four rows. Drag a thing to the place you want it, or point at it and press its number. Drag it out to put a pile of it down, with Shift for all. Right click puts down one |
 | Z | pick up whatever is lying here |
 | Enter | speak to everyone |
-| H, F3, F11, Esc | help, speed, full screen, save and leave |
+| H, F3, F11 | the keys, speed, full screen |
+| Esc | close what is open, or open the menu. All there is to read is in there, and a box to tick for everything that can be on the screen |
 
 To begin, cut down a few trees with your bare hands, press T, and make a work bench. The best tool you are able to use for whatever
 you dig is used by itself, and so is the best armor. To use or make anything of metal you have to be good enough: press K.
-[Everything that can be made](docs/design.md#making-things) is listed
-in the design notes.
+Everything that can be made is listed
+in the manual.
 
-Beasts live where the dials say they do, and stay out of town. If you fall you wake at your claim stone, or in town if
+Beasts stay out of town. If you fall you wake at your claim stone, or in town if
 you haven't set one.
 
-To look at any dimension without touching your save:
+To begin a new world from a seed of your own choosing, or somebody else's:
 
 ```
-dotnet run -c Release --project src/Shadows.Game -- --visit 5F93-A9B5-9AF4 1000
+dotnet run -c Release --project src/Shadows.Game -- --alone --save my.sav --seed 1234
 ```
 
 To try buildings that move, as a builder with parts to spare (nothing is saved):
@@ -158,7 +164,7 @@ To fight the heart of the darkness, armed for it and with most of the world corr
 dotnet run -c Release --project src/Shadows.Game -- --darkness
 ```
 
-To see somebody else's stronghold, or its echo up to five clicks away (nothing is saved here either):
+To see somebody else's stronghold, or one of its five echoes (nothing is saved here either):
 
 ```
 dotnet run -c Release --project src/Shadows.Game -- --example 2
@@ -174,12 +180,12 @@ Add `--mode hardcore` and make it `--example 0` to try breaking in.
 | `src/Shadows.Net` | Joins players to a world: the host, the guest, and what they say to each other. | yes |
 | `src/Shadows.Game` | The MonoGame client: drawing, keys, words. Holds a host of its own when the world is on this computer. | yes |
 | `src/Shadows.Server` | A host with no window, for a machine online. | yes |
-| `tests/` | Tests for the rules and the network, with players that walk out through shadow and dial their way home. | no |
+| `tests/` | Tests for the rules and the network, with players that walk out through shadow and find their way home. | no |
 | `tools/Shadows.Atlas` | Draws dimensions as pictures, for judging the land by eye. | no |
 | `prototypes/walking-in-shadow` | The browser game that came first. Kept to play with, in no build. | no |
 | `docs/manual.html` | The manual for players, with the pictures it shows. Its tables are tested against the rules. | yes |
 | `docs/hosting.md` | How to host a world and join one. | no |
-| `docs/design.md` | What the game is meant to be, and why it is built this way. | no |
+| `docs/design.md` | Notes for whoever works on the game. **They give away how everything works,** so leave them be if you would rather find out by playing. | no |
 | `CLAUDE.md` | The rule book: what Claude reads before it works on the game. | no |
 
 ```

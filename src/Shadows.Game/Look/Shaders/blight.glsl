@@ -1,8 +1,8 @@
 // Lights the land, and has corruption over whatever part of it is corrupted.
 //
 // Land: everything there is, each in its own colours. Light: how bright it is, a texel to a square.
-// Map: also a texel to a square. r: how far gone it is. g: whether it is solid. b: how much black light falls on it.
-//      a: how near the ground it is, from 1 on it down to 0 a few squares over it.
+// Map: also a texel to a square. r: how far gone whatever is there is. g: how black that can go, which for open air is not at all.
+//      b: how much black light falls on it. a: how near the ground it is, from 1 on it down to 0 a few squares over it.
 // Size: the picture, in pixels, and where its corner is in the world.
 // Grid: the first two take a pixel to a place on Light and Map, by adding and then dividing by the last two.
 // When: x: seconds.

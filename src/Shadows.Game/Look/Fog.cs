@@ -22,7 +22,7 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
     /// <summary>How much of the picture shows through.</summary>
     public static readonly Color Ink = Color.White * 0.42f;
 
-    private static readonly Color Corrupted = new(84, 40, 128);
+    private static readonly Color Corrupted = new(84, 40, 128), Overcast = new(34, 10, 62);
 
     private static readonly BlendState Mask = new()
     {
@@ -73,7 +73,8 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
 
     /// <summary>Paints whatever is remembered of the squares that can't be made out. Leaves nothing set to draw on.</summary>
     /// <param name="goneAt">How corrupted a column is, 0 to 1. Whatever is remembered there, it is remembered darkly.</param>
-    public void Paint(Recollection seen, Journey journey, Rectangle at, Func<DimensionId, Palette> paletteOf, Func<int, float> goneAt)
+    /// <param name="skyGoneAt">How corrupted the sky over it is.</param>
+    public void Paint(Recollection seen, Journey journey, Rectangle at, Func<int, Palette> paletteAt, Func<int, float> goneAt, Func<int, float> skyGoneAt)
     {
         Prepare(at);
         for (var cx = 0; cx < at.Width; cx++)
@@ -89,7 +90,7 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
         for (var cx = 0; cx < at.Width; cx++)
         {
             // By night it is remembered as a night, though never as dark as one.
-            var day = Color.Lerp(Color.Lerp(paletteOf(journey.Curtain.At(at.X + cx)).Daylight, Color.White, 0.3f), Corrupted, goneAt(at.X + cx));
+            var day = Color.Lerp(Color.Lerp(paletteAt(at.X + cx).Daylight, Color.White, 0.3f), Corrupted, goneAt(at.X + cx));
             for (var cy = 0; cy < at.Height; cy++) _texels[cy * at.Width + cx] = day * (_need[cy * at.Width + cx] * Around(at, cx, cy));
         }
         _mask!.SetData(_texels);
@@ -100,12 +101,13 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
         _over.Clear();
         for (var cx = 0; cx < at.Width; cx++)
         {
-            var p = paletteOf(journey.Curtain.At(at.X + cx));
+            var p = paletteAt(at.X + cx);
+            var skyGone = skyGoneAt(at.X + cx);
             for (var cy = 0; cy < at.Height; cy++)
-                if (_seen[cy * at.Width + cx] is { IsSeen: true } glimpse && IsNeeded(at, cx, cy)) Draw(glimpse, at, at.X + cx, at.Y + cy, p);
+                if (_seen[cy * at.Width + cx] is { IsSeen: true } glimpse && IsNeeded(at, cx, cy)) Draw(glimpse, at, at.X + cx, at.Y + cy, journey.ColumnAt(at.X + cx).TreeKind, p, skyGone);
         }
         // Leaves, engines and benches are bigger than their squares, so whatever is around them has to be there first.
-        foreach (var (x, row, what) in _over) DrawOver(what, at, x, row, paletteOf(journey.Curtain.At(x)));
+        foreach (var (x, row, what) in _over) DrawOver(what, at, x, row, paletteAt(x));
         batch.End();
         batch.Begin(SpriteSortMode.Deferred, Mask, SamplerState.LinearClamp);
         batch.Draw(_mask, _sharp!.Bounds, Color.White);
@@ -168,7 +170,8 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
         batch.End();
     }
 
-    private void Draw(Glimpse what, Rectangle at, int x, int row, in Palette p)
+    /// <param name="kind">What grows in that column, if anything does.</param>
+    private void Draw(Glimpse what, Rectangle at, int x, int row, byte kind, in Palette p, float skyGone)
     {
         var (px, py) = ((x - at.X) * U, (row - at.Y) * U);
         var roll = Noise.Hash(9, Land.Around(x), row);
@@ -177,7 +180,7 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
         {
             if (what.IsIndoors || what.Fitting.HasWall) Put(Sheet.Planks(x + row / 3), Scene.BoardsOf(what.IsIndoors));
             else if (what.IsUnder) Put(Sheet.Rock(roll), Blocks.Dim(p.Earth, 0.52f));
-            else batch.Draw(sheet.Texture, new Rectangle(px, py, U, U), Sheet.White, Color.Lerp(p.SkyTop, p.SkyLow, Math.Clamp((row - 300) / 84f, 0, 1)));
+            else batch.Draw(sheet.Texture, new Rectangle(px, py, U, U), Sheet.White, Color.Lerp(Color.Lerp(p.SkyTop, p.SkyLow, Math.Clamp((row - 300) / 84f, 0, 1)), Overcast, skyGone));
         }
         if (what.Fitting.Part is var part && part != Part.None)
         {
@@ -191,7 +194,7 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
             case Tile.Air: break;
             case Tile.Water: batch.Draw(sheet.Texture, new Rectangle(px, py, U, U), Sheet.White, p.Water * 0.72f); break;
             case Tile.Trunk:
-                Put(Sheet.Trunk(roll), Color.White);
+                blocks.DrawTrunk(kind, roll, new Vector2(px, py));
                 if (what.Tree is not null) _over.Add((x, row, what));
                 break;
             case Tile.ClaimStone: Put(Sheet.ClaimStone, Color.White); break;

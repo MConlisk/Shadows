@@ -1,21 +1,30 @@
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
-using Shadows.Core.Generation;
 using Shadows.Core.Play;
 using Shadows.Core.Worlds;
 using Shadows.Game.Hands;
 
 namespace Shadows.Game.Look;
 
-/// <summary>Your cards, out and spread in front of you. The one in the middle is the one you would hold up.</summary>
-internal sealed class DeckPanel(Pen pen, Cards cards) : IPanel
+/// <summary>What they want done with their cards just now: one held up or thrown away, by its place in the deck, or a sealed one put in with the rest or laid down.</summary>
+internal readonly record struct CardChoice(int? Hold = null, int? Discard = null, Item? Unseal = null, Item? LayDown = null);
+
+/// <summary>
+/// Your cards, out and spread in front of you. The one in the middle is the one you would hold up. After your own come any
+/// sealed ones that you carry, which are nobody's until somebody puts them in a deck.
+/// </summary>
+internal sealed class DeckPanel(Pen pen, Sheet sheet, Cards cards) : IPanel
 {
+    /// <summary>One of those laid out, and the thing it is if it is sealed.</summary>
+    private readonly record struct Shown(Card Card, Item? Sealed, string Maker);
+
     private const int Down = 150;
     /// <summary>The share of the way still to go that a card is on every tick.</summary>
     private const double Ease = 0.2;
 
-    private Town? _town;
-    private Func<Card, bool> _isTheirs = _ => false;
+    private Func<Card, string>? _nameOf;
+    private SealedBook _sealed = new();
     private int _front;
     private double _at, _out;
     /// <summary>The one that is about to be thrown away, if it is said twice.</summary>
@@ -30,13 +39,16 @@ internal sealed class DeckPanel(Pen pen, Cards cards) : IPanel
     /// <summary>Brings a card to the front.</summary>
     public void Show(int which) => (_front, _at) = (which, which);
 
-    /// <summary>Takes in where the town is, and whose land is whose.</summary>
-    public void Know(Town town, Func<Card, bool> isTheirs) => (_town, _isTheirs) = (town, isTheirs);
+    /// <summary>Takes in what to call each card, and what is on the sealed ones.</summary>
+    public void Know(Func<Card, string> nameOf, SealedBook sealedOnes) => (_nameOf, _sealed) = (nameOf, sealedOnes);
 
-    /// <summary>What they want done just now: a card held up, or one thrown away.</summary>
-    public (int? Hold, int? Discard) Step(Input input, View view, Journey journey)
+    private Shown[] All(Journey journey) =>
+        [.. journey.Deck.All.Select(c => new Shown(c, null, "")), .. journey.Pack.Counts.Keys.Where(i => _sealed[i] is not null).OrderBy(i => i.AsSealed).Select(i => new Shown(_sealed[i]!.Card, i, _sealed[i]!.Maker))];
+
+    public CardChoice Step(Input input, View view, Journey journey)
     {
-        var last = journey.Deck.All.Count - 1;
+        var all = All(journey);
+        var last = all.Length - 1;
         _front = Math.Min(_front, last);
         // The nearest to the middle is over the rest.
         var under = Enumerable.Range(0, last + 1).OrderBy(n => Math.Abs(n - _at)).Cast<int?>().FirstOrDefault(n => IsOver(view, n!.Value, view.PixelAt(input.Mouse)));
@@ -53,36 +65,46 @@ internal sealed class DeckPanel(Pen pen, Cards cards) : IPanel
         _out += (1 - _out) * Ease;
         if (_front != wasFront) _parting = null;
 
-        if (_front == 0 || !(input.Tapped(Keys.Delete) || (input.RightClicked && under == _front))) return (held, null);
+        if (held is { } chosen) return all[chosen].Sealed is { } thing ? new(Unseal: thing) : new(chosen);
+        if (_front == 0 || !(input.Tapped(Keys.Delete) || (input.RightClicked && under == _front))) return default;
+        if (all[_front].Sealed is { } down) return new(LayDown: down);
         if (_parting is null)
         {
             _parting = _front;
             return default;
         }
         _parting = null;
-        return (null, _front);
+        return new(Discard: _front);
     }
 
     public void Draw(Journey journey, View view, in Palette p)
     {
-        if (_town is not { } town) return;
-        var (all, middle) = (journey.Deck.All, view.Size.X / 2);
+        if (_nameOf is not { } nameOf) return;
+        var (all, middle) = (All(journey), view.Size.X / 2);
         cards.Smoothly(() =>
         {
-            foreach (var n in Enumerable.Range(0, all.Count).OrderByDescending(n => Math.Abs(n - _at)))
+            foreach (var n in Enumerable.Range(0, all.Length).OrderByDescending(n => Math.Abs(n - _at)))
             {
                 var (where, scale, tilt) = PlaceOf(view, n);
-                cards.Draw(all[n], where, scale, tilt, Color.Lerp(Color.White, new Color(118, 114, 134), (float)Math.Min(1, Math.Abs(n - _at)) * 0.7f));
+                var ink = Color.Lerp(Color.White, new Color(118, 114, 134), (float)Math.Min(1, Math.Abs(n - _at)) * 0.7f);
+                cards.Draw(all[n].Card, where, scale, tilt, ink);
+                if (all[n].Sealed is null) continue;
+                // A blob of wax in the corner, for as long as nobody has put it with their own.
+                var wax = where + Vector2.Transform(new Vector2(Cards.Wide / 2f - 13, 13 - Cards.Tall / 2f) * scale, Matrix.CreateRotationZ(tilt));
+                foreach (var (wide, shade) in new[] { (24f, 0.72f), (19f, 1f), (9f, 0.8f) })
+                    pen.Batch.Draw(sheet.Texture, wax, Sheet.Disc, Blocks.Dim(Icons.Wax, shade * ink.R / 255f), 0, new Vector2(12), wide * scale / 24, SpriteEffects.None, 0);
             }
         });
-        if (_front < all.Count && Math.Abs(_front - _at) < 0.04)
+        var front = all[Math.Min(_front, all.Length - 1)];
+        if (Math.Abs(_front - _at) < 0.04)
         {
-            var (card, isGoing) = (all[_front], _parting == _front);
-            cards.Write(isGoing ? "Again: throw it away" : Words.Of(card, town, _isTheirs(card)), Words.Whereabouts(card.Dimension), PlaceOf(view, _front).Where, isGoing);
+            var isGoing = _parting == _front;
+            cards.Write(isGoing ? "Again: throw it away" : nameOf(front.Card), front.Sealed is null ? Words.Whereabouts(front.Card.Dimension) : $"sealed, from {front.Maker}", PlaceOf(view, _front).Where, isGoing);
         }
         var under = Down + Cards.Tall / 2 + 8;
-        const string how = "Q E  flip through them      Enter or click  hold it up";
-        var also = $"{all.Count} of {Deck.Most}      {(journey.Deck.IsFull ? "no room for more" : "N  make one of this place")}{(_front == 0 ? "" : "      Delete  throw it away")}";
+        var isSealed = front.Sealed is not null;
+        var how = $"Q E  flip through them      {(!isSealed ? "Enter or click  hold it up" : journey.Deck.IsFull ? "no room for it in your deck" : "Enter or click  put it in your deck")}";
+        var also = $"{journey.Deck.All.Count} of {Deck.Most}      {(journey.Deck.IsFull ? "no room for more" : "N  make one of this place")}{(_front == 0 ? "" : isSealed ? "      Delete  lay it down" : "      Delete  throw it away")}";
         var wide = Math.Max(pen.Width(how), pen.Width(also)) + 24;
         pen.Box(middle - wide / 2, under, wide, 34, Pen.Panel * 0.84f);
         pen.Centred(how, middle, under + 1, Pen.Ink);

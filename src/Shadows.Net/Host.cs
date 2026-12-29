@@ -18,7 +18,7 @@ public sealed record HostRules
 /// join you, and by itself on a rented server.
 ///
 /// Guests are told only about dimensions near them. Sending everything would be simpler, but then anyone who changed
-/// their copy of the game could read off where every stronghold is, and the combination would be no secret at all.
+/// their copy of the game could read off where every stronghold is, and where they live would be no secret at all.
 /// </summary>
 public sealed class Host : IDisposable
 {
@@ -59,7 +59,11 @@ public sealed class Host : IDisposable
         public int QuestsSent { get; set; } = -1;
         public int CharacterSent { get; set; } = -1;
         public int DeckSent { get; set; } = -1;
-        public double BlightSent { get; set; } = -1;
+        public double BlightSent { get; set; } = double.NaN;
+        public Ending EndingSent { get; set; }
+        public (Vendor? Who, int Changes, int Stays) StallSent { get; set; }
+        /// <summary>What they have been told is on each sealed card they have had or seen.</summary>
+        public Dictionary<int, SealedCard> Sealed { get; } = [];
         public (Chest? Chest, int Changes) ChestSent { get; set; }
         public int CompanySent { get; set; } = -1;
         /// <summary>How far each machine near them had got when they were last told, and which tick that was.</summary>
@@ -117,7 +121,9 @@ public sealed class Host : IDisposable
         while (_arriving.TryDequeue(out var link)) Welcome(link, owner: false);
         foreach (var s in _sessions.ToArray()) Hear(s);
         foreach (var s in _sessions) if (s.Traveller is { } t) Play(s, t);
+        var wasOver = Realm.Ending.IsOver;
         Realm.Step();
+        if (!wasOver && Realm.Ending is { IsOver: true } ending) Logged?.Invoke(ending.How == Outcome.Won ? $"The world is over: {ending.Who} stopped the darkness." : "The world is over: the darkness has the town.");
         foreach (var s in _sessions) if (s.Traveller is { } t) Inform(s, t);
         foreach (var s in _sessions.Where(s => !s.Link.IsOpen).ToArray()) PartFrom(s);
     }
@@ -202,7 +208,7 @@ public sealed class Host : IDisposable
         s.Send(new Tell.BeltIs(traveller.Belt));
         Introduce(s, traveller);
         Tend(s, traveller);
-        if (!s.IsOwner) Tell("", $"{traveller.Name} is here.");
+        if (!s.IsOwner) Tell("", $"{traveller.Name} is here.", but: s);
     }
 
     private void Answer(Session s, Traveller t, Ask ask)
@@ -239,6 +245,10 @@ public sealed class Host : IDisposable
             case Ask.Arrange arrange: Realm.Arrange(t, arrange.Belt); break;
             case Ask.Snap: Realm.Snap(t); break;
             case Ask.Discard discard: Realm.Discard(t, discard.Which); break;
+            case Ask.Hail hail: Realm.Hail(t, hail.Visit); break;
+            case Ask.Barter barter: Realm.Barter(t, barter.Which); break;
+            case Ask.Seal seal: Realm.Seal(t, seal.Which); break;
+            case Ask.Unseal unseal: Realm.Unseal(t, unseal.Item); break;
             case Ask.Say say when _tick - s.LastSpoke > 20:
                 var words = new string([.. say.Words.Where(c => !char.IsControl(c)).Take(Wire.LongestSaying)]).Trim();
                 if (words.Length == 0) break;
@@ -274,12 +284,14 @@ public sealed class Host : IDisposable
         if (s.PackSent != t.Journey.Pack.Changes)
         {
             s.PackSent = t.Journey.Pack.Changes;
+            Reveal(s, t.Journey.Pack.Counts.Keys);
             s.Send(new Tell.PackIs(t.Journey.Pack.List));
         }
         var chest = (t.Journey.Opened, t.Journey.Opened?.Changes ?? 0);
         if (s.ChestSent != chest)
         {
             s.ChestSent = chest;
+            if (t.Journey.Opened is { } opened) Reveal(s, opened.Holds.Keys);
             s.Send(new Tell.ChestIs(t.Journey.Opened));
         }
         if (s.QuestsSent != t.Quests.Changes)
@@ -292,13 +304,38 @@ public sealed class Host : IDisposable
             s.DeckSent = t.Journey.Deck.Changes;
             s.Send(new Tell.DeckIs(t.Journey.Deck.Taken));
         }
+        var stall = t.Hailed is { } vendor ? (vendor, vendor.Changes, vendor.Stall.Stays) : default((Vendor?, int, int));
+        if (s.StallSent != stall)
+        {
+            s.StallSent = stall;
+            s.Send(new Tell.StallIs(t.Hailed?.Stall));
+        }
+        if (s.EndingSent != Realm.Ending)
+        {
+            s.EndingSent = Realm.Ending;
+            s.Send(new Tell.EndingIs(Realm.Ending));
+        }
         if (!s.IsOwner && _tick % Beat != 0) return;
-        if (Realm.Lands.Blight.Reach is var reach && Math.Abs(reach - s.BlightSent) >= Creep)
+        if (Realm.Lands.Blight.Reach is var reach && !(Math.Abs(reach - s.BlightSent) < Creep))
         {
             s.BlightSent = reach;
             s.Send(new Tell.BlightIs(reach));
         }
         s.Send(new Tell.Moment(s.Done, t.Journey.Body.State, t.Journey.Curtain.State, (float)t.Journey.Health, (float)t.Journey.Fallen, Realm.HeartNear(t), Moved(s, t), [.. Realm.Around(t).Take(Wire.MostAtOnce)]));
+    }
+
+    /// <summary>
+    /// Tells someone what is on each of these that is a sealed card. Only what they carry, or have in front of them: there
+    /// is a place on every one, and it may well be somebody's stronghold.
+    /// </summary>
+    private void Reveal(Session s, IEnumerable<Item> items)
+    {
+        foreach (var item in items)
+        {
+            if (item.AsSealed is not { } number || Realm.Sealed[item] is not { } on || s.Sealed.GetValueOrDefault(number) == on) continue;
+            s.Sealed[number] = on;
+            s.Send(new Tell.SealedIs(number, on));
+        }
     }
 
     /// <summary>
@@ -373,9 +410,10 @@ public sealed class Host : IDisposable
             else if (IsNear(s, id)) Share(s, id);
     }
 
-    private void Tell(string who, string words)
+    /// <param name="but">Somebody who knows already.</param>
+    private void Tell(string who, string words, Session? but = null)
     {
-        foreach (var s in _sessions) if (s.Traveller is not null) s.Send(new Tell.Said(who, words));
+        foreach (var s in _sessions) if (s.Traveller is not null && s != but) s.Send(new Tell.Said(who, words));
         Logged?.Invoke(who.Length == 0 ? words : $"<{who}> {words}");
     }
 

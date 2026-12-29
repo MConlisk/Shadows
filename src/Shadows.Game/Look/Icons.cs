@@ -20,6 +20,11 @@ internal static class Icons
             batch.Draw(sheet.Texture, place, Sheet.Tool(gear, true), Sheet.ColourOf(grade) * fade);
             return;
         }
+        if (item.AsSealed is not null)
+        {
+            DrawSealed(batch, sheet, place, fade);
+            return;
+        }
         if (item.AsGood is { } good)
         {
             batch.Draw(sheet.Texture, place, Sheet.Good(good), Color.White * fade);
@@ -48,7 +53,8 @@ internal static class Icons
         var (from, ink) = tile switch
         {
             Tile.Dirt or Tile.Turf => (Sheet.Earth(1), p.Earth),
-            Tile.Sand => (Sheet.Sand(1), new Color(228, 206, 148)),
+            Tile.Sand or Tile.Snow => (Sheet.Sand(1), p.ColourOf(tile)),
+            Tile.Ash or Tile.Clay => (Sheet.Earth(1), p.ColourOf(tile)),
             Tile.Stone => (Sheet.Rock(1), p.Rock),
             Tile.Wood => (Sheet.Planks(0), Color.White),
             Tile.ClaimStone => (Sheet.ClaimStone, Color.White),
@@ -88,6 +94,20 @@ internal static class Icons
         Draw(batch, sheet, item, place.X + 2, place.Y + 2, p, has == 0 ? 0.28f : journey.Character.CanUse(item) ? 1 : 0.4f);
         if (has > 0 && count > 0 && item != Tile.ClaimStone && (item.AsGear is null || item == Item.Cutter)) Grid.DrawCount(pen, place, count);
     }
+
+    /// <summary>A card with a blob of wax on it.</summary>
+    private static void DrawSealed(SpriteBatch batch, Sheet sheet, Rectangle place, float fade)
+    {
+        Box(2, 1, 12, 14, new Color(238, 230, 208));
+        Box(3, 2, 10, 6, new Color(110, 168, 214));
+        Box(3, 6, 10, 3, new Color(92, 158, 84));
+        batch.Draw(sheet.Texture, new Rectangle(place.X + 8, place.Y + 8, 7, 7), Sheet.Disc, Wax * fade);
+        Box(10, 10, 2, 2, new Color(255, 178, 160));
+
+        void Box(int x, int y, int wide, int tall, Color ink) => batch.Draw(sheet.Texture, new Rectangle(place.X + x, place.Y + y, wide, tall), Sheet.White, ink * fade);
+    }
+
+    public static readonly Color Wax = new(176, 42, 52);
 
     /// <summary>A card, where what is in hand is shown.</summary>
     public static void DrawCard(Pen pen, Rectangle place)

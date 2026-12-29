@@ -78,7 +78,7 @@ public readonly record struct DimensionId
     public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{Code >> 32 & 0xFFFF:X4}-{Code >> 16 & 0xFFFF:X4}-{Code & 0xFFFF:X4}");
 
     public static DimensionId Parse(string text) =>
-        TryParse(text, out var id) ? id : throw new FormatException($"'{text}' is not a combination of {Dials} hexadecimal digits.");
+        TryParse(text, out var id) ? id : throw new FormatException($"'{text}' is not a place in shadow: that takes {Dials} digits, 0 to 9 and A to F.");
 
     public static bool TryParse([NotNullWhen(true)] string? text, out DimensionId id)
     {

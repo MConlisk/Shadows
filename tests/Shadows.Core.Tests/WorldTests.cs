@@ -69,7 +69,7 @@ public class WorldTests
         realm.Claims.Place("birch", Any.Middle.Turn(Dial.Ore, 2), 700, 310);
         ash.Journey.Pack.Add(Tile.Wood, 12);
         Any.School(ash.Journey.Character, CharacterClass.Builder, (AttributeKind.Toughness, 9), (AttributeKind.Strength, 5));
-        Assert.True(ash.Quests.TryTake(ash.Quests.Offers("ash", Trade.Hunting)[1]));
+        Assert.True(ash.Quests.TryTake(ash.Quests.Offers(realm.Seed, "ash", Trade.Hunting)[1]));
         realm.Edits.Record(Any.Middle, 3, 250, Tile.Wood);
         realm.Edits.Record(Any.Middle.Turn(Dial.Air, 1), 4, 260, Tile.Air);
         realm.Leave(birch);
@@ -98,7 +98,7 @@ public class WorldTests
         realm.Claims.Grow("ash", 12);
         ash.Journey.Pack.Add(Tile.Stone, 3);
         Any.School(ash.Journey.Character, CharacterClass.Warden, (AttributeKind.Skill, 8));
-        ash.Quests.TryTake(ash.Quests.Offers("ash", Trade.Gathering)[0]);
+        ash.Quests.TryTake(ash.Quests.Offers(realm.Seed, "ash", Trade.Gathering)[0]);
         realm.Edits.Record(Any.Middle, 3, 250, Tile.Wood);
         realm.Edits.Record(Any.Middle, 4, 250, Tile.ChestWest);
         realm.Edits.Record(Any.Middle, 5, 250, Tile.ChestEast);
@@ -139,8 +139,8 @@ public class WorldTests
         Assert.Equal(ash.Belt, Back(Bytes(realm)).Belt);
         // One thing in two places, and something there isn't.
         var bad = Bytes(realm);
-        // From the end: the belt, the cards after it, and the darkness after everything.
-        var (wood, other) = (bad.Length - 95 - 28, bad.Length - 93 - 28);
+        // From the end: the belt, the cards after it, and the darkness and the vendors after everything.
+        var (wood, other) = (bad.Length - 95 - 36, bad.Length - 93 - 36);
         Assert.Equal((byte)Tile.Wood, bad[wood]);
         bad[other] = (byte)Tile.Wood;
         Assert.Throws<InvalidDataException>(() => Back(bad));

@@ -12,13 +12,14 @@ using Shadows.Net;
 //   --alone                            your own world
 //   --host [port]                      your own world, with others let in
 //   --join <address[:port]>            someone else's
-//   --visit <combination> [column]     any dimension, with plenty to build with; nothing is kept
+//   --visit <code> [column]            any dimension, with plenty to build with; nothing is kept
 //   --yard                             a house full of buildings that move, and parts to make more; nothing is kept
 //   --darkness                         beside the heart of the darkness, armed to fight it; nothing is kept
-//   --example [clicks]                 somebody else's stronghold, or its echo up to five clicks away; nothing is kept
+//   --example [steps]                  somebody else's stronghold, or its echo up to five steps away; nothing is kept
 //
 // Along with those:
 //   --mode <normal|hardcore>           which of your own worlds; or for a new world file, what it will be
+//   --seed <number>                    what a new world file is made from; the same number makes the same land
 //   --name <name>  --password <words>  --save <world file>
 //   --profile <folder>                 be someone else: another key, name and world, so two can play on one computer
 using var profile = new Profile(After("--profile") ?? Profile.UsualFolder);
@@ -30,7 +31,9 @@ if (After("--name") is { } name)
 var password = After("--password");
 var mode = profile.Mode;
 if (After("--mode") is { } asked && (!Enum.TryParse(asked, ignoreCase: true, out mode) || !Enum.IsDefined(mode))) return Refuse("The mode has to be normal or hardcore.");
-RealmFile Mine() => new(After("--save") ?? profile.WorldPath(mode), () => new Realm(mode: mode));
+var seed = Realm.NewSeed();
+if (After("--seed") is { } chosenSeed && !ulong.TryParse(chosenSeed, out seed)) return Refuse("The seed has to be a whole number.");
+RealmFile Mine() => new(After("--save") ?? profile.WorldPath(mode), () => new Realm(seed, mode: mode));
 Func<Sitting>? sit = null;
 
 if (args.Contains("--example"))
@@ -42,7 +45,7 @@ else if (args.Contains("--darkness")) sit = () => Sitting.Here(new RealmFile(nul
 else if (args.Contains("--yard")) sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.Works(Town.Dimension, mode)), profile);
 else if (After("--visit") is { } visit)
 {
-    if (!DimensionId.TryParse(visit, out var place)) return Refuse($"'{visit}' is not a combination. One looks like 0000-0000-0000, which is the town's: twelve digits, each 0 to 9 or A to F.");
+    if (!DimensionId.TryParse(visit, out var place)) return Refuse($"'{visit}' is not a place.");
     sit = () => Sitting.Here(new RealmFile(null, () => Beginnings.At(place, int.TryParse(After(visit), out var x) ? x : 40, mode)), profile);
 }
 else if (After("--join") is { } address)

@@ -81,8 +81,8 @@ public class RecollectionTests
     public void Every_tree_there_is_has_leaves_where_its_trunk_ends()
     {
         var trees = 0;
-        foreach (var id in new[] { Here, Here.With(Dial.Trees, 0).With(Dial.Growth, 15), Here.With(Dial.Trees, 15).With(Dial.Growth, 15) })
-            for (var x = 0; x < 600; x++)
+        foreach (var id in Enumerable.Range(0, 6).Select(n => Here.With(Dial.Trees, 3 * n).With(Dial.Growth, 15 - 3 * n)))
+            for (var x = 0; x < 1500; x++)
             {
                 var column = Wild.At(id, x);
                 var top = column.Surface;
@@ -161,7 +161,7 @@ public class RecollectionTests
         // Each of these is something no eye ever saw.
         const int First = 4 + 4 + 4 + 8 + 4 + 2;
         var square = Enumerable.Range(0, 768 / 3).First(n => good[First + n * 3 + 2] != 0);
-        foreach (var (byteOf, value) in new[] { (0, (byte)250), (1, (byte)0x80), (1, (byte)31), (2, (byte)0x05), (2, (byte)0x8F), (2, (byte)0x88), (2, (byte)0x86) })
+        foreach (var (byteOf, value) in new[] { (0, (byte)250), (1, (byte)0x80), (1, (byte)31), (2, (byte)0x05), (2, (byte)0x8F), (2, (byte)0x88) })
         {
             var bad = good.ToArray();
             bad[First + square * 3 + byteOf] = value;

@@ -41,7 +41,8 @@ public class CraftTests
             Assert.True(Item.TryRead(item.Code, out var back));
             Assert.Equal(item, back);
         }
-        Assert.Equal(all.Length, Enumerable.Range(0, ushort.MaxValue + 1).Count(code => Item.TryRead((ushort)code, out _)));
+        // And as many cards as anybody could seal.
+        Assert.Equal(all.Length + Item.MostSealed, Enumerable.Range(0, ushort.MaxValue + 1).Count(code => Item.TryRead((ushort)code, out _)));
     }
 
     /// <summary>

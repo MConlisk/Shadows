@@ -3,7 +3,10 @@ using Shadows.Core.Worlds;
 
 namespace Shadows.Core.Generation;
 
-/// <summary>Makes the land of any dimension, one column at a time, from nothing but its combination.</summary>
+/// <summary>
+/// Makes the land of any dimension of one world, a column at a time, from nothing but the world's seed and the dimension's
+/// combination. Another seed is another world: another town, other country, and nothing where it was.
+/// </summary>
 public sealed class Land(ulong seed)
 {
     /// <summary>Squares round a dimension. Walk this far in a straight line and you are back where you started.</summary>
@@ -14,14 +17,11 @@ public sealed class Land(ulong seed)
 
     private const int BedrockRow = Column.Height - 6;
     private const int TreeSpacing = 5;
-    /// <summary>Oak, pine, bare, cap and crystal, in the order that the Trees dial comes to them.</summary>
-    public const int TreeKinds = 5;
-
     /// <summary>Half the height of the tightest passage worth making. Someone three squares tall has to fit.</summary>
     private const float NarrowestTunnel = 1.6f;
 
     /// <summary>Bump this whenever the same combination starts to give different land, so old strongholds can be moved or refused.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     private readonly Lazy<Town> _town = new(() => Generation.Town.Found(new Land(seed)));
 
@@ -32,8 +32,15 @@ public sealed class Land(ulong seed)
 
     public Survey Survey(DimensionId id) => new(seed, id);
 
-    /// <summary>Which kind of tree there is most of in a dimension.</summary>
-    public static int TreesOf(DimensionId id) => (int)MathF.Round(id[Dial.Trees] * TreeKinds / (float)DimensionId.Notches) % TreeKinds;
+    /// <summary>The kind of tree that grows in a dimension wherever its country has none of its own.</summary>
+    public static int TreesOf(DimensionId id) => (int)MathF.Round(id[Dial.Trees] * Trees.Common / (float)DimensionId.Notches) % Trees.Common;
+
+    /// <summary>What kind of country a column is part of, without the work of making it.</summary>
+    public static Ground GroundAt(Survey s, int x)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        return s.Climate.GroundAt(Around(x));
+    }
 
     /// <summary>Folds any position onto the ring.</summary>
     public static int Around(int x)
@@ -59,16 +66,20 @@ public sealed class Land(ulong seed)
         var column = new Column(s.Id, x);
         var tiles = column.Raw;
 
-        var ground = GroundRow(s, x);
-        var reach = (int)MathF.Ceiling(s.OverhangReach) + 1;
-        var surface = Shape(s, x, ground, reach, tiles);
-        column.Surface = surface;
-
-        var earth = MathF.Max(0, s.EarthDepth * (1 + 0.55f * Flat(s, Layer.Earth, x, 64)));
+        var lie = Lie.Of(s, x);
+        var ground = GroundRow(s, x, lie);
         var sea = (int)MathF.Round(s.SeaRow);
-        var drowned = surface > sea;
+        var surface = Shape(s, x, ground, lie, tiles);
+        var pool = Pool(s, x, ground, lie);
+        tiles.Slice(surface, pool).Fill(Tile.Water);
+        surface += pool;
+        (column.Surface, column.Ground) = (surface, lie.Ground);
+
+        var earth = MathF.Max(0, s.EarthDepth * lie.Earth * (1 + 0.55f * Flat(s, Layer.Earth, x, 64)));
+        var drowned = surface > sea || pool > 0;
         var beach = surface >= sea - 2 && surface <= sea + 9;
-        var mouth = drowned ? 0 : Step(0.18f, 0.42f, Flat(s, Layer.Mouth, x, 128));
+        // No cave opens beside a pool, or its water would have nothing to hold it.
+        var mouth = drowned || lie.Pools > 0.3f ? 0 : Step(0.18f, 0.42f, Flat(s, Layer.Mouth, x, 128));
 
         for (var row = surface; row < BedrockRow; row++)
         {
@@ -82,53 +93,116 @@ public sealed class Land(ulong seed)
                 continue;
             }
             tiles[row] = depth < earth
-                ? beach && depth < 7 ? Tile.Sand : Tile.Dirt
-                : Rock(s, x, row, depth);
+                ? beach && depth < 7 ? Tile.Sand : CountryAt(s, x, row, lie.Ground).Earthy
+                : Rock(s, x, row, depth, lie.Riches);
         }
         for (var row = BedrockRow; row < Column.Height; row++) tiles[row] = Tile.Bedrock;
 
-        Float(s, x, surface, tiles);
-        Clothe(tiles, surface, sea);
+        Float(s, x, surface - pool, tiles);
+        // The tops of the mountains are white whatever is growing at the foot of them.
+        var isPeak = lie.Ground.Biome == Biome.Highlands && surface < SnowRow + 12 * Flat(s, Layer.Earth, x, 16);
+        var country = CountryAt(s, x, surface, lie.Ground);
+        Clothe(tiles, surface, pool > 0 ? 0 : sea, isPeak ? Tile.Snow : country.Cover, country.Earthy);
         for (var row = sea; row < surface; row++) if (tiles[row] == Tile.Air) tiles[row] = Tile.Water;
-        Plant(s, x, column, earth);
+        if (!isPeak) Plant(s, x, column, earth, lie.Growth, country);
         return column;
     }
 
+    /// <summary>Which of the two kinds of country in a column has a square of it. Where they meet there are patches of each in the other.</summary>
+    private Country CountryAt(Survey s, int x, int row, Ground ground) =>
+        Country.Of(ground.Share > 0 && Solid(s, Layer.Earth, x, row, 16, 9) > 1 - 2 * ground.Share ? ground.Beside : ground.Biome);
+
+    /// <summary>Above this row a mountain has snow on it.</summary>
+    private const int SnowRow = Datum - 58;
+
+    /// <summary>
+    /// How the ground lies in one column: what every kind of country there is some of makes of it, each as much as there is
+    /// of it. So one kind runs into the next with no seam.
+    /// </summary>
+    internal readonly record struct Lie(Ground Ground, float Relief, float Lift, float Rough, float Lean, float Growth, float Earth, float Waves, float Steps, float Pools, float Riches)
+    {
+        public static Lie Of(Survey s, int x)
+        {
+            Span<(Biome Biome, float Share)> shares = stackalloc (Biome, float)[Climate.Most];
+            shares = shares[..s.Climate.Mix(x, shares)];
+            var lie = new Lie(Climate.Foremost(shares), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            foreach (var (biome, share) in shares)
+            {
+                var c = Country.Of(biome);
+                lie = new Lie(lie.Ground, lie.Relief + share * c.Relief, lie.Lift + share * c.Lift, lie.Rough + share * c.Rough, lie.Lean + share * c.Lean, lie.Growth + share * c.Growth,
+                    lie.Earth + share * c.Earth, lie.Waves + share * c.Waves, lie.Steps + share * c.Steps, lie.Pools + share * c.Pools, lie.Riches + share * c.Riches);
+            }
+            return lie;
+        }
+    }
+
     /// <summary>The row where solid ground would begin if nothing overhung and nothing was hollow.</summary>
-    internal float GroundRow(Survey s, int x) =>
-        Datum
-        - s.RangeHeight * Wildness(s, x) * (0.56f * Heaped(s, Layer.Range, x, 256) + 0.34f * Heaped(s, Layer.Hill, x, 128))
-        - s.RiseHeight * Flat(s, Layer.Rise, x, 64)
-        - s.RoughHeight * Flat(s, Layer.Rough, x, 16);
+    internal float GroundRow(Survey s, int x) => GroundRow(s, x, Lie.Of(s, x));
+
+    private float GroundRow(Survey s, int x, in Lie lie)
+    {
+        var up = lie.Lift
+            + s.RangeHeight * lie.Relief * Wildness(s, x) * (0.56f * Heaped(s, Layer.Range, x, 256) + 0.34f * Heaped(s, Layer.Hill, x, 128))
+            + s.RiseHeight * MathF.Min(1, 0.3f + 0.7f * lie.Relief) * Flat(s, Layer.Rise, x, 64)
+            + s.RoughHeight * lie.Rough * Flat(s, Layer.Rough, x, 16);
+        if (lie.Waves > 0) up += lie.Waves * (0.5f + Flat(s, Layer.Dune, x, 32));
+        if (lie.Steps > 0)
+        {
+            const float step = 13;
+            var whole = MathF.Floor(up / step);
+            up += lie.Steps * (step * (whole + Step(0.2f, 0.8f, up / step - whole)) - up);
+        }
+        return Datum - up;
+    }
 
     /// <summary>Where the ground of a column really starts, without the work of making the rest of it.</summary>
     internal int SurfaceRow(Survey s, int x)
     {
-        var ground = GroundRow(s, x);
-        if (s.OverhangReach <= 0) return (int)MathF.Round(ground);
-        var (top, reach) = ((int)MathF.Round(ground), (int)MathF.Ceiling(s.OverhangReach) + 1);
-        for (var row = top - reach; row <= top + reach; row++) if (IsGround(s, x, row, ground)) return row;
+        var lie = Lie.Of(s, x);
+        var ground = GroundRow(s, x, lie);
+        var top = (int)MathF.Round(ground);
+        var lean = s.OverhangReach * lie.Lean;
+        if (lean <= 0) return top + Pool(s, x, ground, lie);
+        var reach = (int)MathF.Ceiling(lean) + 1;
+        for (var row = top - reach; row <= top + reach; row++) if (IsGround(s, x, row, ground, lean)) return row;
         return top + reach + 1;
     }
 
-    private bool IsGround(Survey s, int x, int row, float ground) => row - ground + s.OverhangReach * Solid(s, Layer.Overhang, x, row, 32, 22) >= 0;
+    /// <summary>How deep a pool there is in level ground, where there is one. Its water is as high as the ground beside it.</summary>
+    private int Pool(Survey s, int x, float ground, in Lie lie)
+    {
+        if (lie.Pools < 0.4f || s.OverhangReach * lie.Lean > 0) return 0;
+        var deep = (int)(lie.Pools * 11 * (Flat(s, Layer.Pool, x, 32) - 0.02f));
+        if (deep <= 0) return 0;
+        var top = MathF.Round(ground);
+        return top <= s.SeaRow && IsLevel(Around(x - 1)) && IsLevel(Around(x + 1)) ? Math.Min(deep, 5) : 0;
 
-    /// <summary>So one dimension has both its plains and its mountains: 0.3 where it is calm, up to 1.5 where it isn't.</summary>
-    private float Wildness(Survey s, int x) => 0.3f + 1.2f * Step(-0.45f, 0.5f, Flat(s, Layer.Region, x, 512));
+        // Ground that leans out over itself isn't where it would otherwise be.
+        bool IsLevel(int beside) => Lie.Of(s, beside) is var next && s.OverhangReach * next.Lean <= 0 && MathF.Round(GroundRow(s, beside, next)) == top;
+    }
+
+    private bool IsGround(Survey s, int x, int row, float ground, float lean) => row - ground + lean * Solid(s, Layer.Overhang, x, row, 32, 22) >= 0;
+
+    /// <summary>So one dimension has both its plains and its mountains: 0.3 where it is calm, up to 1.4 where it isn't.</summary>
+    private float Wildness(Survey s, int x) => 0.3f + 1.1f * Step(-0.45f, 0.5f, Region(seed, s, x));
+
+    /// <summary>Where the calm and the wild parts of a dimension are.</summary>
+    internal static float Region(ulong seed, Survey s, int x) => Noise.At(seed + (ulong)Layer.Region * 7919, (float)x / 512, s.Drift(Layer.Region), Width / 512);
 
     /// <summary>Fills in raw rock and returns the first solid row. With enough crags the face leans out over itself.</summary>
-    private int Shape(Survey s, int x, float ground, int reach, Span<Tile> tiles)
+    private int Shape(Survey s, int x, float ground, in Lie lie, Span<Tile> tiles)
     {
         var top = (int)MathF.Round(ground);
-        if (s.OverhangReach <= 0)
+        var lean = s.OverhangReach * lie.Lean;
+        if (lean <= 0)
         {
             tiles[top..].Fill(Tile.Stone);
             return top;
         }
-        var first = -1;
+        var (first, reach) = (-1, (int)MathF.Ceiling(lean) + 1);
         for (var row = top - reach; row <= top + reach; row++)
         {
-            if (!IsGround(s, x, row, ground)) continue;
+            if (!IsGround(s, x, row, ground, lean)) continue;
             tiles[row] = Tile.Stone;
             if (first < 0) first = row;
         }
@@ -165,12 +239,12 @@ public sealed class Land(ulong seed)
         return MathF.Abs(here) / MathF.Max(gentlest, MathF.Sqrt(across * across + down * down));
     }
 
-    private Tile Rock(Survey s, int x, int row, int depth)
+    private Tile Rock(Survey s, int x, int row, int depth, float riches)
     {
         var bed = depth + 46 * Flat(s, Layer.Deep, x, 64) > 270 ? Tile.Deepstone : Tile.Stone;
         if (depth < 9 || Solid(s, Layer.Vein, x, row, 8, 7) < 0.56f) return bed;
         // Rarer metals lie deeper, and the Ore dial moves the whole ladder.
-        var rare = 0.5f * depth / (BedrockRow - Datum) + 0.52f * s.Riches + 0.2f * Solid(s, Layer.Metal, x, row, 64, 60);
+        var rare = 0.5f * depth / (BedrockRow - Datum) + 0.52f * s.Riches + riches + 0.2f * Solid(s, Layer.Metal, x, row, 64, 60);
         return (int)(rare * 6) switch
         {
             <= 0 => Tile.Coal,
@@ -195,26 +269,26 @@ public sealed class Land(ulong seed)
         }
     }
 
-    /// <summary>Turf on every bit of earth or island that sees the sky, and earth under the turf.</summary>
-    private static void Clothe(Span<Tile> tiles, int surface, int sea)
+    /// <summary>Turf, or whatever there is in place of it, on every bit of earth or island that sees the sky, and earth under that.</summary>
+    private static void Clothe(Span<Tile> tiles, int surface, int sea, Tile cover, Tile earthy)
     {
         for (var row = 1; row <= surface; row++)
         {
             if (!tiles[row].IsSolid() || tiles[row - 1].IsSolid()) continue;
-            if (row < surface) for (var k = 0; k < 3 && tiles[row + k].IsSolid(); k++) tiles[row + k] = Tile.Dirt;
-            if (tiles[row] == Tile.Dirt && row <= sea) tiles[row] = Tile.Turf;
+            if (row < surface) for (var k = 0; k < 3 && tiles[row + k].IsSolid(); k++) tiles[row + k] = earthy;
+            if (tiles[row] == earthy && row <= sea) tiles[row] = cover;
         }
     }
 
     /// <summary>Each plot keeps its own threshold, so turning Growth adds trees one by one and never reshuffles them.</summary>
-    private void Plant(Survey s, int x, Column column, float earth)
+    private void Plant(Survey s, int x, Column column, float earth, float growth, Country country)
     {
         var plot = x / TreeSpacing;
         if (x % TreeSpacing != (int)(Noise.Unit(seed, plot, 501) * (TreeSpacing - 1)) || earth < 1) return;
-        if (Noise.Unit(seed, plot, 502) > s.Growth || column[column.Surface] != Tile.Turf) return;
+        if (Noise.Unit(seed, plot, 502) > growth * (0.2f + s.Growth) || column[column.Surface] != country.Cover) return;
         var kind = (int)s.TreeKind;
-        column.TreeKind = (byte)(s.TreeKind - kind > Noise.Unit(seed, plot, 503) ? (kind + 1) % TreeKinds : kind);
-        var tall = 4 + (int)(Noise.Unit(seed, plot, 504) * 6);
+        column.TreeKind = (byte)(country.Tree ?? (s.TreeKind - kind > Noise.Unit(seed, plot, 503) ? (kind + 1) % Trees.Common : kind));
+        var tall = column.TreeKind == Trees.Cactus ? 3 + (int)(Noise.Unit(seed, plot, 504) * 3) : 4 + (int)(Noise.Unit(seed, plot, 504) * 6);
         for (var row = column.Surface - 1; row >= column.Surface - tall; row--)
         {
             if (column[row] != Tile.Air) break;

@@ -35,6 +35,7 @@ internal sealed class Controls(Input input)
     private int _empty = Belt.UsualRow * Belt.Across;
     private Grip _before;
 
+    /// <summary>What they have in mind, which changes as they walk for as long as they hold on to it.</summary>
     public Dial Dial { get; private set; } = Dial.Grass;
     /// <summary>Which row of the belt the keys reach just now.</summary>
     public int Row { get; private set; } = Belt.UsualRow;

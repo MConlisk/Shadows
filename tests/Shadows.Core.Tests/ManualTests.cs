@@ -24,28 +24,30 @@ public class ManualTests
         Assert.Equal(Manual.Descendants("section").Select(s => $"#{s.Attribute("id")!.Value}"), Manual.Descendants("nav").Descendants("a").Select(a => a.Attribute("href")!.Value));
     }
 
+    /// <summary>
+    /// How anybody gets from one dimension to the next is for them to find out. Nothing they can read says anything about it:
+    /// not the manual, not the page about the game, and nothing anyone or anything in the game says.
+    /// </summary>
     [Fact]
-    public void It_has_every_dial_in_its_place() => Says("dial-table", Enum.GetValues<Dial>().Select(d => (string[])[$"{d}", .. new[] { 1, 5, 9, 13 }.Select(number => DialWords.Of(d, number - 1))]));
-
-    /// <summary>What it says about where beasts live, checked against where they do.</summary>
-    [Fact]
-    public void It_says_on_which_numbers_each_beast_is_found()
+    public void Nothing_that_players_read_says_how_shadow_works()
     {
-        foreach (var (beast, dial, from, to) in new[] { (BeastKind.Tusker, Dial.Light, 13, 5), (BeastKind.Gloamhound, Dial.Light, 6, 12), (BeastKind.Lampmoth, Dial.Growth, 3, 9), (BeastKind.Husk, Dial.Air, 8, 12) })
-        {
-            var where = Rows("beast-table").Single(r => r[0] == Words.Of(beast))[1];
-            Assert.Contains($"{from} to {to} on {dial}", where, StringComparison.Ordinal);
-            foreach (var notch in Enumerable.Range(0, DimensionId.Notches))
-            {
-                var number = DialWords.Number(notch);
-                Assert.Equal(from < to ? number >= from && number <= to : number >= from || number <= to, Bestiary.LivingIn(DimensionId.Top.With(dial, notch), 0).Contains(beast));
-            }
-        }
+        var told = from kind in Enum.GetValues<NoticeKind>() from a in Enumerable.Range(0, 13) from b in Enumerable.Range(0, 13) select Words.Of(new Notice(kind, "birch", a, b), "ash");
+        var asked = from beast in Enum.GetValues<BeastKind>() from far in Enumerable.Range(0, 61) select new Quest(beast, Tile.Air, 1, far, 1, 1);
+        string[] all =
+        [
+            Manual.Root!.Value, File.ReadAllText(Path.Combine(Folder, "README.md")), .. told, .. Words.Lore(true, 0.1), .. Words.Lore(false, 0.9),
+            .. asked.SelectMany(q => new[] { Words.Of(q), Words.Where(q) }), .. Enumerable.Range(0, 97).Select(n => Words.Whereabouts(new DimensionId(Noisy(n)))),
+            .. Enum.GetValues<Idle>().Select(i => Words.Running(Part.SolarPanel, false, i, null)), .. Enum.GetValues<ClaimOutcome>().Select(o => Words.Foreseen(o, new Stronghold([new Claim("ash", Any.Middle, 0, 9, 9, 9)]), "ash")),
+        ];
+        Assert.All(all, words => Assert.DoesNotMatch(@"(?i)\bdials?\b|\bnotch|\bcombination|\bclicks? (away|from|up|down|off)\b|\d+ clicks?\b|\bone click\b|clockwise", words));
+
+        static ulong Noisy(int n) => ((ulong)Core.Generation.Noise.Hash(3, n, 1) << 20 ^ Core.Generation.Noise.Hash(3, n, 2)) % DimensionId.Count;
     }
 
+    /// <summary>What it says about where beasts live is what the people who want them hunted say.</summary>
     [Fact]
-    public void Every_notch_has_a_name_and_the_next_one_along_has_another_unless_nothing_can_be_told_between_them() =>
-        Assert.All(Enum.GetValues<Dial>(), dial => Assert.True(Enumerable.Range(0, DimensionId.Notches).Count(n => DialWords.Of(dial, n) == DialWords.Of(dial, n + 1)) <= 3, $"{dial}"));
+    public void It_says_where_each_beast_is_found() =>
+        Assert.All(Enum.GetValues<BeastKind>(), beast => Assert.Equal(Words.Where(new Quest(beast, Tile.Air, 1, 0, 1, 1)), Rows("beast-table").Single(r => r[0] == Words.Of(beast))[1]));
 
     [Fact]
     public void It_says_what_each_kind_of_rock_takes() => Says("rock",
@@ -87,17 +89,16 @@ public class ManualTests
     }
 
     [Fact]
-    public void It_says_how_the_darkness_spreads_and_how_cards_work()
+    public void It_says_what_the_darkness_does_and_what_cards_are_for()
     {
-        var (darkness, cards) = (Text("darkness"), Text("shadow"));
-        Assert.Contains($"takes {Darkness.Wither} health a second", darkness, StringComparison.Ordinal);
+        var (darkness, cards, vendors) = (Text("darkness"), Text("shadow"), Text("vendors"));
+        Assert.Contains($"up to {Darkness.Wither} health a second", darkness, StringComparison.Ordinal);
         Assert.Contains($"A lamp keeps it off for {Journey.LampReach} squares", darkness, StringComparison.Ordinal);
-        Assert.Contains($"one click up every {Darkness.PerClick / 60} minutes", darkness, StringComparison.Ordinal);
-        Assert.Contains($"{(Blight.Most - Darkness.AtFirst) * Darkness.PerClick / 3600} hours of play", darkness, StringComparison.Ordinal);
-        Assert.Contains($"After {Darkness.Rest / 3600} hours of play it comes back", darkness, StringComparison.Ordinal);
-        Assert.Contains($"A click takes {Curtain.ColumnsPerClick} squares", cards, StringComparison.Ordinal);
-        Assert.Contains($"A click takes {Curtain.ColumnsPerPull} squares with a card", cards, StringComparison.Ordinal);
+        Assert.Contains($"{Blight.Most * Darkness.PerClick / 3600} hours of play", darkness, StringComparison.Ordinal);
         Assert.Contains($"You can have {Deck.Most}.", cards, StringComparison.Ordinal);
+        Assert.Contains($"{Lodging.Wide} squares wide and {Lodging.Tall} tall", vendors, StringComparison.Ordinal);
+        Assert.Contains($"{Lodging.Least} squares", vendors, StringComparison.Ordinal);
+        Assert.Contains($"about {Vendors.Stay / 3600} hours", vendors, StringComparison.Ordinal);
 
         static string Text(string id) => Manual.Descendants("section").Single(e => e.Attribute("id")!.Value == id).Value;
     }

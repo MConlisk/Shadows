@@ -6,15 +6,15 @@ namespace Shadows.Core.Play;
 /// <summary>What lives in shadow. Sent and saved as a byte: add new ones at the end.</summary>
 public enum BeastKind : byte
 {
-    /// <summary>Heavy, short-sighted, and runs straight at you. Daylight country.</summary>
+    /// <summary>Heavy, short-sighted, and runs straight at you. Open country and mountains, by day.</summary>
     Tusker,
-    /// <summary>Small, quick, and lives in caves.</summary>
+    /// <summary>Small, quick, and lives in caves, and in hot sand and clay.</summary>
     Skitter,
-    /// <summary>Flies. Drawn to the light you carry through thick woods.</summary>
+    /// <summary>Flies. Drawn to the light you carry through woods, marshes and fungus.</summary>
     Lampmoth,
     /// <summary>Fast, and leaps. Comes out where the sun is down.</summary>
     Gloamhound,
-    /// <summary>Slow, and very hard to stop. In deep rock, and wherever haze hides the ground.</summary>
+    /// <summary>Slow, and very hard to stop. In deep rock, in burnt land and among crystal, and wherever haze hides the ground.</summary>
     Husk,
 }
 
@@ -38,10 +38,10 @@ public static class Bestiary
     };
 
     /// <summary>
-    /// What might be met in a dimension, some squares under its surface. Which beasts live where is read off the dials, so
-    /// finding the one you were asked to hunt means turning the right dial and walking.
+    /// What might be met in one kind of country in a dimension, some squares under its surface. So finding the beast you
+    /// were asked to hunt means knowing the country it likes.
     /// </summary>
-    public static IEnumerable<BeastKind> LivingIn(DimensionId id, int depth)
+    public static IEnumerable<BeastKind> LivingIn(DimensionId id, Biome biome, int depth)
     {
         if (depth >= Below)
         {
@@ -49,10 +49,12 @@ public static class Bestiary
             if (depth >= Deep) yield return BeastKind.Husk;
             yield break;
         }
-        yield return Sun.IsUp(id) ? BeastKind.Tusker : BeastKind.Gloamhound;
-        // In the thickest of the woods, and in the thickest of the haze.
-        if (id.Nearness(Dial.Growth, 5) >= 0.625f) yield return BeastKind.Lampmoth;
-        if (id.Nearness(Dial.Air, 9) >= 0.75f) yield return BeastKind.Husk;
+        if (!Sun.IsUp(id)) yield return BeastKind.Gloamhound;
+        else if (biome is Biome.Meadow or Biome.Woods or Biome.Highlands or Biome.Frost or Biome.Badlands) yield return BeastKind.Tusker;
+        if (biome is Biome.Woods or Biome.Marsh or Biome.Glowcaps) yield return BeastKind.Lampmoth;
+        if (biome is Biome.Dunes or Biome.Badlands) yield return BeastKind.Skitter;
+        // And in the thickest of the haze, whatever is under it.
+        if (biome is Biome.Ashes or Biome.Shards || id.Nearness(Dial.Air, 9) >= 0.75f) yield return BeastKind.Husk;
     }
 
     /// <summary>How much stronger beasts are, the further from the town. Twice as hard to bring down thirty clicks out.</summary>
@@ -68,7 +70,7 @@ public readonly record struct Outfit(Item Held, Grade? Helm, Grade? Mail, Grade?
     public static Outfit Of(Journey journey) => new(journey.Held, journey.Best(Gear.Helm), journey.Best(Gear.Mail), journey.Best(Gear.Boots), journey.CardInHand is not null);
 }
 
-/// <summary>Anyone or anything else, wherever in shadow they are. A person has a name; a beast has a kind; a bundle has the name of whoever dropped it.</summary>
+/// <summary>Anyone or anything else, wherever in shadow they are. A person has a name, and so has a vendor; a beast has a kind; a bundle has the name of whoever dropped it.</summary>
 public sealed record Sighting(int Id, BeastKind? Kind, string Name, DimensionId Dimension, double X, double Feet, int Facing)
 {
     /// <summary>0 to 1.</summary>
@@ -79,6 +81,8 @@ public sealed record Sighting(int Id, BeastKind? Kind, string Name, DimensionId 
     public Outfit Outfit { get; init; }
     public Looks Looks { get; init; }
     public bool IsBundle { get; init; }
+    /// <summary>What they deal in, if this is somebody who wanders from place to place to do it.</summary>
+    public VendorKind? Vendor { get; init; }
     /// <summary>What they are standing on, if it is on its way somewhere: the number of a machine, or 0.</summary>
     public int Rides { get; init; }
 }

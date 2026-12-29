@@ -10,7 +10,7 @@ public static class SavedRealm
     /// <summary>"SHW". The byte after it is the version.</summary>
     private const uint Mark = 0x574853;
     /// <summary>Goes up whenever what a save holds changes. No other version is read: see rule 1 in CLAUDE.md.</summary>
-    private const uint Version = 62;
+    private const uint Version = 63;
     private const int Most = 1 << 24;
 
     public static void Write(Stream to, Realm realm)
@@ -21,6 +21,12 @@ public static class SavedRealm
         w.Write(Land.Version);
         w.Write(realm.Seed);
         w.Write((byte)realm.Mode);
+        w.Write(realm.Played);
+        w.Write((byte)realm.Ending.How);
+        w.Write(realm.Ending.Who ?? "");
+        w.Write(realm.Ending.Played);
+        w.Write(realm.Sealed.All.Count);
+        foreach (var (number, on) in realm.Sealed.All) WriteSealed(w, number, on);
         w.Write(realm.Claims.Strongholds.Count());
         foreach (var land in realm.Claims.Strongholds) WriteStronghold(w, land);
         w.Write(realm.Claims.Grown.Count);
@@ -80,8 +86,22 @@ public static class SavedRealm
         var darkness = realm.DarknessKept;
         w.Write(darkness.Reach);
         w.Write(darkness.Health);
-        w.Write(darkness.Beaten);
-        w.Write(darkness.Resting);
+        var vendors = realm.Wanderers.State;
+        w.Write(vendors.Visits);
+        w.Write(vendors.Looks);
+        w.Write(vendors.Passing);
+        w.Write(vendors.Here.Count);
+        foreach (var vendor in vendors.Here)
+        {
+            w.Write((byte)vendor.Kind);
+            w.Write(vendor.Visit);
+            w.Write(vendor.Dimension.Code);
+            w.Write(vendor.At.X);
+            w.Write(vendor.At.Row);
+            w.Write(vendor.Stays);
+            w.Write((byte)vendor.Left.Count);
+            foreach (var left in vendor.Left) w.Write((byte)left);
+        }
     }
 
     /// <summary>Reads a save. Throws <see cref="InvalidDataException"/>, and nothing else, if it can't be trusted.</summary>
@@ -97,6 +117,11 @@ public static class SavedRealm
             var seed = r.ReadUInt64();
             var mode = (Mode)r.ReadByte();
             Demand(Enum.IsDefined(mode), "The save is damaged.");
+            var played = r.ReadDouble();
+            var ending = new Ending((Outcome)r.ReadByte(), r.ReadString(), r.ReadDouble());
+            Demand(played is >= 0 and < 1e12 && ending.IsSound, "The save is damaged.");
+            var cards = new List<(int Number, SealedCard On)>();
+            for (var n = Count(r); n > 0; n--) cards.Add(ReadSealed(r));
 
             var claims = new ClaimBook();
             for (var n = Count(r); n > 0; n--) Demand(claims.Restore(ReadStronghold(r)), "Two claims conflict.");
@@ -109,7 +134,9 @@ public static class SavedRealm
                 Demand(edits.TryUnpack(id, r.ReadBytes(Count(r))), "The changes to a dimension are damaged.");
             }
 
-            var realm = new Realm(seed, edits, claims, roomy, mode: mode);
+            var realm = new Realm(seed, edits, claims, roomy, mode: mode, played: played) { Ending = ending };
+            foreach (var (number, on) in cards) Demand(realm.Sealed.Restore(number, on), "A sealed card is damaged.");
+            void Check(IEnumerable<(Item Item, int Count)> holds) => Demand(holds.All(h => h.Item.AsSealed is null || realm.Sealed[h.Item] is not null), "There is nothing on a sealed card.");
             var filled = new HashSet<(DimensionId, Spot)>();
             for (var n = Count(r); n > 0; n--)
             {
@@ -124,6 +151,7 @@ public static class SavedRealm
                 var (key, name, here, x, feet) = (r.ReadString(), r.ReadString(), Id(r), r.ReadDouble(), r.ReadDouble());
                 Demand(IsSomewhere(x, feet), "A player is nowhere.");
                 var (health, pack) = (r.ReadDouble(), ReadPack(r));
+                Check(pack);
                 var (finished, quests) = ReadQuests(r);
                 var state = ReadCharacter(r);
                 var character = new Character();
@@ -134,11 +162,14 @@ public static class SavedRealm
             {
                 var (whose, id, x, feet) = (r.ReadString(), Id(r), r.ReadDouble(), r.ReadDouble());
                 Demand(IsSomewhere(x, feet), "Something dropped is nowhere.");
-                realm.Leave(whose, id, x, feet, ReadPack(r));
+                var holds = ReadPack(r);
+                Check(holds);
+                realm.Leave(whose, id, x, feet, holds);
             }
             for (var n = Count(r); n > 0; n--)
             {
                 var chest = ReadChest(r);
+                Check(chest.List);
                 // A burner or a grinder is on the wall, and something that moves can have come to rest in front of it.
                 if (chest.Kind is StoreKind.Chest or StoreKind.Cart && !chest.IsDouble && realm.Lands.CarriedAt(chest.Dimension, new Spot(chest.X, chest.Row)) is var (machine, off))
                 {
@@ -164,9 +195,16 @@ public static class SavedRealm
             }
             Demand(claims.Strongholds.All(l => l.Claims.All(c => claims.Teams.AreTogether(c.Holder, l.Claims[0].Holder))), "A stronghold is held by people who aren't together.");
             realm.World = r.ReadUInt64();
-            var darkness = new DarknessState(r.ReadDouble(), r.ReadDouble(), r.ReadInt32(), r.ReadDouble());
+            var darkness = new DarknessState(r.ReadDouble(), r.ReadDouble());
             Demand(darkness.IsSound, "The darkness is damaged.");
             realm.DarknessKept = darkness;
+            var (visits, looks, passing) = (r.ReadInt32(), r.ReadInt32(), r.ReadDouble());
+            var wandering = new List<VendorState>();
+            for (var n = Count(r); n > 0; n--)
+                wandering.Add(new((VendorKind)r.ReadByte(), r.ReadInt32(), Id(r), new Spot(r.ReadInt32(), r.ReadInt32()), r.ReadDouble(), [.. r.ReadBytes(r.ReadByte()).Select(b => (int)b)]));
+            var vendors = new VendorsState(visits, looks, passing, wandering);
+            Demand(realm.Wanderers.IsSound(vendors), "Somebody who wanders is lost.");
+            realm.Wanderers.State = vendors;
             return realm;
         }
         catch (Exception e) when (e is EndOfStreamException or ArgumentException or FormatException or IOException)
@@ -225,6 +263,21 @@ public static class SavedRealm
         var places = new Item[Belt.Places];
         for (var n = 0; n < places.Length; n++) Demand(Item.TryRead(r.ReadUInt16(), out places[n]), "A belt is damaged.");
         return Belt.From(places) ?? throw new InvalidDataException("Nobody could arrange a belt like that.");
+    }
+
+    internal static void WriteSealed(BinaryWriter w, int number, SealedCard on)
+    {
+        w.Write((ushort)number);
+        WriteCards(w, [on.Card]);
+        w.Write(on.Maker);
+    }
+
+    internal static (int Number, SealedCard On) ReadSealed(BinaryReader r)
+    {
+        var number = r.ReadUInt16();
+        var cards = ReadCards(r);
+        Demand(cards.Length == 1, "There is nothing on a sealed card.");
+        return (number, new(cards[0], r.ReadString()));
     }
 
     internal static void WriteCards(BinaryWriter w, IReadOnlyList<Card> cards)

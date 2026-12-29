@@ -31,7 +31,8 @@ public class WireTests
         Gen.Select(Id, Id, Gen.Int[0, Curtain.Span], Gen.Double[-1e6, 1e6], Gen.Int[0, 4]).Sample((a, b, split, x, kind) =>
         {
             Sighting[] others = [new(3, null, "birch", a, 12.5, 300.25, -1) { Rides = 12 }, new(4, (BeastKind)kind, "", b, -7, 299, 1) { Grounded = false },
-                new(5, null, "cedar", a, 3, 280, 1) { Outfit = new Outfit(Things[^1], Grade.EnhancedCrystal, null, Grade.Hide, IsHoldingCard: true) }, new(3, null, "ash", b, 90, 310, 1) { IsBundle = true }];
+                new(5, null, "cedar", a, 3, 280, 1) { Outfit = new Outfit(Things[^1], Grade.EnhancedCrystal, null, Grade.Hide, IsHoldingCard: true) }, new(3, null, "ash", b, 90, 310, 1) { IsBundle = true },
+                new(8, null, "Quill", a, -3, 305, -1) { Vendor = VendorKind.Tinker, Looks = Looks.Of("Quill") }];
             (int, Motion)[] moving = [(12, new Motion(new Spot(4095, 300)) { Way = -1, Progress = split / 200.0, Speed = 7.25, Goal = new Spot(4090, 299), IsSettled = false }),
                 (2, new Motion(new Spot(7, 1)) { IsSettled = false, IsTurned = true, Progress = 0.5 }), (3, new Motion(new Spot(7, 1)) { Way = -1, IsTurned = true, Progress = 1 }), (4, new Motion(new Spot(0, 1023)))];
             var sent = new Tell.Moment(9, new BodyState(x, 301.5, -3, 0.25, true, -1),
@@ -121,6 +122,25 @@ public class WireTests
         }, iter: 300);
 
     [Fact]
+    public void Vendors_sealed_cards_and_endings_arrive_as_they_were_sent()
+    {
+        var stall = new Stall(9, VendorKind.Cryptographer, "Quill", 3, [(new Deal(Tile.Coal, 20, Good.Fiber, 14), 2), (new Deal(Things[^1], 1, Tile.Silver, 300), 0)], (Good.Dust, 3));
+        var back = Assert.IsType<Tell.StallIs>(Wire.ReadTell(Wire.Write(new Tell.StallIs(stall)))).Stall!;
+        Assert.Equal(stall.Deals, back.Deals);
+        Assert.Equal(stall, back with { Deals = stall.Deals });
+        Assert.Null(Assert.IsType<Tell.StallIs>(Wire.ReadTell(Wire.Write(new Tell.StallIs(null)))).Stall);
+        var many = stall with { Deals = [.. Enumerable.Repeat(stall.Deals[0], Stall.MostDeals + 1)] };
+        Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(new Tell.StallIs(many))));
+
+        foreach (Tell tell in new Tell[] { new Tell.EndingIs(new Ending(Outcome.Won, "ash and birch", 3600.5)), new Tell.BlightIs(Blight.Cleared), new Tell.SealedIs(7, new SealedCard(new Card(Table.Middle, 9, 300), "ash")) })
+            Assert.Equal(tell, Wire.ReadTell(Wire.Write(tell)));
+        foreach (Tell tell in new Tell[] { new Tell.EndingIs(new Ending((Outcome)9)), new Tell.BlightIs(double.NaN), new Tell.BlightIs(-1.5), new Tell.SealedIs(7, new SealedCard(new Card(Table.Middle, 5000, 300), "ash")) })
+            Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(tell)));
+        foreach (Ask ask in new Ask[] { new Ask.Hail(12), new Ask.Hail(null), new Ask.Barter(3), new Ask.Seal(200), new Ask.Unseal(Item.Sealed(5)) })
+            Assert.Equal(ask, Wire.ReadAsk(Wire.Write(ask)));
+    }
+
+    [Fact]
     public void A_deck_arrives_as_it_was_sent_unless_nobody_could_have_it()
     {
         Card[] taken = [new(Table.Middle, 4095, 300), new(DimensionId.Bottom, 0, 1)];
@@ -136,13 +156,13 @@ public class WireTests
     [Fact]
     public void How_far_the_corruption_reaches_arrives_unless_it_is_nowhere_it_could_be()
     {
-        foreach (var reach in new[] { 0, 41.0625, Blight.Most }) Assert.Equal(reach, Assert.IsType<Tell.BlightIs>(Wire.ReadTell(Wire.Write(new Tell.BlightIs(reach)))).Reach);
-        foreach (var reach in new[] { -0.1, Blight.Most + 0.1, double.NaN, double.PositiveInfinity }) Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(new Tell.BlightIs(reach))));
+        foreach (var reach in new[] { Blight.Cleared, 0, 41.0625, Blight.Most }) Assert.Equal(reach, Assert.IsType<Tell.BlightIs>(Wire.ReadTell(Wire.Write(new Tell.BlightIs(reach)))).Reach);
+        foreach (var reach in new[] { Blight.Cleared - 0.1, Blight.Most + 0.1, double.NaN, double.PositiveInfinity }) Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(new Tell.BlightIs(reach))));
     }
 
     [Fact]
     public void No_bytes_from_a_stranger_can_do_worse_than_be_refused() =>
-        Gen.Select(Gen.Byte[0, 27], Gen.Byte.Array[0, 200]).Sample((kind, rest) =>
+        Gen.Select(Gen.Byte[0, 30], Gen.Byte.Array[0, 200]).Sample((kind, rest) =>
         {
             byte[] message = [kind, .. rest];
             try { Wire.ReadAsk(message); }
@@ -195,7 +215,7 @@ public class WireTests
                 await Task.Delay(5, stop.Token);
             }
             Assert.Equal((GuestState.Inside, GuestState.Inside), (ash.State, birch.State));
-            Assert.Equal("That isn't the password.", cedar.Ending);
+            Assert.Equal("That isn't the password.", cedar.Parting);
             Assert.True(ash.Journey!.Body.X > 2);
             // Seen a moment late, so a stride or two behind.
             Assert.InRange(birch.Others.Single(o => o.Name == "ash").X, ash.Journey.Body.X - 5, ash.Journey.Body.X);
@@ -227,7 +247,7 @@ public class WireTests
                 await Task.Delay(10, stop.Token);
                 ash.Hear();
             }
-            Assert.Equal("The host has closed.", ash.Ending);
+            Assert.Equal("The host has closed.", ash.Parting);
         }
         finally { folder.Delete(true); }
     }

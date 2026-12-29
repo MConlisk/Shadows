@@ -30,7 +30,10 @@ internal sealed class Stage : IDisposable
         CharacterPanel = new CharacterPanel(_batch, _sheet, Pen, _people);
         Creator = new Creator(_batch, _sheet, Pen, _people);
         TeamPanel = new TeamPanel(Pen);
-        DeckPanel = new DeckPanel(Pen, _cards);
+        DeckPanel = new DeckPanel(Pen, _sheet, _cards);
+        VendorPanel = new VendorPanel(_batch, _sheet, Pen, _cards);
+        Menu = new MenuPanel(Pen);
+        Finale = new Finale(_batch, _sheet, Pen);
     }
 
     public View View { get; } = new();
@@ -44,10 +47,13 @@ internal sealed class Stage : IDisposable
     public Creator Creator { get; }
     public TeamPanel TeamPanel { get; }
     public DeckPanel DeckPanel { get; }
+    public VendorPanel VendorPanel { get; }
+    public MenuPanel Menu { get; }
+    public Finale Finale { get; }
     /// <summary>What is on everybody's cards.</summary>
     public Pictures Pictures { get; }
     /// <summary>Everything a key opens over the land.</summary>
-    public IReadOnlyList<IPanel> Panels => [Workshop, PackPanel, CharacterPanel, Creator, TeamPanel, DeckPanel];
+    public IReadOnlyList<IPanel> Panels => [Workshop, PackPanel, CharacterPanel, Creator, TeamPanel, DeckPanel, VendorPanel, Menu];
     public RenderTarget2D Frame => _frame ?? throw new InvalidOperationException("The stage isn't set yet.");
 
     public void Set()

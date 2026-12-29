@@ -9,7 +9,7 @@ Everyone needs the same version of the game. If two don't match, the one who can
 
 1. Start the game and choose **Play, and let others join you**.
 2. Choose a password if you want one. Without one, anybody who can reach your computer can walk in.
-3. The game shows the address to give people, such as `192.168.1.5`.
+3. Press Esc once you are in. **This world**, in the menu, shows the address to give people, such as `192.168.1.5`.
 4. They choose **Join someone** and type it in.
 
 The world is there for as long as you are playing. It is the same world as when you play alone. You have one normal world and
@@ -53,6 +53,7 @@ Any small Linux or Windows machine will do. It needs no screen or graphics card,
 |---|---|
 | `--world <file>` | the world to keep, `world.sav` unless you say otherwise |
 | `--mode <mode>` | what a **new** world is: `normal`, unless you say `hardcore`. A world stays what it was made |
+| `--seed <number>` | what a **new** world is made from. The same number makes the same land. Any number at all, unless you give one |
 | `--port <number>` | where people join, 7432 unless you say otherwise. If you change it, people type `address:port` |
 | `--password <words>` | what people must know. Setting `SHADOWS_PASSWORD` instead keeps it out of the machine's list of running programs |
 | `--players <number>` | how many may be there at once, 16 unless you say otherwise |
@@ -61,8 +62,11 @@ In a **normal** world people keep what they carry when they fall, and nobody can
 **hardcore** one they drop it all where they fell, and strongholds can be broken into. To host both, run two servers with a
 world file and a port each.
 
-While it runs you can type `players`, `say <words>`, `kick <name>`, `save` and `stop`. It saves every 30 seconds, and
+While it runs you can type `players`, `say <words>`, `kick <name>`, `save`, `new` and `stop`. It saves every 30 seconds, and
 whenever it is stopped.
+
+Once the darkness is stopped, or has the town, that world is over. Type `new`, or start the server again, and another begins. The
+old one is kept beside it, as `world.sav.` with the time and `.over` after it.
 
 To have a Linux machine keep it running, and start it again after a restart, make `/etc/systemd/system/shadows.service`:
 

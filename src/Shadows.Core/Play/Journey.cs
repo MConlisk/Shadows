@@ -233,6 +233,9 @@ public sealed class Journey
     /// <summary>Makes a card of where they stand. False if they have as many as anyone can.</summary>
     internal bool TrySnap() => Fallen <= 0 && Deck.TryAdd(new Card(Here, Land.Around(Body.Column), Math.Clamp((int)Math.Ceiling(Body.Feet - 0.01), 1, Column.Height)));
 
+    /// <summary>Makes a card of where their stone stands, unless they have one of that dimension or no room for it.</summary>
+    internal bool TryKeepHome() => _claims.Of(Name) is { } home && !Deck.All.Any(c => c.Dimension == home.Dimension) && Deck.TryAdd(new Card(home.Dimension, home.X, home.Row));
+
     /// <summary>What someone wants, as far as their hands are free for it. One that holds up a card does nothing else.</summary>
     private Intent WithHands(Intent want) =>
         want.Card is null ? want : Deck[want.Card] is null ? want with { Card = null } : want with { Turning = null, Dig = null, Place = null, Strike = null, Holding = default };
@@ -288,8 +291,8 @@ public sealed class Journey
     public (ClaimOutcome Outcome, Stronghold? Land)? ForeseeClaim(Spot spot) =>
         !CanPlace(spot, Tile.ClaimStone) ? null : Curtain.IsWhole ? WouldClaim(spot) : (ClaimOutcome.InShadow, null);
 
-    /// <summary>Corrupted land is nobody's to claim.</summary>
-    private (ClaimOutcome Outcome, Stronghold? Land) WouldClaim(Spot spot) => _lands.Blight.IsOn(Here, spot.X) ? (ClaimOutcome.Blighted, null) : _claims.Foresee(Name, Here, spot.X, spot.Row);
+    /// <summary>Land with little left of it that isn't corrupted is nobody's to claim.</summary>
+    private (ClaimOutcome Outcome, Stronghold? Land) WouldClaim(Spot spot) => _lands.Blight.IsLost(Here, spot.X) ? (ClaimOutcome.Blighted, null) : _claims.Foresee(Name, Here, spot.X, spot.Row);
 
     /// <summary>The claim at a spot, if the stone standing there is a teammate's. Only they may take it up.</summary>
     public Claim? TeammatesStone(Spot spot) =>

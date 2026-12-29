@@ -27,6 +27,8 @@ internal sealed class Sitting : IDisposable
     /// <summary>Why there is nothing to go on with, once there isn't.</summary>
     public string? Ending { get; private set; }
     public int? Port => _keeper?.Port;
+    /// <summary>The world is on this computer.</summary>
+    public bool IsMine => _keeper is not null;
     /// <summary>What you have seen of this world, now and before. Nothing yet, while you are still on your way in.</summary>
     public Recollection Seen => _seen ??= Guest is { Lands: not null } guest && IsKept ? _me.Recall(guest.World, _keeper is not null) : new Recollection();
     /// <summary>Where the pictures on your cards of this world are kept, or null if they aren't.</summary>
@@ -64,7 +66,7 @@ internal sealed class Sitting : IDisposable
             else Ending = Why(call.Exception?.GetBaseException());
         }
         Guest?.Hear();
-        if (Guest?.State == GuestState.Gone) Ending ??= Guest.Ending;
+        if (Guest?.State == GuestState.Gone) Ending ??= Guest.Parting;
     }
 
     /// <summary>Leaves, and if the world is here, saves it. Returns what went wrong with that, if anything did.</summary>

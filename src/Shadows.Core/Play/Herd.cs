@@ -60,6 +60,9 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
         foreach (var person in people) if (person.Fallen <= 0) Arrive(person, people);
     }
 
+    /// <summary>All of them are gone.</summary>
+    public void Scatter() => _all.Clear();
+
     /// <summary>Puts a beast somewhere, for whoever needs one there.</summary>
     public Beast Add(BeastKind kind, DimensionId id, double x, double feet)
     {
@@ -84,7 +87,7 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
         var depth = (int)person.Body.Feet - lands.At(person.Here, person.Body.Column).Surface;
         var row = depth < 12 ? column.Surface : FloorNear(column, (int)person.Body.Feet);
         if (row is null || column[row.Value - 1] == Tile.Water) return;
-        var kinds = Bestiary.LivingIn(id, row.Value - column.Surface).ToArray();
+        var kinds = Bestiary.LivingIn(id, column.Ground.Biome, row.Value - column.Surface).ToArray();
         var kind = kinds[random.Next(kinds.Length)];
         if (people.Any(p => p.Here.ClicksTo(id) <= Dimensions.Sight.Reach && Math.Abs(Land.Between(p.Body.X, x)) <= Curtain.Reach && Math.Abs(p.Body.Feet - row.Value) < SightTall)) return;
         Add(kind, id, x + 0.5, row.Value - (Bestiary.Of(kind).Flies ? 6 : 0));

@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Shadows.Core.Dimensions;
 using Shadows.Core.Generation;
 using Shadows.Core.Play;
 using Shadows.Core.Worlds;
@@ -11,9 +12,12 @@ internal sealed class Sheet : IDisposable
 {
     public const int Unit = 8;
     public const int CrownWide = 48, CrownTall = 40;
-    private const int Size = 256;
+    public const int SignSize = 12;
+    private const int Size = 256, Deep = 336;
+    /// <summary>Where the first few kinds of crown are, and where the rest of them are.</summary>
+    private const int CrownsAt = 64, MoreCrownsAt = 256, CrownsAcross = 5;
 
-    private readonly Color[] _ink = new Color[Size * Size];
+    private readonly Color[] _ink = new Color[Size * Deep];
 
     public Sheet(GraphicsDevice device)
     {
@@ -28,7 +32,8 @@ internal sealed class Sheet : IDisposable
         for (var y = 0; y < 24; y++)
             for (var x = 0; x < 24; x++)
                 if ((x - 11.5f) * (x - 11.5f) + (y - 11.5f) * (y - 11.5f) < 132) Set(224 + x, 160 + y, Color.White);
-        Texture = new Texture2D(device, Size, Size);
+        PaintSigns();
+        Texture = new Texture2D(device, Size, Deep);
         Texture.SetData(_ink);
     }
 
@@ -107,14 +112,17 @@ internal sealed class Sheet : IDisposable
     /// <summary>In greys, to be tinted: the hand like a face, and the sleeve like clothes.</summary>
     public static Rectangle Hand(bool fist, bool sleeve) => new((fist ? 16 : 0) + (sleeve ? 32 : 0), 160, 16, 16);
 
-    public static Rectangle Trunk(uint roll) => Cell(16 + (int)(roll & 1), 0);
+    public static Rectangle Trunk(byte kind, uint roll) => kind == Trees.Cactus ? Cell(2 * CrownWide / Unit + (int)(roll & 1), MoreCrownsAt / Unit) : Cell(16 + (int)(roll & 1), 0);
     public static Rectangle Sod(uint roll) => Cell(18 + (int)(roll & 3), 0);
     public static Rectangle Tuft(uint roll) => Cell(22 + (int)(roll & 3), 0);
     public static Rectangle Ore(uint roll) => Cell((int)(roll & 3), 1);
     public static Rectangle Glint(uint roll) => Cell(4 + (int)(roll & 3), 1);
     public static Rectangle Cracks(double share) => Cell(8 + Math.Clamp((int)(share * 4), 0, 3), 1);
 
-    public static Rectangle Crown(int kind, uint roll) => new(kind * CrownWide, 64 + (int)(roll & 1) * CrownTall, CrownWide, CrownTall);
+    public static Rectangle Crown(int kind, uint roll) => new(kind % CrownsAcross * CrownWide, (kind < CrownsAcross ? CrownsAt : MoreCrownsAt) + (int)(roll & 1) * CrownTall, CrownWide, CrownTall);
+
+    /// <summary>A small picture, in greys, of whatever one of the settings of the world decides. It is all that is ever shown of them.</summary>
+    public static Rectangle Sign(Dial dial) => new(Size - DimensionId.Dials * SignSize + (int)dial * SignSize, MoreCrownsAt, SignSize, SignSize);
 
     /// <summary>Frames: 0 and 1. All face east, with their feet along the bottom.</summary>
     public static Rectangle Beast(BeastKind kind, int frame)
@@ -228,11 +236,13 @@ internal sealed class Sheet : IDisposable
         static bool Speck(int x, int y, int n) => y >= 0 && ((x - 2 - n % 2) * (x - 2 - n % 2) + (y - 2) * (y - 2) < 3 || (x - 5) * (x - 5) + (y - 5 + n / 2) * (y - 5 + n / 2) < 3);
     }
 
-    /// <summary>Oak, pine, bare, cap, crystal. The foot of the trunk's top is at the middle, 8 up from the bottom.</summary>
+    /// <summary>All of the <see cref="Trees"/>. The foot of the trunk's top is at the middle, 8 up from the bottom.</summary>
     private void PaintCrowns()
     {
         for (var v = 0; v < 2; v++)
         {
+            var n = v;
+            Fill(2 * CrownWide / Unit + n, MoreCrownsAt / Unit, (x, y) => x is < 1 or > 6 ? null : Rib(x, y, n));
             for (var y = 0; y < CrownTall; y++)
                 for (var x = 0; x < CrownWide; x++)
                 {
@@ -261,7 +271,22 @@ internal sealed class Sheet : IDisposable
                         if (Math.Abs(off) < half) Put(4, off < -0.4f ? 1f : off < 1 ? 0.78f : 0.55f);
                     }
 
-                    void Put(int kind, float shade) => Set(kind * CrownWide + x, 64 + v * CrownTall + y, Grey(shade));
+                    // A stem, and two arms that bend up out of it, one higher than the other.
+                    var (low, high) = (27 - v * 4, 21 + v * 3);
+                    if (Post(23.5f, 13 - v, 40, 3)) Set(Trees.Cactus, Rib(x - 20, y, v));
+                    else if (Post(14.5f, low - 11, low + 2, 2.2f) || (y >= low - 2 && y < low + 2 && x is > 13 and < 21)) Set(Trees.Cactus, Rib(x - 11, y, v));
+                    else if (Post(32.5f, high - 13, high + 2, 2.2f) || (y >= high - 2 && y < high + 2 && x is > 26 and < 34)) Set(Trees.Cactus, Rib(x - 29, y, v));
+
+                    // A low dome, with long strands hanging out of it nearly to the ground.
+                    var strand = Roll(x / 2, 0, 60 + v);
+                    if (Blob(dx, dy, 0, -6, 18, 10) + bump * 0.7f < 1) Put(Trees.Willow, Shade(-dx * 0.01f - (dy + 4) * 0.035f + (speck - 0.5f) * 0.35f));
+                    else if (Math.Abs(dx) < 20 && strand > 0.22f && y > 12 + Math.Abs(dx) * 0.2f && y < 21 + strand * 18 - Math.Abs(dx) * 0.12f) Put(Trees.Willow, Shade((x % 2 == 0 ? 0.1f : -0.2f) - (y - 18) * 0.012f + (Roll(x, y / 3, 70 + v) - 0.5f) * 0.4f));
+
+                    bool Post(float middle, float top, float foot, float half) => y < foot && y >= top && Math.Abs(x - middle) <= (y - top < 1.5f ? half - 1 : half);
+
+                    void Put(int kind, float shade) => Set(kind, Grey(shade));
+
+                    void Set(int kind, Color ink) => this.Set(Crown(kind, (uint)v).X + x, Crown(kind, (uint)v).Y + y, ink);
                 }
             Branch(v, 23.5f, 33, -MathF.PI / 2, 12, 4);
         }
@@ -282,7 +307,36 @@ internal sealed class Sheet : IDisposable
         }
 
         static float Blob(float dx, float dy, float cx, float cy, float rx, float ry) => MathF.Sqrt((dx - cx) * (dx - cx) / (rx * rx) + (dy - cy) * (dy - cy) / (ry * ry));
+        // Ribs run up it, with a thorn on them here and there.
+        static Color Rib(int x, int y, int v) => Grey((x + 6) % 3 == 1 ? Roll(x, y, 80 + v) > 0.8f ? 1f : 0.9f : (x + 6) % 3 == 2 ? 0.82f : 0.62f);
         static float Shade(float v) => v > 0.2f ? 1f : v > -0.05f ? 0.84f : v > -0.3f ? 0.68f : 0.52f;
+    }
+
+    /// <summary>Sun, cloud, grass, a tree, a wood, hills, cliffs, a cave, water, earth, stone and ore.</summary>
+    private void PaintSigns()
+    {
+        string[][] signs =
+        [
+            [".....w", ".w...w...w", "..w.....w", "....www", "...wwwww", "ww.wwwww.ww", "...wwwww", "....www", "..w.....w", ".w...w...w", ".....w"],
+            ["", "", "....www", "...wwwww", ".wwwwwwwww", "wwwwwwwwwww", "gggggggggg", "", "..www..ww", ".gggggggggg"],
+            ["", ".....w", ".....w...w", ".w...w..ww", ".ww..w..w", "..w.ww.ww", "..ww.w.w..w", "w..w.www.ww", "ww.w.ww.ww", ".w.wwww.w", ".ggggggggg"],
+            ["....www", "..wwwwww", ".wwwwwwwww", ".wwwwwwwww", "..gwwwwwg", "...ggggg", ".....g", ".....g", ".....g", "....ggg"],
+            ["..w......w", ".www....www", ".www.ww.www", "wwwwwwwwwwww", "gwgwwwwwwgwg", ".g.wwwwww.g", ".g..gwwg..g", ".g...gg...g", ".g...gg...g", "gggggggggggg"],
+            ["", "", "", "....ww", "...wwww", "..wwwwww..w", ".wwwwwwwwwww", "wwwwwwwwwwww", "gggggggggggg", "gggggggggggg"],
+            ["", "...w", "..www....w", "..www...ww", ".wwwww..www", ".wwwww.wwww", "wwwwww.wwwww", "wwgwwwwwwwgw", "wgggwwwwwggg", "gggggggggggg"],
+            ["", "...wwwwww", "..wwwwwwww", ".wwwggggwww", ".wwg....gww", "wwg......gww", "wwg......gww", "wwg......gww", "wwg......gww", "wwg......gww"],
+            [".....w", ".....w", "....www", "....www", "...wwwww", "..wwwwwww", "..wwwwwww", "..wwwwwgw", "...wwwgw", "....www"],
+            ["", "", "wwwwwwwwwwww", "gggggggggggg", "gg.ggggg.ggg", "gggggggggggg", "ggggg.gggggg", "g.ggggggg.gg", "gggggggggggg"],
+            ["", "", "....wwww", "...wwwwww", "..wwwwwwwg", ".wwwwwwwggg", ".wwwwwwgggg", "wwwwwwwggggg", "gwwwwwgggggg", ".gggggggggg"],
+            ["", "...wwwwww", "..wwwggwww", ".wwwggggwww", "wwwggggggwww", ".wwwggggwww", "..wwwggwww", "...wwwwww", "....wwww", ".....ww"],
+        ];
+        for (var n = 0; n < signs.Length; n++)
+        {
+            var place = Sign((Dial)n);
+            for (var y = 0; y < signs[n].Length; y++)
+                for (var x = 0; x < signs[n][y].Length; x++)
+                    if (signs[n][y][x] != '.') Set(place.X + x, place.Y + y, Grey(signs[n][y][x] == 'w' ? 1 : 0.68f));
+        }
     }
 
     /// <summary>Everything made at a bench, the benches, and what goes into it all.</summary>

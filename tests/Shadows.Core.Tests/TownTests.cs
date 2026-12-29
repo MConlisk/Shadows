@@ -82,20 +82,22 @@ public class TownTests
         Assert.All(Enumerable.Range(Town.West - 30, Town.Wide + 60), x => Assert.True(lands.At(far, x).Raw.SequenceEqual(Any.Land.Raise(Any.Land.Survey(far), x).Raw)));
     }
 
-    /// <summary>Where the darkness lives, and as near to it as there is any day.</summary>
-    private static readonly DimensionId[] FarOff = [DimensionId.Bottom, DimensionId.Bottom.With(Dial.Light, Sun.UntilSunset)];
+    /// <summary>Everything that lives anywhere at least so far from the town, in some kind of country that somewhere like that has.</summary>
+    private static readonly Dictionary<int, HashSet<BeastKind>> LivingBeyond = new[] { 0, 60 }.ToDictionary(far => far, far => Enumerable.Range(0, 400)
+        .Select(n => new DimensionId(((ulong)Noise.Hash(5, n, 1) << 20 ^ Noise.Hash(5, n, 2)) % DimensionId.Count)).Where(id => id.ClicksTo(Town.Dimension) >= far)
+        .SelectMany(id => Any.Land.Survey(id).Climate.Has.SelectMany(b => Bestiary.LivingIn(id, b, 0)).Concat(Bestiary.LivingIn(id, Biome.Meadow, 200))).ToHashSet());
 
     [Fact]
     public void Offers_are_a_choice_that_stays_put_and_can_really_be_done() =>
-        Gen.Select(Gen.String[Gen.Char.AlphaNumeric, 1, 12], Gen.Int[0, 60]).Sample((name, finished) =>
+        Gen.Select(Gen.ULong, Gen.String[Gen.Char.AlphaNumeric, 1, 12], Gen.Int[0, 60]).Sample((world, name, finished) =>
         {
             var log = new QuestLog();
             Assert.True(log.Restore(finished, []));
             foreach (var trade in new[] { Trade.Hunting, Trade.Gathering })
             {
-                var offers = log.Offers(name, trade);
+                var offers = log.Offers(world, name, trade);
                 Assert.Equal(QuestLog.OffersEach, offers.Select(o => (o.Beast, o.Tile)).Distinct().Count());
-                Assert.Equal(offers, log.Offers(name, trade));
+                Assert.Equal(offers, log.Offers(world, name, trade));
                 foreach (var offer in offers)
                 {
                     Assert.Equal(trade, offer.From);
@@ -103,7 +105,8 @@ public class TownTests
                     // Nobody is asked for more than the weakest could bring.
                     Assert.True(offer.Beast is not null || offer.Count * ((Item)offer.Tile).Weight <= new Character().Carries);
                     // Whatever they ask to have hunted lives somewhere at least that far off.
-                    if (offer.Beast is { } beast) Assert.Contains(FarOff, id => id.ClicksTo(Town.Dimension) >= offer.Far && (Bestiary.LivingIn(id, 0).Contains(beast) || Bestiary.LivingIn(id, 200).Contains(beast)));
+                    if (offer.Beast is { } beast) Assert.Contains(beast, LivingBeyond[offer.Far == 0 ? 0 : 60]);
+                    Assert.InRange(offer.Far, 0, 60);
                 }
             }
         }, iter: 300);

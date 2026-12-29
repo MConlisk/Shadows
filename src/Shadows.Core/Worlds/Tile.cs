@@ -31,6 +31,10 @@ public enum Tile : byte
     /// <summary>On claimed land it opens to the holder alone. Anywhere else it opens to anyone. Beasts can't work it.</summary>
     Door = 21,
     Ladder = 22,
+    Snow = 23,
+    Ash = 24,
+    /// <summary>Red, and as good as stone for making brick.</summary>
+    Clay = 25,
 
     // A bench's level is part of what it is, so it can be dug up and moved without losing its upgrades.
     WorkBench1 = 32, WorkBench2, WorkBench3,
@@ -73,6 +77,9 @@ public static class Tiles
     /// <summary>Something can be put here.</summary>
     public static bool IsOpen(this Tile t) => t is Tile.Air or Tile.Water;
 
+    /// <summary>Earth, and whatever else there is in place of it. A shovel is for these.</summary>
+    public static bool IsLoose(this Tile t) => t is Tile.Turf or Tile.Dirt or Tile.Sand or Tile.Snow or Tile.Ash or Tile.Clay;
+
     public static bool IsOre(this Tile t) => t is >= Tile.Coal and <= Tile.Crystal;
 
     public static bool IsBench(this Tile t) => t is >= Tile.WorkBench1 and <= Tile.BuilderBench3;
@@ -99,7 +106,7 @@ public static class Tiles
     /// <summary>Seconds to dig out with the plainest tool that suits it, or null if it can't be done.</summary>
     public static float? DigTime(this Tile t) => t switch
     {
-        Tile.Turf or Tile.Dirt or Tile.Sand => 0.22f,
+        _ when t.IsLoose() => 0.22f,
         Tile.Lamp or Tile.Ladder => 0.2f,
         Tile.Glass => 0.25f,
         Tile.Trunk => 0.5f,

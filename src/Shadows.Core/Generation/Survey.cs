@@ -21,6 +21,8 @@ internal enum Layer
     Vein,
     Metal,
     Deep,
+    Dune,
+    Pool,
     Count,
 }
 
@@ -55,6 +57,7 @@ public sealed class Survey
     internal Survey(ulong seed, DimensionId id)
     {
         Id = id;
+        Climate = new Climate(seed, id, x => Land.Region(seed, this, x));
         for (var layer = 0; layer < _drift.Length; layer++)
         {
             // Start far apart in noise so no two patterns ever line up.
@@ -75,23 +78,28 @@ public sealed class Survey
                 _shares[n] += Even * Round[(id[(Dial)d] + (int)(DimensionId.Notches * Noise.Unit(seed, n, d, 2))) & (DimensionId.Notches - 1)];
         }
 
-        // Which notch each of these is most at. The town is at 0 and the darkness at 8, and nothing is exactly the same
-        // on both ways round between them.
-        var hills = id.Nearness(Dial.Hills, 6);
-        var crags = id.Nearness(Dial.Crags, 9);
-        var caves = id.Nearness(Dial.Caves, 5);
+        // Which notch each of these is most at is different in every world. The town is at 0 and the darkness at 8, and none
+        // is at either, so nothing is exactly the same on both ways round between them.
+        float Near(Dial dial, int from, int to)
+        {
+            var notch = from + (int)((to - from + 1) * Noise.Unit(seed, (int)dial, -3));
+            return id.Nearness(dial, Noise.Unit(seed, (int)dial, -4) < 0.5f ? notch : DimensionId.Notches - notch);
+        }
+        var hills = Near(Dial.Hills, 5, 7);
+        var crags = Near(Dial.Crags, 6, 7);
+        var caves = Near(Dial.Caves, 3, 6);
         RangeHeight = 13 + 63 * hills;
         RiseHeight = 3 + 11 * hills;
         RoughHeight = 0.5f + 5.5f * crags;
         OverhangReach = 15 * Above(crags, 0.25f);
-        EarthDepth = 1.5f + 24 * id.Nearness(Dial.Soil, 2);
-        SeaRow = Land.Datum + 56 - 76 * id.Nearness(Dial.Water, 12);
+        EarthDepth = 1.5f + 24 * Near(Dial.Soil, 2, 5);
+        SeaRow = Land.Datum + 60 - 68 * Near(Dial.Water, 4, 6);
         TunnelRadius = 2.1f + 3.6f * caves;
         CaveQuiet = 0.12f - 0.6f * caves;
         CavernSize = 0.66f - 0.32f * caves;
-        IslandSize = 0.62f - 0.3f * Above(id.Nearness(Dial.Air, 4), 0.5f);
-        Growth = 0.04f + 0.8f * id.Nearness(Dial.Growth, 5);
-        TreeKind = id[Dial.Trees] * Land.TreeKinds / (float)DimensionId.Notches;
+        IslandSize = 0.62f - 0.3f * Above(Near(Dial.Air, 4, 6), 0.5f);
+        Growth = 0.04f + 0.8f * Near(Dial.Growth, 3, 6);
+        TreeKind = id[Dial.Trees] * Trees.Common / (float)DimensionId.Notches;
         Riches = 0.15f + 0.85f * id.Nearness(Dial.Ore, DimensionId.HalfWay);
     }
 
@@ -103,6 +111,9 @@ public sealed class Survey
     private const float Constant = 0.27f, Even = 0.125f;
 
     public DimensionId Id { get; }
+    /// <summary>Which kinds of country there are here.</summary>
+    internal Climate Climate { get; }
+    public IEnumerable<Biome> Biomes => Climate.Has;
     internal float RangeHeight { get; }
     internal float RiseHeight { get; }
     internal float RoughHeight { get; }
@@ -133,7 +144,8 @@ public sealed class Survey
         Layer.Region => 0.011f,
         Layer.Rise => 0.045f,
         Layer.Rough => 0.06f,
-        Layer.Overhang or Layer.Earth or Layer.Island => 0.05f,
+        Layer.Overhang or Layer.Earth or Layer.Island or Layer.Pool => 0.05f,
+        Layer.Dune => 0.03f,
         _ => 0.045f,
     };
 

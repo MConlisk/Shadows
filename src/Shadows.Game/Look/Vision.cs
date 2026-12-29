@@ -152,8 +152,8 @@ internal sealed class Vision(GraphicsDevice device) : IDisposable
     /// <summary>What rock or earth is more of. Behind anything that somebody built there is no telling.</summary>
     private static Tile? Plain(Tile face) => face switch
     {
-        Tile.Turf or Tile.Dirt => Tile.Dirt,
-        Tile.Sand or Tile.Stone or Tile.Deepstone or Tile.Bedrock => face,
+        Tile.Turf or Tile.Dirt or Tile.Snow or Tile.Ash => Tile.Dirt,
+        Tile.Sand or Tile.Clay or Tile.Stone or Tile.Deepstone or Tile.Bedrock => face,
         _ when face.IsOre() => Tile.Stone,
         _ => null,
     };

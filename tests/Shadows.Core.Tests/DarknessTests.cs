@@ -11,23 +11,70 @@ public class DarknessTests(ITestOutputHelper output)
     private const double Tick = 1 / 60.0;
     private static readonly int Root = Any.NewJourney().Lands.Blight.Root;
 
+    private static readonly Dial[] AllDials = Enum.GetValues<Dial>();
+
+    /// <summary>The rule it all follows from: a dial of its own for each of ours, that covers more and more of it from the bottom up.</summary>
     [Fact]
-    public void Corruption_spreads_from_the_bottom_of_every_dial_and_comes_to_the_town_last()
+    public void Each_click_takes_one_piece_from_every_dimension_with_that_dial_where_the_corruption_has_got_to() =>
+        Gen.Select(Any.Id, Any.Dial, Gen.Int[0, Blight.Most - 1], Gen.Int[0, Land.Width - 1]).Sample((id, dial, reach, x) =>
+        {
+            var (_, blight) = Fresh();
+            blight.Reach = reach;
+            var (turned, taking) = (Turned(blight, dial), blight.Taking!.Value);
+            Assert.Equal(8 - id.Nearness(dial, 8) * 8 <= turned, blight.Has(id, dial, x));
+            var before = blight.PiecesAt(id, x);
+            blight.Reach = reach + 1;
+            // It takes no other piece, and that one only if it was the very next.
+            Assert.Equal(0, (blight.PiecesAt(id, x) ^ before) & ~(1 << (int)taking));
+            Assert.Equal(turned + (dial == taking ? 1 : 0), Turned(blight, dial));
+        }, iter: 600);
+
+    [Fact]
+    public void No_dial_of_it_is_ever_more_than_a_click_ahead_and_the_town_loses_its_pieces_last()
     {
         var (lands, blight) = Fresh();
-        blight.Reach = 0;
-        Assert.False(blight.IsOn(DimensionId.Bottom, Root));
-        blight.Reach = 0.01;
-        Assert.True(blight.IsOn(DimensionId.Bottom, Root));
-        Assert.False(blight.IsOn(DimensionId.Bottom, Root + 100));
-        // As near as it can be without having the town, it has everything else there is but what is about the town itself.
-        blight.Reach = Blight.Most - 0.5;
+        for (var reach = 0; reach < Blight.Most; reach++)
+        {
+            blight.Reach = reach;
+            var turned = AllDials.Select(d => Turned(blight, d)).ToArray();
+            Assert.Equal(reach, turned.Sum());
+            Assert.InRange(turned.Max() - turned.Min(), 0, 1);
+            Assert.Equal(Math.Max(0, reach - 84), blight.OfTown);
+            Assert.Equal(blight.OfTown, System.Numerics.BitOperations.PopCount((uint)blight.PiecesAt(Town.Dimension, lands.Town.Middle)));
+            Assert.Equal(12, System.Numerics.BitOperations.PopCount((uint)blight.PiecesAt(DimensionId.Bottom, reach * 40)));
+        }
         Assert.False(blight.HasTown);
-        Assert.False(blight.IsOn(Town.Dimension, lands.Town.Middle));
-        Gen.Select(Any.Id, Gen.Int[0, Land.Width - 1]).Sample((id, x) => blight.IsOn(id, x) || Math.Abs(Land.Between(lands.Town.Middle, x)) <= 128);
         blight.Reach = 1000;
-        Assert.Equal(Blight.Most, blight.Reach);
-        Assert.True(blight.HasTown && blight.IsOn(Town.Dimension, lands.Town.Middle));
+        Assert.True(blight is { Reach: Blight.Most, HasTown: true, OfTown: 12, Taking: null });
+        blight.Reach = -1000;
+        Assert.True(blight is { Reach: Blight.Cleared, IsCleared: true, Taking: null } && blight.PiecesAt(DimensionId.Bottom, 0) == 0);
+    }
+
+    [Fact]
+    public void A_piece_goes_black_from_one_place_both_ways_round_the_world()
+    {
+        var (_, blight) = Fresh();
+        blight.Reach = 30.25;
+        var dial = blight.Taking!.Value;
+        var next = DimensionId.Bottom.Turn(dial, Turned(blight, dial) + 1);
+        for (var x = 0; x < Land.Width; x++) Assert.Equal(Math.Abs(Land.Between(Root, x)) < Land.Width / 8, blight.Has(next, dial, x));
+        blight.Reach = 30.999;
+        Assert.False(blight.Has(next, dial, Root + Land.Width / 2));
+        blight.Reach = 31;
+        Assert.True(blight.Has(next, dial, Root + Land.Width / 2));
+        Assert.False(blight.Has(next.Turn(dial, 1), dial, Root));
+    }
+
+    [Fact]
+    public void What_goes_first_is_different_in_every_world_and_always_the_same_in_one()
+    {
+        static Dial?[] Order(ulong seed)
+        {
+            var blight = new Lands(new Land(seed), new EditBook(), new ClaimBook()).Blight;
+            return [.. Enumerable.Range(0, Blight.Most).Select(n => { blight.Reach = n; return blight.Taking; })];
+        }
+        Assert.Equal(Order(4), Order(4));
+        Assert.NotEqual(Order(4), Order(5));
     }
 
     /// <summary>So it is only ever one number, and whoever knows it knows everything about where the corruption is.</summary>
@@ -37,11 +84,10 @@ public class DarknessTests(ITestOutputHelper output)
         {
             var (_, blight) = Fresh();
             blight.Reach = reach;
-            var was = blight.IsOn(id, x);
-            // One click nearer to the bottom, it is no less far gone.
-            foreach (var dial in Enum.GetValues<Dial>()) if (id.WayTo(DimensionId.Bottom, dial) is not 0 and var way) Assert.True(!was || blight.IsOn(id.Turn(dial, Math.Sign(way)), x));
+            var (was, harm) = (blight.PiecesAt(id, x), blight.HarmAt(id, x));
             blight.Reach = reach + more;
-            Assert.True(!was || blight.IsOn(id, x));
+            Assert.Equal(was, was & blight.PiecesAt(id, x));
+            Assert.True(blight.HarmAt(id, x) >= harm);
         }, iter: 500);
 
     [Theory]
@@ -53,15 +99,15 @@ public class DarknessTests(ITestOutputHelper output)
         Assert.Equal(ClaimOutcome.Granted, realm.Claims.Place("birch", Any.Middle, 500, 300));
         var land = realm.Claims.StrongholdOf("birch")!;
         realm.Lands.Blight.Reach = Blight.Most;
-        Assert.Equal(isTaken, realm.Lands.Blight.IsOn(Any.Middle, 500));
-        Assert.True(realm.Lands.Blight.IsOn(Any.Middle, land.First - 1));
+        Assert.Equal(isTaken ? 0xFFF : 0, realm.Lands.Blight.PiecesAt(Any.Middle, 500));
+        Assert.Equal(0xFFF, realm.Lands.Blight.PiecesAt(Any.Middle, land.First - 1));
     }
 
     [Fact]
-    public void Nobody_can_claim_corrupted_land()
+    public void Nobody_can_claim_land_with_little_left_of_it()
     {
         var realm = Any.NewRealm(x: 700);
-        realm.Lands.Blight.Reach = Blight.Most;
+        realm.Lands.Blight.Reach = NearlyAll;
         var (ash, told) = Enter(realm, "ash");
         Stand(realm, ash, 0.5);
         var beside = new Spot(ash.Journey.Body.Column + 2, 0);
@@ -80,69 +126,91 @@ public class DarknessTests(ITestOutputHelper output)
     public void It_spreads_while_somebody_is_playing_and_waits_while_nobody_is()
     {
         var realm = Any.NewRealm();
-        Assert.Equal(Darkness.AtFirst, realm.Lands.Blight.Reach);
         for (var n = 0; n < 600; n++) realm.Step();
-        Assert.Equal(Darkness.AtFirst, realm.Lands.Blight.Reach);
+        Assert.Equal((0, 0), (realm.Lands.Blight.Reach, realm.Played));
         Enter(realm, "ash");
         for (var n = 0; n < 6000; n++) realm.Step();
-        Assert.Equal(Darkness.AtFirst + 100 / Darkness.PerClick, realm.Lands.Blight.Reach, 6);
+        Assert.Equal(100 / Darkness.PerClick, realm.Lands.Blight.Reach, 6);
+        Assert.Equal(100, realm.Played, 6);
     }
 
     [Fact]
-    public void Everyone_hears_of_it_coming_nearer_and_of_it_having_the_town_and_losing_it()
+    public void Everyone_hears_of_it_as_it_spreads_and_of_each_piece_the_town_loses()
     {
-        var realm = Any.NewRealm();
-        var (_, told) = Enter(realm, "ash");
-        foreach (var reach in new[] { 39.999999, 40.5, 103.9999999, 90 })
+        var realm = Any.NewRealm(Any.Middle.Across, 100);
+        var (ash, told) = Enter(realm, "ash");
+        foreach (var reach in new[] { 23.9999999, 47.9999999, 71.9999999, 84.9999999, 94.9999999 })
         {
             realm.Lands.Blight.Reach = reach;
             for (var n = 0; n < 3; n++) realm.Step();
+            ash.Journey.Correct(100, 0);
         }
-        Assert.Equal([new Notice(NoticeKind.Nearing, A: 64), new Notice(NoticeKind.TownTaken)], told.Where(n => n.Kind != NoticeKind.Blighted));
-        realm.Lands.Blight.Reach = Blight.Most;
-        realm.Step();
-        realm.DarknessKept = realm.DarknessKept with { Resting = 1, Health = 0 };
-        for (var n = 0; n < 3; n++) realm.Step();
-        Assert.Equal(NoticeKind.TownFreed, told[^1].Kind);
+        Assert.Equal([1, 2, 3], told.Where(n => n.Kind == NoticeKind.Spreading).Select(n => n.A));
+        Assert.Equal([11, 1], told.Where(n => n.Kind == NoticeKind.TownLosing).Select(n => n.B));
     }
 
-    /// <summary>Somebody who has only just come has to be able to stand somewhere.</summary>
     [Fact]
-    public void Once_it_has_the_town_there_is_no_work_to_be_had_but_nobody_comes_to_harm_there()
+    public void Whoever_is_there_when_a_piece_goes_is_told_which_and_nobody_is_told_twice()
+    {
+        var realm = Any.NewRealm();
+        var blight = realm.Lands.Blight;
+        blight.Reach = 40;
+        var dial = blight.Taking!.Value;
+        var next = DimensionId.Top.Turn(dial, 8 - Turned(blight, dial) - 1);
+        var (ash, told) = Enter(realm, "ash");
+        // Not at the very place it starts from, where it is as soon as it has begun.
+        Send(ash, next, Root + 40);
+        realm.Step();
+        Assert.DoesNotContain(told, n => n.Kind == NoticeKind.Blackened);
+        for (var n = 0; n < 5; n++)
+        {
+            blight.Reach = n % 2 == 0 ? 40.5 : 40;
+            realm.Step();
+        }
+        Assert.Equal(new Notice(NoticeKind.Blackened, A: (int)dial), Assert.Single(told, n => n.Kind == NoticeKind.Blackened));
+    }
+
+    /// <summary>Somebody who has only just come has to be able to stand somewhere, right up to the end.</summary>
+    [Fact]
+    public void Nobody_comes_to_harm_in_the_town_however_little_is_left_of_it()
     {
         var realm = new Realm(random: new Random(3));
         var (ash, _) = Enter(realm, "ash");
-        var marrow = realm.Town.Villagers.First(v => v.Trade == Trade.Hunting);
-        Send(ash, Town.Dimension, marrow.X);
-        realm.Lands.Blight.Reach = Blight.Most;
+        realm.Lands.Blight.Reach = 95.9;
         Stand(realm, ash, 5);
         Assert.Equal(ash.Journey.Character.FullHealth, ash.Journey.Health);
-        realm.Take(ash, Trade.Hunting, 0);
-        Assert.Empty(ash.Quests.Taken);
-        realm.Lands.Blight.Reach = 50;
-        realm.Take(ash, Trade.Hunting, 0);
-        Assert.Single(ash.Quests.Taken);
     }
 
     [Fact]
-    public void Corrupted_land_wears_away_whoever_is_on_it_until_they_are_by_a_lamp()
+    public void The_less_is_left_of_a_place_the_faster_it_wears_somebody_away_until_they_are_by_a_lamp()
     {
         var realm = Any.NewRealm(x: 700);
-        realm.Lands.Blight.Reach = Blight.Most;
+        realm.Lands.Blight.Reach = NearlyAll;
         var (ash, told) = Enter(realm, "ash");
-        var full = ash.Journey.Health;
+        var (full, here) = (ash.Journey.Health, ash.Journey.Here);
+        var harm = realm.Lands.Blight.HarmAt(here, 700);
+        Assert.InRange(harm, 0.5, 1);
         Stand(realm, ash, 10);
-        Assert.Equal(full - 10 * Darkness.Wither, ash.Journey.Health, 0.5);
+        Assert.Equal(full - 10 * Darkness.Wither * harm, ash.Journey.Health, 0.5);
         Assert.Single(told, n => n.Kind == NoticeKind.Blighted);
         var (x, y) = (ash.Journey.Body.Column + 3, ash.Journey.ColumnAt(ash.Journey.Body.Column + 3).Surface - 1);
-        realm.Lands.Change(ash.Journey.Here, x, y, Tile.Lamp);
+        realm.Lands.Change(here, x, y, Tile.Lamp);
         Stand(realm, ash, 0.5);
         var before = ash.Journey.Health;
         Stand(realm, ash, 8);
         Assert.True(ash.Journey.Health > before);
-        realm.Lands.Change(ash.Journey.Here, x, y, Tile.Air);
+        realm.Lands.Change(here, x, y, Tile.Air);
         Stand(realm, ash, 90);
         Assert.Contains(told, n => n == new Notice(NoticeKind.Fell));
+        // Two pieces gone is only sad.
+        Gen.Select(Any.Id, Gen.Double[0, Blight.Most]).Sample((id, reach) =>
+        {
+            var (_, blight) = Fresh();
+            blight.Reach = reach;
+            var pieces = System.Numerics.BitOperations.PopCount((uint)blight.PiecesAt(id, 9));
+            Assert.Equal(pieces <= 2, blight.HarmAt(id, 9) <= 0);
+            Assert.Equal(pieces >= 6, blight.IsLost(id, 9));
+        }, iter: 300);
     }
 
     [Fact]
@@ -190,12 +258,12 @@ public class DarknessTests(ITestOutputHelper output)
 
     /// <summary>All that everyone is trying to do, in one go.</summary>
     [Fact]
-    public void Hurting_the_heart_drives_the_corruption_back_and_beating_it_clears_everywhere_until_it_comes_again()
+    public void Hurting_the_heart_drives_the_corruption_back_and_stopping_it_ends_the_world_for_everybody()
     {
         var realm = Any.NewRealm(DimensionId.Bottom, Root);
         realm.Lands.Blight.Reach = 60;
-        var (ash, told) = Enter(realm, "ash");
-        var (birch, heard) = Enter(realm, "birch");
+        var (ash, _) = Enter(realm, "ash");
+        var birch = Any.Enter(realm, "birch");
         Any.School(ash.Journey.Character, CharacterClass.Fighter, (AttributeKind.Strength, 15));
         ash.Journey.Pack.Add(new Item(Gear.Sword, Grade.Crystal), 1);
         Send(birch, Town.Dimension, realm.Town.Middle);
@@ -211,22 +279,47 @@ public class DarknessTests(ITestOutputHelper output)
             Assert.Equal(60 - (1 - heart.Health) * Darkness.DrivenBack, least, 0.6);
         }
         Assert.True(wasHurt);
-        Assert.Null(realm.Heart);
         // One person with the best there is, whom nothing can hurt. It is no quick thing even so.
-        output.WriteLine($"beaten in {ticks / 60} seconds");
+        output.WriteLine($"stopped in {ticks / 60} seconds");
         Assert.InRange(ticks / 60, 60, 400);
-        Assert.Contains(new Notice(NoticeKind.HeartBeaten, "ash"), told);
-        Assert.Contains(new Notice(NoticeKind.HeartBeaten, "ash"), heard);
-        Assert.True(ash.Journey.Pack[Tile.Crystal] >= 20);
-        Assert.Equal(0, birch.Journey.Pack[Tile.Crystal]);
+        Assert.Equal((Outcome.Won, "ash"), (realm.Ending.How, realm.Ending.Who));
+        Assert.Equal(realm.Played, realm.Ending.Played);
 
-        for (var n = 0; n < 60 * 30; n++) realm.Step();
-        Assert.Equal(0, realm.Lands.Blight.Reach);
-        realm.DarknessKept = realm.DarknessKept with { Resting = 0.05 };
-        for (var n = 0; n < 10; n++) realm.Step();
-        Assert.Equal(NoticeKind.HeartBack, told[^1].Kind);
-        Assert.Equal((1f, 1), (realm.Heart!.Health, realm.DarknessKept.Beaten));
-        Assert.Equal(Darkness.AtFirst, realm.Lands.Blight.Reach, 0.01);
+        // It draws back out of everywhere, and nothing else ever happens there again.
+        var played = realm.Played;
+        for (var n = 0; n < 60 * 8; n++) realm.Step();
+        Assert.True(realm.Lands.Blight.IsCleared);
+        IsOver(realm, birch, played);
+    }
+
+    [Fact]
+    public void Once_the_town_has_lost_every_piece_of_itself_the_world_is_lost_for_everybody()
+    {
+        var realm = new Realm(random: new Random(3));
+        var (ash, _) = Enter(realm, "ash");
+        realm.Loose(BeastKind.Tusker, Town.Dimension, realm.Town.West - 20, 200);
+        realm.Lands.Blight.Reach = Blight.Most - 0.5 / Darkness.PerClick;
+        for (var n = 0; n < 60 && !realm.Ending.IsOver; n++) realm.Step();
+        Assert.Equal((Outcome.Lost, ""), (realm.Ending.How, realm.Ending.Who));
+        Assert.True(realm.Lands.Blight.HasTown);
+        IsOver(realm, ash, realm.Played);
+    }
+
+    private static void IsOver(Realm realm, Traveller who, double played)
+    {
+        Assert.Empty(realm.Beasts);
+        var (x, health, ending) = (who.Journey.Body.X, who.Journey.Health, realm.Ending);
+        for (var n = 0; n < 120; n++)
+        {
+            realm.Act(who, new Intent { Walk = 1 });
+            realm.Step();
+        }
+        Assert.Equal((x, played, ending), (who.Journey.Body.X, realm.Played, realm.Ending));
+        Assert.True(who.Journey.Health >= health);
+        using var stream = new MemoryStream();
+        SavedRealm.Write(stream, realm);
+        stream.Position = 0;
+        Assert.Equal(ending, SavedRealm.Read(stream).Ending);
     }
 
     [Fact]
@@ -234,7 +327,7 @@ public class DarknessTests(ITestOutputHelper output)
     {
         var realm = Any.NewRealm();
         Enter(realm, "ash");
-        realm.DarknessKept = new DarknessState(50, 0.5, 0, 0);
+        realm.DarknessKept = new DarknessState(50, 0.5);
         for (var n = 0; n < 60 * 150; n++) realm.Step();
         Assert.Equal(1, realm.Heart!.Health);
         Assert.InRange(realm.Lands.Blight.Reach, 50, 50.2);
@@ -243,15 +336,15 @@ public class DarknessTests(ITestOutputHelper output)
     [Fact]
     public void The_darkness_is_kept_in_a_save_and_a_damaged_one_is_refused()
     {
-        foreach (var kept in new[] { new DarknessState(41.25, 0.375, 2, 0), new DarknessState(3, 0, 1, 900) })
+        foreach (var kept in new[] { new DarknessState(41.25, 0.375), new DarknessState(-1, 0) })
         {
             var realm = Any.NewRealm();
             realm.DarknessKept = kept;
             Assert.Equal(kept, Through(realm).DarknessKept);
-            Assert.Equal(kept.Resting > 0, Through(realm).Heart is null && kept.Health == 0);
+            Assert.Equal(kept.Health == 0, Through(realm).Heart is null && Through(realm).DarknessKept.Health == 0);
         }
         var bad = Any.NewRealm();
-        bad.DarknessKept = new DarknessState(41.25, double.NaN, 0, 0);
+        bad.DarknessKept = new DarknessState(41.25, double.NaN);
         Assert.Throws<InvalidDataException>(() => Through(bad));
 
         static Realm Through(Realm realm)
@@ -262,6 +355,12 @@ public class DarknessTests(ITestOutputHelper output)
             return SavedRealm.Read(stream);
         }
     }
+
+    /// <summary>As near as it can be to having everything while the town still stands.</summary>
+    private const double NearlyAll = 84;
+
+    /// <summary>How many clicks one of its dials has turned, told from what it covers.</summary>
+    private static int Turned(Blight blight, Dial dial) => Enumerable.Range(0, 9).Last(n => n == 0 || blight.GoneBy(DimensionId.Bottom.Turn(dial, n % 16), dial, 0) == double.PositiveInfinity);
 
     private static (Lands Lands, Blight Blight) Fresh() => Any.NewJourney().Lands is var lands ? (lands, lands.Blight) : default;
 

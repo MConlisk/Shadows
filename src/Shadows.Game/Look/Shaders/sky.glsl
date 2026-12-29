@@ -1,6 +1,6 @@
 // The sky over corrupted land: a slow black boil with lightning going about inside it.
 //
-// Map: as for the land, of which only how far gone it is matters. Size, Grid, When: likewise.
+// Map: as for the land, of which only how far gone the top row is matters. Size, Grid, When: likewise.
 
 void main()
 {

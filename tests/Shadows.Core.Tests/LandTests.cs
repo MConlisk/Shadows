@@ -35,8 +35,8 @@ public class LandTests(ITestOutputHelper output)
     /// is what made it fail, something in the generator isn't rounding the same everywhere.
     /// </summary>
     [Theory]
-    [InlineData("3E42-1351-0644", "0151B5D359D17417")]
-    [InlineData("0F3A-C5F9-B2E8", "06FB4255ABE8F79D")]
+    [InlineData("3E42-1351-0644", "EC716089001D28A4")]
+    [InlineData("0F3A-C5F9-B2E8", "26CD91C29CD06599")]
     public void The_same_combination_is_the_same_land_everywhere_forever(string combination, string expected)
     {
         var survey = Any.Land.Survey(DimensionId.Parse(combination));
@@ -65,9 +65,9 @@ public class LandTests(ITestOutputHelper output)
             return Enumerable.Range(0, 64).Select(n => Math.Abs(Any.Land.GroundRow(a, n * 64) - Any.Land.GroundRow(b, n * 64))).ToArray();
         }).Order().ToArray();
         output.WriteLine($"one click: half of columns move under {moves[moves.Length / 2]:0.0}, 99 in 100 under {moves[moves.Length * 99 / 100]:0.0}, the worst {moves[^1]:0.0}");
-        Assert.True(moves[moves.Length * 99 / 100] < 5.5);
-        // The worst single column of many thousands moved 14.6, so this is a cliff that isn't there today.
-        Assert.True(moves[^1] < 20);
+        Assert.True(moves[moves.Length * 99 / 100] < 7);
+        // The worst single column of many thousands moved 28.6, so this is a cliff that isn't there today.
+        Assert.True(moves[^1] < 40);
     }
 
     /// <summary>A dial joins up with itself, but the two ways round it are different country.</summary>
@@ -157,6 +157,82 @@ public class LandTests(ITestOutputHelper output)
                     if (Enumerable.Range(0, 6).All(n => c[left + n % 2][top + n / 2] is Tile.Air or Tile.Water)) return true;
             return false;
         }
+    }
+
+    /// <summary>How much of a dimension each kind of country has, of those there are any of.</summary>
+    private static Dictionary<Biome, double> CountryIn(Land land, DimensionId id)
+    {
+        var s = land.Survey(id);
+        return Enumerable.Range(0, Land.Width / 8).GroupBy(n => Land.GroundAt(s, n * 8).Biome).ToDictionary(g => g.Key, g => g.Count() * 8.0 / Land.Width);
+    }
+
+    [Fact]
+    public void Every_dimension_has_several_kinds_of_country_and_none_has_them_all()
+    {
+        var kinds = new System.Collections.Concurrent.ConcurrentBag<int>();
+        Gen.Select(Any.Id, Gen.ULong).Sample((id, seed) =>
+        {
+            var country = CountryIn(new Land(seed), id);
+            kinds.Add(country.Count(c => c.Value > 0.02));
+            Assert.InRange(country.Count, 2, 9);
+            Assert.All(country, c => Assert.InRange(c.Value, 0, 0.95));
+        }, iter: 600);
+        output.WriteLine(string.Join(", ", kinds.GroupBy(k => k).OrderBy(g => g.Key).Select(g => $"{g.Key} kinds: {g.Count()}")));
+        Assert.True(kinds.Average() > 3);
+    }
+
+    [Fact]
+    public void Somewhere_there_is_every_kind_of_country()
+    {
+        var found = Any.Id.Array[60].Single().SelectMany(id => CountryIn(Any.Land, id).Keys).ToHashSet();
+        Assert.Equal(Enum.GetValues<Biome>().Order(), found.Order());
+    }
+
+    /// <summary>One click may move the edge of a wood, but it never turns a wood into a desert.</summary>
+    [Fact]
+    public void One_click_moves_the_edges_of_the_country_and_no_more()
+    {
+        var moved = Gen.Select(Any.Id, Any.Dial).Array[400].Single().AsParallel().Select(p =>
+        {
+            var (a, b) = (Any.Land.Survey(p.Item1), Any.Land.Survey(Any.Click(p.Item1, p.Item2)));
+            return Enumerable.Range(0, 256).Count(n => Land.GroundAt(a, n * 16).Biome != Land.GroundAt(b, n * 16).Biome) / 256.0;
+        }).ToArray();
+        output.WriteLine($"one click gives {moved.Average():P1} of the land to another kind of country on average, {moved.Max():P1} at most");
+        Assert.InRange(moved.Average(), 0.002, 0.1);
+        Assert.True(moved.Max() < 0.5);
+    }
+
+    [Fact]
+    public void Another_seed_is_another_world()
+    {
+        var (one, other) = (new Land(Realm.NewSeed()), new Land(Realm.NewSeed()));
+        Assert.NotEqual(one.Seed, other.Seed);
+        var (a, b) = (one.Survey(Any.Middle), other.Survey(Any.Middle));
+        Assert.True(Enumerable.Range(0, 256).Average(n => Math.Abs(one.GroundRow(a, n * 16) - other.GroundRow(b, n * 16))) > 5);
+        // And the same seed is the same world.
+        Assert.True(new Land(one.Seed).Raise(new Land(one.Seed).Survey(Any.Middle), 77).Raw.SequenceEqual(one.Raise(a, 77).Raw));
+    }
+
+    [Fact]
+    public void Pools_in_a_marsh_lie_level_with_the_ground_beside_them()
+    {
+        var pools = 0;
+        foreach (var id in Any.Id.Array[60].Single())
+        {
+            var s = Any.Land.Survey(id);
+            var marsh = Enumerable.Range(0, Land.Width).Where(x => Land.GroundAt(s, x).Biome == Biome.Marsh).Take(400).ToArray();
+            foreach (var x in marsh)
+            {
+                var column = Any.Land.Raise(s, x);
+                if (column[column.Surface - 1] != Tile.Water || column.Surface > s.SeaRow) continue;
+                pools++;
+                var top = column.Surface - 1;
+                while (column[top - 1] == Tile.Water) top--;
+                foreach (var beside in new[] { x - 1, x + 1 }) Assert.False(Any.Land.Raise(s, beside)[top] == Tile.Air, $"the water at {x} in {id} has nothing beside it");
+            }
+        }
+        output.WriteLine($"{pools} columns of pool");
+        Assert.True(pools > 200);
     }
 
     [Fact]

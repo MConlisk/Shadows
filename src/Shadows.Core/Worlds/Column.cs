@@ -27,7 +27,10 @@ public sealed class Column(DimensionId dimension, int x)
     /// <summary>First row of ground, before anyone dug here. Below it, open space is a cave and not sky.</summary>
     public int Surface { get; internal set; }
 
-    /// <summary>Which of the five kinds of tree grows here, if one does.</summary>
+    /// <summary>What kind of country it is part of.</summary>
+    public Ground Ground { get; internal set; }
+
+    /// <summary>Which of the <see cref="Trees"/> grows here, if one does.</summary>
     public byte TreeKind { get; internal set; }
 
     /// <summary>The top of a tree that still stands, and is tall enough to have any leaves.</summary>
@@ -107,7 +110,7 @@ public sealed class Column(DimensionId dimension, int x)
     /// <summary>A column that can be changed without changing this one.</summary>
     internal Column Copy()
     {
-        var copy = new Column(Dimension, X) { Surface = Surface, TreeKind = TreeKind };
+        var copy = new Column(Dimension, X) { Surface = Surface, TreeKind = TreeKind, Ground = Ground };
         _tiles.CopyTo(copy._tiles, 0);
         return copy;
     }

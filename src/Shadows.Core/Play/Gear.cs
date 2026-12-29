@@ -63,7 +63,7 @@ public static class Tools
     /// <summary>The tool for a square, and the least it must be made of. No grade means bare hands will do, slowly.</summary>
     public static (Gear Tool, Grade? Least)? For(Tile tile) => tile switch
     {
-        Tile.Turf or Tile.Dirt or Tile.Sand => (Gear.Shovel, null),
+        _ when tile.IsLoose() => (Gear.Shovel, null),
         Tile.Trunk or Tile.Wood or Tile.Door or Tile.Ladder or Tile.Platform or Tile.Cart => (Gear.Axe, null),
         Tile.Stone or Tile.ClaimStone or Tile.Brick or Tile.BoundBrick => (Gear.Pick, null),
         Tile.Coal => (Gear.Pick, Grade.Wood),

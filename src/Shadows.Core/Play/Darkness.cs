@@ -5,31 +5,27 @@ using Shadows.Core.Worlds;
 namespace Shadows.Core.Play;
 
 /// <summary>What is kept of the darkness while nobody is playing.</summary>
-internal readonly record struct DarknessState(double Reach, double Health, int Beaten, double Resting)
+internal readonly record struct DarknessState(double Reach, double Health)
 {
-    public bool IsSound => Reach is >= 0 and <= Blight.Most && Health is >= 0 and <= 1 && Beaten >= 0 && Resting is >= 0 and <= Darkness.Rest;
+    public bool IsSound => Reach is >= Blight.Cleared and <= Blight.Most && Health is >= 0 and <= 1;
 }
 
 /// <summary>
 /// The one darkness there is for the whole world, and what everyone in it is trying to stop. All the time anyone is playing
 /// its corruption spreads toward the town. Its heart hangs in the dimension opposite the town's: hurting that drives the
-/// corruption back, and beating it clears every dimension of it, for a while.
+/// corruption back, and whoever stops it has ended it for good.
 /// </summary>
 internal sealed class Darkness(Lands lands, Random random)
 {
-    /// <summary>Clicks it reaches in a new world, and is never driven back past while its heart beats.</summary>
-    public const double AtFirst = 16;
-    /// <summary>Seconds of play for it to spread one click. The town is 88 of them away in a new world, which makes 22 hours.</summary>
+    /// <summary>Seconds of play for it to spread one click. It has the town after 96 of them, which makes 24 hours.</summary>
     public const double PerClick = 15 * 60;
     /// <summary>Clicks it is driven back by losing as much health as it ever has.</summary>
-    public const double DrivenBack = 32;
-    /// <summary>Clicks a second it draws back once its heart is beaten.</summary>
-    public const double Withdraws = 1.5;
-    /// <summary>Seconds of play from when its heart is beaten until it beats again.</summary>
-    public const double Rest = 3 * 60 * 60;
-    /// <summary>What it can take, the first time. Each time it is beaten it comes back able to take a quarter of that more.</summary>
+    public const double DrivenBack = 24;
+    /// <summary>Clicks a second it draws back once its heart has stopped.</summary>
+    public const double Withdraws = 16;
+    /// <summary>What it can take.</summary>
     public const double Hardiness = 6000;
-    /// <summary>Health a second that corrupted land takes from whoever is on it, out of the light of any lamp.</summary>
+    /// <summary>Health a second that land takes from whoever is on it, out of the light of any lamp, once every piece of it is corrupted.</summary>
     public const double Wither = 2;
     private const double Bolt = 55, Touch = 24;
 
@@ -42,7 +38,7 @@ internal sealed class Darkness(Lands lands, Random random)
     private const int Bursts = 3;
     private static readonly Build Round = new(Heart.Radius * 0.9, Heart.Radius * 1.8, 0, 0, 0);
 
-    private double _health = 1, _resting, _left, _unseen, _sinceHurt = 100;
+    private double _health = 1, _left, _unseen, _sinceHurt = 100;
     private int _bursts;
     private int[] _marks = [];
 
@@ -51,9 +47,6 @@ internal sealed class Darkness(Lands lands, Random random)
     public Mood Mood { get; private set; }
     public double X { get; private set; }
     public double Row { get; private set; } = double.NaN;
-    /// <summary>How many times it has been beaten.</summary>
-    public int Beaten { get; private set; }
-    public double FullHealth => Hardiness * (1 + 0.25 * Beaten);
     /// <summary>Everyone who has hurt it since it last beat undisturbed.</summary>
     public HashSet<string> HurtBy { get; } = new(StringComparer.Ordinal);
     public Heart? Heart => Mood == Mood.Gone || double.IsNaN(Row) ? null : new(X, Row, Mood, (float)_health, _marks);
@@ -61,46 +54,42 @@ internal sealed class Darkness(Lands lands, Random random)
 
     public DarknessState State
     {
-        get => new(Blight.Reach, _health, Beaten, _resting);
+        get => new(Blight.Reach, _health);
         set
         {
-            (Blight.Reach, _health, Beaten, _resting) = (value.Reach, value.Health, value.Beaten, value.Resting);
-            (Mood, Row) = (value.Resting > 0 ? Mood.Gone : Mood.Asleep, double.NaN);
+            (Blight.Reach, _health) = (value.Reach, value.Health);
+            (Mood, Row) = (value.Health <= 0 ? Mood.Gone : Mood.Asleep, double.NaN);
         }
     }
 
-    /// <summary>One tick of it. Returns true if its heart has begun to beat again.</summary>
-    public bool Step(IReadOnlyCollection<Journey> people, double dt)
+    public void Step(IReadOnlyCollection<Journey> people, double dt)
     {
-        if (people.Count == 0) return false;
-        if (_resting > 0)
+        if (people.Count == 0) return;
+        if (Mood == Mood.Gone)
         {
             Blight.Reach -= Withdraws * dt;
-            if ((_resting -= dt) > 0) return false;
-            (_resting, _health, Mood, Row, Blight.Reach) = (0, 1, Mood.Asleep, double.NaN, AtFirst);
-            return true;
+            return;
         }
         Blight.Reach += dt / PerClick;
         if (double.IsNaN(Row)) (X, Row) = (Blight.Root + 0.5, GroundUnder(Blight.Root) - High);
         _sinceHurt += dt;
         var near = people.Where(p => p.Fallen <= 0 && p.Here == DimensionId.Bottom && Math.Abs(Land.Between(X, p.Body.X)) < Notices).OrderBy(p => Math.Abs(Land.Between(X, p.Body.X))).ToArray();
         Live(near, dt);
-        if (Mood == Mood.Spent) return false;
+        if (Mood == Mood.Spent) return;
         var round = Body;
         foreach (var person in near) if (round.Touches(person.Body)) person.Hurt(Touch, Land.Between(X, person.Body.X) < 0 ? -1 : 1, "", null);
-        return false;
     }
 
     /// <summary>Takes a blow. Returns whether that was the end of it.</summary>
     public bool Hurt(double by, string who)
     {
         if (Mood == Mood.Gone) return false;
-        var share = Math.Min(_health, by / FullHealth);
+        var share = Math.Min(_health, by / Hardiness);
         (_health, _sinceHurt) = (_health - share, 0);
         HurtBy.Add(who);
-        Blight.Reach = Math.Max(Math.Min(Blight.Reach, AtFirst), Blight.Reach - share * DrivenBack);
+        Blight.Reach = Math.Max(0, Blight.Reach - share * DrivenBack);
         if (_health > 0) return false;
-        (_health, _resting, _marks, Mood, Beaten) = (0, Rest, [], Mood.Gone, Beaten + 1);
+        (_health, _marks, Mood) = (0, [], Mood.Gone);
         return true;
     }
 

@@ -26,7 +26,7 @@ internal sealed class TitleScreen : IScreen
 
     private readonly Shell _shell;
     private readonly Field _name, _address, _password = new("", 60, secret: true), _port = new($"{Door.UsualPort}", 5), _newPassword = new("", 60, secret: true);
-    private readonly Realm _behind = new(random: new Random(1));
+    private readonly Realm _behind = new(Realm.NewSeed());
     private readonly Traveller _walker;
     private readonly Random _dice = new();
     private Row[] _page;
@@ -161,7 +161,7 @@ internal sealed class TitleScreen : IScreen
         new("Back", Return),
     ];
 
-    private RealmFile Mine() => new(_shell.Profile.WorldPath(_mode), () => new Realm(mode: _mode));
+    private RealmFile Mine() => new(_shell.Profile.WorldPath(_mode), () => new Realm(Realm.NewSeed(), mode: _mode));
 
     private IScreen Turn(Row[] page, string about)
     {
@@ -188,7 +188,7 @@ internal sealed class TitleScreen : IScreen
         return PlayScreen.Open(_shell, sit);
     }
 
-    /// <summary>A walk that never ends, turning one dial and then another.</summary>
+    /// <summary>A walk that never ends, through one place after another.</summary>
     private void Wander()
     {
         var journey = _walker.Journey;

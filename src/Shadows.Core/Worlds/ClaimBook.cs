@@ -16,7 +16,7 @@ public enum ClaimOutcome
     Apart,
     /// <summary>Your team's stronghold here is as wide as one can be.</summary>
     Widest,
-    /// <summary>The land is corrupted, and there is no claiming it until it isn't.</summary>
+    /// <summary>Too much of what is here is corrupted, and there is no claiming it until it isn't.</summary>
     Blighted,
 }
 

@@ -22,8 +22,8 @@ public sealed class Guest : IDisposable
     private readonly List<Intent> _unsent = [];
     private readonly Dictionary<(Sort Sort, int Id), Shown> _others = [];
 
-    /// <summary>People, beasts and bundles are each counted from one.</summary>
-    private enum Sort { Person, Beast, Bundle }
+    /// <summary>People, beasts, bundles and vendors are each counted by themselves.</summary>
+    private enum Sort { Person, Beast, Bundle, Vendor }
 
     private readonly Queue<Notice> _notices = new();
     private readonly Queue<(string Who, string Words)> _said = new();
@@ -65,8 +65,16 @@ public sealed class Guest : IDisposable
     public Guest(ILink link, Identity me, string name, string? password = null) => (_link, _me, _name, _password) = (link, me, name, password ?? "");
 
     public GuestState State { get; private set; }
-    /// <summary>Why it is over, once it is.</summary>
-    public string? Ending { get; private set; }
+    /// <summary>Why you are no longer there, once you aren't.</summary>
+    public string? Parting { get; private set; }
+    /// <summary>How the world ended, if it has. You can still look at it, but nothing happens there any more.</summary>
+    public Ending Ending { get; private set; }
+    /// <summary>What the vendor you are talking to has. Null until they have answered, and once there is nobody to talk to.</summary>
+    public Stall? Stall { get; private set; }
+    /// <summary>You mean to be talking to somebody. Word of one you have just turned from may still be on its way.</summary>
+    private int? _hailing;
+    /// <summary>What is on the sealed cards you have, and on those in the chest you have open.</summary>
+    public SealedBook Sealed { get; } = new();
     public ClaimBook Claims { get; } = new();
     /// <summary>Your team, and whoever else is here.</summary>
     public IReadOnlyList<Person> Company { get; private set; } = [];
@@ -118,7 +126,7 @@ public sealed class Guest : IDisposable
     public void Act(Intent want)
     {
         if (State != GuestState.Inside || Journey is not { } journey) return;
-        want = Wire.AsSent(want);
+        want = Ending.IsOver ? new Intent() : Wire.AsSent(want);
         journey.Foresee(want, Journey.Tick);
         _machinery!.Step([journey.AsPassenger], Journey.Tick, isGuess: true);
         _steps.Enqueue((++_tick, want, journey.Body.State, journey.Curtain.Fingerprint));
@@ -154,6 +162,17 @@ public sealed class Guest : IDisposable
     public void Work(Spot at) => Say(new Ask.Work(at));
     public void Snap() => Say(new Ask.Snap());
     public void Discard(int which) => Say(new Ask.Discard(which));
+    public void Barter(int which) => Say(new Ask.Barter(which));
+    public void Seal(int which) => Say(new Ask.Seal(which));
+    public void Unseal(Item item) => Say(new Ask.Unseal(item));
+
+    /// <summary>Starts to talk to a vendor, or stops. What they have to say is <see cref="Stall"/>.</summary>
+    public void Hail(int? visit)
+    {
+        if (_hailing is null && visit is null) return;
+        (_hailing, Stall) = (visit, null);
+        Say(new Ask.Hail(visit));
+    }
 
     /// <summary>Has what you use where you want it. That is for nobody else to decide, so it is so at once.</summary>
     public void Arrange(Belt belt) => _keeper.Arrange(belt);
@@ -185,7 +204,7 @@ public sealed class Guest : IDisposable
     private void End(string why)
     {
         if (State == GuestState.Gone) return;
-        (State, Ending) = (GuestState.Gone, why);
+        (State, Parting) = (GuestState.Gone, why);
         _link.Close(why);
     }
 
@@ -224,6 +243,10 @@ public sealed class Guest : IDisposable
             case Tell.BeltIs m when Journey is null: _keeper = new BeltKeeper(_beltKept = m.Belt); break;
             case Tell.DeckIs m: _cards = m.Taken; Journey?.Deck.Restore(m.Taken); break;
             case Tell.BlightIs m when Lands is not null: Lands.Blight.Reach = m.Reach; break;
+            case Tell.EndingIs m: Ending = m.Ending with { Who = Short(m.Ending.Who) }; break;
+            // None is only news if they were the ones talked to, and have gone.
+            case Tell.StallIs m when m.Stall?.Visit == _hailing || (m.Stall is null && Stall is not null): (Stall, _hailing) = (m.Stall, m.Stall?.Visit); break;
+            case Tell.SealedIs m: Demand(Sealed.Restore(m.Number, m.On)); break;
             case Tell.PackIs m: _pack = m.Pack; Journey?.Pack.Replace(m.Pack); break;
             case Tell.CharacterIs m: Demand(_character.TryRestore(m.Character)); break;
             case Tell.ChestIs m when _opening: Journey?.Correct(m.Chest); break;
@@ -298,7 +321,7 @@ public sealed class Guest : IDisposable
         var seen = new HashSet<(Sort, int)>();
         foreach (var other in m.Others)
         {
-            var key = (other.IsBundle ? Sort.Bundle : other.Kind is null ? Sort.Person : Sort.Beast, other.Id);
+            var key = (other.IsBundle ? Sort.Bundle : other.Vendor is not null ? Sort.Vendor : other.Kind is null ? Sort.Person : Sort.Beast, other.Id);
             seen.Add(key);
             // Said as a place on the ring; wanted on the same lap of it as you.
             var near = other with { X = journey.Body.X + Land.Between(journey.Body.X, other.X) };

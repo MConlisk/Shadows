@@ -116,6 +116,7 @@ public static class Craft
         new(Station.BuilderBench, 1, Tile.Lamp, 1, [(Tile.Wood, 1), (Tile.Coal, 1)]),
         new(Station.BuilderBench, 1, Tile.Lamp, 3, [(Tile.Wood, 1), (Good.Dust, 1)]),
         new(Station.BuilderBench, 2, Tile.Brick, 4, [(Tile.Stone, 6)]),
+        new(Station.BuilderBench, 2, Tile.Brick, 4, [(Tile.Clay, 4)]),
         new(Station.BuilderBench, 2, Tile.Glass, 4, [(Tile.Sand, 4), (Tile.Coal, 1)]),
         new(Station.BuilderBench, 3, Tile.BoundBrick, 4, [(Tile.Brick, 4), (Tile.Iron, 1)]),
         new(Station.BuilderBench, 1, Part.BackWall, 4, [(Tile.Wood, 2)]),

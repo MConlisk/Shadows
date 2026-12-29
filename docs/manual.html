@@ -20,11 +20,6 @@ a { color: var(--link); }
 header { background: var(--night); color: var(--night-ink); padding: 3rem 1.25rem 2.5rem; text-align: center; }
 header h1 { margin: 0; font-size: 2.6rem; line-height: 1.1; color: var(--lit); }
 header p { margin: .6rem auto 0; max-width: 34rem; color: var(--night-quiet); }
-.lock { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .5rem; max-width: 49rem; margin: 1.8rem auto 0; padding: 0; list-style: none; }
-.lock li { margin: 0; font-size: .75rem; color: var(--night-quiet); }
-@media (max-width: 48rem) { .lock { grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: 24rem; } }
-header .where { font-size: .85rem; }
-.lock b { display: block; margin-top: .2rem; padding: .3rem 0; border: 1px solid var(--night-line); background: #1a1a28; color: var(--night-ink); font: 600 1.25rem/1.2 ui-monospace, Consolas, Menlo, monospace; }
 .page { max-width: 74rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
 nav { margin-bottom: 2.5rem; font-size: .95rem; }
 nav h2 { margin: 0 0 .5rem; font-size: 1rem; }
@@ -63,12 +58,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <body>
 <header>
   <h1>Shadows</h1>
-  <p>The manual: how to walk between dimensions, find one worth keeping, and hold on to it.</p>
-  <ul class="lock">
-    <li>Light<b>1</b></li><li>Air<b>1</b></li><li>Grass<b>1</b></li><li>Trees<b>1</b></li><li>Growth<b>1</b></li><li>Hills<b>1</b></li>
-    <li>Crags<b>1</b></li><li>Caves<b>1</b></li><li>Water<b>1</b></li><li>Soil<b>1</b></li><li>Stone<b>1</b></li><li>Ore<b>1</b></li>
-  </ul>
-  <p class="where">The town, where everyone starts</p>
+  <p>The manual: how to live out there, find a place worth keeping, and hold on to it.</p>
 </header>
 <div class="page">
 <nav aria-label="Contents">
@@ -79,13 +69,14 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
     <li><a href="#keys">Controls</a></li>
     <li><a href="#screen">What the screen shows</a></li>
     <li><a href="#shadow">Walking through shadow</a></li>
-    <li><a href="#dials">The twelve dials</a></li>
+    <li><a href="#country">Kinds of country</a></li>
     <li><a href="#sight">What you can see</a></li>
     <li><a href="#build">Digging and building</a></li>
     <li><a href="#make">Making things</a></li>
     <li><a href="#you">Classes and attributes</a></li>
     <li><a href="#carry">Carrying and storing</a></li>
     <li><a href="#town">The town and its jobs</a></li>
+    <li><a href="#vendors">Vendors, and trading cards</a></li>
     <li><a href="#beasts">Beasts and fighting</a></li>
     <li><a href="#darkness">The darkness</a></li>
     <li><a href="#claims">Claiming land</a></li>
@@ -122,17 +113,17 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li><b>Make a work bench.</b> With 12 wood, press <kbd>T</kbd>. Choose the bench on your belt and right click the ground to set it down.</li>
   <li><b>Make a wooden pick</b> for 9 wood: stand near the bench and press <kbd>T</kbd> again. Then dig some stone. You don’t have to choose tools: the best one you have is used by itself.</li>
   <li><b>Upgrade the bench.</b> Stand near it, press <kbd>T</kbd> and then <kbd>U</kbd>. For 6 wood and 20 stone it makes stone tools, and a stone pick breaks copper.</li>
-  <li><b>Go looking for somewhere to live.</b> Hold <kbd>R</kbd> while you walk, and the land ahead changes. Let go when you like what you see, and walk on until you are all the way in.</li>
+  <li><b>Go looking for somewhere to live.</b> There is more out there than the land you can see from the town. Hold <kbd>R</kbd> as you walk, and see where you come out.</li>
   <li><b>Make a card of it.</b> Press <kbd>N</kbd>. Now you can come back here from anywhere: press <kbd>F</kbd>, hold the card up and walk.</li>
   <li><b>Claim it.</b> Press <kbd>C</kbd> to take out your claim stone, and right click where you want it. The green lights show how far your land will reach.</li>
-  <li><b>Build a house</b> around the stone, with a door and a chest. From now on you wake here if you fall, and <kbd>B</kbd> shows the way back.</li>
+  <li><b>Build a house</b> around the stone, with a door and a chest. From now on you wake here if you fall.</li>
 </ol>
-<p class="note">You can do these in any order. Shadow is the quickest way out of trouble: beasts can’t follow you through it.</p>
+<p class="note">You can do these in any order. <kbd>Esc</kbd> opens the menu, and everything there is to read is in it: your jobs, what was said, and which key does what.</p>
 </section>
 
 <section id="keys">
 <h2>Controls</h2>
-<p><kbd>H</kbd> shows a short version of this in the game.</p>
+<p><kbd>H</kbd> shows a short version of this in the game. It is a page of <a href="#screen">the menu</a>.</p>
 <div class="wide"><table>
 <thead><tr><th>Key</th><th>What it does</th></tr></thead>
 <tbody>
@@ -140,8 +131,8 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td><kbd>Space</kbd></td><td>jump. A short press is a small hop</td></tr>
 <tr><td><kbd>Shift</kbd></td><td>run</td></tr>
 <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>up and down a ladder</td></tr>
-<tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>choose a dial</td></tr>
-<tr><td><kbd>R</kbd></td><td>hold while walking, to turn the dial and walk through shadow: right is counterclockwise, left is clockwise</td></tr>
+<tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>have something in mind</td></tr>
+<tr><td><kbd>R</kbd></td><td>hold on to it as you walk</td></tr>
 <tr><td><kbd>N</kbd></td><td>snap the place you are in, for a card of it</td></tr>
 <tr><td><kbd>F</kbd></td><td>take out your cards, to hold one up. With one in hand, put it away</td></tr>
 <tr><td>Left click</td><td>dig, or swing the weapon in your hand</td></tr>
@@ -154,53 +145,42 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td><kbd>I</kbd></td><td>what you carry, and your four rows</td></tr>
 <tr><td><kbd>K</kbd></td><td>your class, your attributes and how you look</td></tr>
 <tr><td><kbd>P</kbd></td><td>your team, and who else is here</td></tr>
+<tr><td><kbd>J</kbd></td><td>your jobs, and how far along they are</td></tr>
+<tr><td><kbd>M</kbd></td><td>what has happened, and what was said</td></tr>
 <tr><td><kbd>V</kbd></td><td>talk to someone, open what is nearest, or press a button</td></tr>
 <tr><td><kbd>Z</kbd></td><td>pick up what is lying here</td></tr>
-<tr><td><kbd>B</kbd></td><td>show the way home, then to town, then neither</td></tr>
 <tr><td><kbd>G</kbd></td><td>in a normal world, be let out of someone else’s land</td></tr>
 <tr><td><kbd>S</kbd>, held</td><td>build beside something that moves without joining it</td></tr>
 <tr><td><kbd>Enter</kbd></td><td>speak to everyone in the world</td></tr>
-<tr><td><kbd>Esc</kbd></td><td>close what is open. With nothing open, save and leave</td></tr>
-<tr><td><kbd>H</kbd> <kbd>F3</kbd> <kbd>F11</kbd></td><td>help, how fast the game is running, full screen</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>close what is open. With nothing open, the menu</td></tr>
+<tr><td><kbd>H</kbd> <kbd>F3</kbd> <kbd>F11</kbd></td><td>the keys, how fast the game is running, full screen</td></tr>
 </tbody></table></div>
 <p>With a wire cutter in hand the mouse buttons change places: <a href="#wire">left click lays wire and right click takes it up</a>.</p>
 </section>
 
 <section id="screen">
 <h2>What the screen shows</h2>
-<figure><img src="together.png" width="1280" height="720" alt="The game: twelve dials along the top, health and how far it is to town at the lower left, the belt along the bottom" /><figcaption>Rowan’s house. You are here with Sorrel, and a tusker is after you. Rowan is two clicks away in shadow, so you can see through them.</figcaption></figure>
+<p>Very little. There is your belt along the bottom, and a line now and then about what just happened. Your health shows when you are hurt, and goes away again once you are well. Everything else is in the menu.</p>
+<figure><img src="together.png" width="1280" height="720" alt="The game: a house, three people and a beast, with the belt along the bottom" /><figcaption>Rowan’s house. You are here with Sorrel, and a tusker is after you. Rowan is somewhere close by, so you can see through them.</figcaption></figure>
+<h3>The menu</h3>
+<p>Press <kbd>Esc</kbd>. Choose with the mouse, or with the arrow keys and <kbd>Enter</kbd>. The world goes on while it is open.</p>
 <ul>
-  <li><b>Along the top</b> are the twelve dials. The one you have chosen is gold. Below it is what it is set to, with what is one click to the left and one click to the right.</li>
-  <li><b>Under the dials,</b> while <kbd>B</kbd> is on, is which way to walk with each one: <b>3 &gt;</b> is three clicks to the right, <b>&lt; 2</b> two to the left, and <b>=</b> is right already.</li>
-  <li><b>At the lower left</b> is your health in red. The thin line under it fills as you load up. Beside them is whose land you are on.</li>
-  <li><b>Below that</b> is how many clicks you are from town. If there is another line over it, that is where you are walking into.</li>
-  <li><b>Along the bottom</b> are the ten things to hand, with the name of what you hold above them.</li>
-  <li><b>At the lower right,</b> while you hold a card, is the card, with how many clicks it is to that dimension, and how far and which way to walk to the spot. Under each dial is how many clicks it still has to turn.</li>
-  <li><b>On the left</b> are the jobs you have taken, and <b>on the right</b> anything waiting for you to decide.</li>
+  <li><b>Jobs</b> and <b>Messages</b> are there to read, and so is <b>Keys</b>.</li>
+  <li><b>What you carry, Make things, You, Team</b> and <b>Cards</b> open the same panels as their keys do. A green one has something new for you. <kbd>Esc</kbd> brings you back to the menu.</li>
+  <li><b>This world</b> says what kind of world it is, where you are and whose land that is, how the darkness is doing, and the address for others to join you at.</li>
+  <li><b>On the screen</b> is where you choose what shows while you play. There is a box to tick for each thing.</li>
+  <li><b>Save and leave</b> goes back to the title.</li>
 </ul>
+<figure><img src="menu.png" width="1280" height="720" alt="The menu, open at the page where you tick what shows on the screen" /><figcaption>Tick what you would like to see. The game remembers it.</figcaption></figure>
 </section>
 
 <section id="shadow">
 <h2>Walking through shadow</h2>
-<p>Every dimension is a combination of twelve dials. Each is a circle with sixteen numbers on it, like the face of a clock. That makes about 281 trillion dimensions, and each is a real place that is the same for everyone who finds it.</p>
-<p>To travel, choose a dial with <kbd>Q</kbd> and <kbd>E</kbd>, and hold <kbd>R</kbd> while you walk:</p>
-<ul>
-  <li><b>Walk to the right</b> and the dial turns counterclockwise. Its number goes down, and from 1 it goes round to 16.</li>
-  <li><b>Walk to the left</b> and it turns clockwise. Its number goes up.</li>
-</ul>
-<p>Dials turn one at a time, and only by walking. You can’t set them to a combination and be there. To go back to somewhere you have been, <a href="#cards">hold up a card</a>.</p>
-<h3>How it works</h3>
-<ul>
-  <li><b>Nothing changes while you look at it.</b> The new dimension begins past the edge of what is in view, and you walk into it. For a while you may see several side by side.</li>
-  <li><b>A click takes 12 squares.</b> Walk back the way you came and you are back where you were, so pacing up and down does nothing.</li>
-  <li><b>Let go to stay.</b> Walk without <kbd>R</kbd> and you stay in one dimension, to explore, dig and build.</li>
-  <li><b>One click changes little.</b> The ground moves by about a square. Forty clicks away you wouldn’t know it.</li>
-  <li><b>Claimed land is closed to shadow.</b> A change waits for the far side of it. The town is the same.</li>
-</ul>
-<figure><img src="clicks.png" width="1200" height="980" alt="The same stretch of land in five dimensions, more and more unlike the first" /><figcaption>The same land, and then 1, 4, 12 and 40 clicks away.</figcaption></figure>
+<p>The land you start in isn’t the only one. There are others beside it, more than anyone could ever visit, and each is a real place that is the same for everyone who finds it. Some are almost like home. Some are nothing like it.</p>
+<p>People have always walked from one to another. Nobody will tell you how it is done, because finding out is part of the game. It takes nothing but your own two feet, and you can’t break anything by trying. If you get lost, a card brings you back.</p>
 <h3 id="cards">Cards</h3>
 <p>Press <kbd>N</kbd> to snap the place you are in. The picture turns into a card and goes into your deck.</p>
-<figure><img src="cards.png" width="1280" height="720" alt="Six cards fanned out, each a picture of a place, with a sunset in front" /></figure>
+<figure><img src="cards.png" width="1280" height="720" alt="A fan of cards, each a picture of a place, with giant fungus in front" /></figure>
 <p>To go back there:</p>
 <ol>
   <li>Press <kbd>F</kbd> to take out your cards.</li>
@@ -208,45 +188,41 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li>Press <kbd>Enter</kbd> or click it to hold it up.</li>
   <li>Walk, left or right. Either way brings you there.</li>
 </ol>
-<figure><img src="walking.png" width="1280" height="720" alt="Somebody walking with a card of the town held up, out of a purple dawn and into the light of day" /><figcaption>On the way to town from 26 clicks away. The land behind is still another dimension.</figcaption></figure>
+<figure><img src="walking.png" width="1280" height="720" alt="Somebody walking with a card of the town held up, out of a purple dawn and into the light of day" /><figcaption>On the way back to town. The land behind is still another place.</figcaption></figure>
 <ul>
-  <li><b>A click takes 3 squares</b> with a card in hand, four times as quick as with a dial.</li>
-  <li><b>You come out in the right dimension,</b> but not at the very spot. At the lower right is how far that is, and which way.</li>
+  <li><b>The card gets a gold rim</b> when you have come to the right place. You won’t be standing at the very spot, so look around.</li>
   <li><b>You start with one of the town.</b> However lost you are, it takes you back. It can’t be thrown away.</li>
-  <li>You can have 12. Press <kbd>Delete</kbd> twice, or right click twice, to throw away the one in front.</li>
+  <li><b>You can have 12.</b> Press <kbd>Delete</kbd> twice, or right click twice, to throw away the one in front.</li>
   <li>They cost nothing, and you keep them when you fall.</li>
   <li>With a card in hand you can’t dig, build or fight. Press <kbd>F</kbd> or <kbd>Esc</kbd> to put it away, or choose something else to hold.</li>
   <li>A card doesn’t get you onto anybody’s land. You come out beside it.</li>
+  <li>Nobody else can use a card of yours, unless you have <a href="#sealing">a copy sealed</a>.</li>
 </ul>
-<h3>The town and the darkness</h3>
-<p>The town is at the top of every dial, at number 1 on all twelve. With every click you are further from it, until a dial is half way round. Go on past that, and you are on your way back up.</p>
-<p>At the bottom, at 9 on all twelve, is where <a href="#darkness">the darkness</a> lives. It is 96 clicks from town, and nowhere is further. The nearer you come to it the darker it is, the stronger the beasts are, and the more gold and crystal there is in the ground.</p>
-<h3>Finding your way back</h3>
-<p>Press <kbd>B</kbd>. What is under the dials leads home, or to town if you press it again, and at the lower right is how far to walk once you are there. A dimension is 4,096 squares round and joins up with itself, so you can’t fall off the end.</p>
-<p>To meet a friend somewhere, ask for the twelve numbers on their dials, and walk until yours are the same. <b>Think before you tell anyone yours:</b> those numbers are all that keeps strangers from your door.</p>
-<h3>People in other dimensions</h3>
-<p>You can see people and beasts up to four clicks away, fainter with each click. You can’t touch them and they can’t touch you until you are in the same dimension.</p>
+<h3>Other people</h3>
+<p>You may see people and beasts that you can see through. They are close by, but not where you are. You can’t touch them and they can’t touch you until you are in the same place.</p>
+<p><b>Think before you show anyone the way to your door.</b> Beasts can’t follow you through shadow, but people can.</p>
 </section>
 
-<section id="dials">
-<h2>The twelve dials</h2>
-<p>They are in the order they have on the screen. On each one the town is at 1 and the darkness at 9.</p>
-<div class="wide"><table id="dial-table">
-<thead><tr><th>Dial</th><th>At 1</th><th>At 5</th><th>At 9</th><th>At 13</th><th>Turn it to find</th></tr></thead>
+<section id="country">
+<h2>Kinds of country</h2>
+<p>There are ten kinds of country. Every land has several of them side by side, and none has them all, so walk on if you don’t find what you want. A land joins up with itself, 4,096 squares round, and you can’t fall off the end.</p>
+<figure><img src="country.png" width="1440" height="1080" alt="Six kinds of country: dunes with cactus, snow and pines, giant fungus, a marsh, red badlands and crystals" /></figure>
+<div class="wide"><table>
+<thead><tr><th>Country</th><th>What it is like</th></tr></thead>
 <tbody>
-<tr><td>Light</td><td>noon</td><td>sunset</td><td>no light at all</td><td>sunrise</td><td>tuskers by day and gloamhounds by night. The sun is up from 13 round to 5, for solar panels</td></tr>
-<tr><td>Air</td><td>clear</td><td>drifting land</td><td>thick haze</td><td>haze</td><td>islands in the sky, most at 5, and husks in the haze, 8 to 12</td></tr>
-<tr><td>Grass</td><td>green</td><td>blue</td><td>ash</td><td>amber</td><td>the color you like</td></tr>
-<tr><td>Trees</td><td>oak</td><td>pine, some bare</td><td>cap and bare</td><td>crystal, some cap</td><td>pine at 4, bare trees at 7, giant mushrooms at 10 and crystal at 14</td></tr>
-<tr><td>Growth</td><td>copses</td><td>deep forest</td><td>woodland</td><td>lone trees</td><td>wood, most at 6. There are lampmoths from 3 to 9</td></tr>
-<tr><td>Hills</td><td>low hills</td><td>mountains</td><td>mountains</td><td>low hills</td><td>mountains, highest at 7, or level ground to build on at 15</td></tr>
-<tr><td>Crags</td><td>soft</td><td>rough</td><td>overhangs</td><td>bluffs</td><td>cliffs and overhangs, most at 10</td></tr>
-<tr><td>Caves</td><td>caves</td><td>hollow</td><td>warrens</td><td>few caves</td><td>ways down and skitters, most at 6</td></tr>
-<tr><td>Water</td><td>lakes</td><td>desert</td><td>lakes</td><td>sea</td><td>the sea at 13 and desert at 5, or somewhere for a water wheel</td></tr>
-<tr><td>Soil</td><td>deep</td><td>deep</td><td>shallow</td><td>shallow</td><td>deep earth at 3, or stone near the top at 11</td></tr>
-<tr><td>Stone</td><td>greystone</td><td>greenstone</td><td>black glass</td><td>red sandstone</td><td>the color of rock you want to build with</td></tr>
-<tr><td>Ore</td><td>coal and copper</td><td>iron and silver</td><td>gold and crystal</td><td>iron and silver</td><td>metal: the nearer to 9, the rarer</td></tr>
+<tr><td>meadow</td><td>open grass and few trees. It is easy to build on</td></tr>
+<tr><td>woods</td><td>trees, close together</td></tr>
+<tr><td>dunes</td><td>sand in long waves, and cactus. Good for glass</td></tr>
+<tr><td>marsh</td><td>flat, low and full of pools</td></tr>
+<tr><td>highlands</td><td>the tallest mountains there are</td></tr>
+<tr><td>frost</td><td>snow on everything, and pines</td></tr>
+<tr><td>fungus woods</td><td>fungus as tall as trees</td></tr>
+<tr><td>burnt land</td><td>ash and bare trees. You won’t see any near the town</td></tr>
+<tr><td>crystal fields</td><td>crystal where trees would be, and the richest rock</td></tr>
+<tr><td>badlands</td><td>red clay in steps, and rich in metal. Two clay make as many bricks as three stone</td></tr>
 </tbody></table></div>
+<h3>Seeds</h3>
+<p>Every world begins from a number, its seed. The land, the townspeople’s jobs, the vendors and all else that is left to chance follow from it, so no two worlds are alike unless they have the same seed. <b>This world</b>, in the menu, says what yours is.</p>
 </section>
 
 <section id="sight">
@@ -272,7 +248,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>gold</td><td>a silver pick</td></tr>
 <tr><td>crystal</td><td>a gold pick</td></tr>
 </tbody></table></div>
-<p>Rarer metals lie deeper, and turning Ore up brings them nearer the top.</p>
+<p>Rarer metals lie deeper. The further you go from the town, the nearer they come to the top.</p>
 <ul>
   <li><b>Doors</b> are one square high, so stack three. On your own land they open only to you and your team. Beasts can’t open any.</li>
   <li><b>Ladders</b> hold you wherever you stop. A hole one square wide is enough to climb through.</li>
@@ -369,6 +345,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>1</td><td>3 lamps</td><td>1 wood, 1 glow dust</td><td></td><td>anyone</td></tr>
 <tr><td>1</td><td>4 back walls</td><td>2 wood</td><td></td><td>anyone</td></tr>
 <tr><td>2</td><td>4 bricks</td><td>6 stone</td><td></td><td>anyone</td></tr>
+<tr><td>2</td><td>4 bricks</td><td>4 clay</td><td></td><td>anyone</td></tr>
 <tr><td>2</td><td>4 glass</td><td>4 sand, 1 coal</td><td>4</td><td>anyone</td></tr>
 <tr><td>2</td><td>10 wire</td><td>2 copper, 4 plant fiber</td><td>4</td><td>builder</td></tr>
 <tr><td>2</td><td>a wire cutter</td><td>3 copper, 1 wood</td><td>4</td><td>builder</td></tr>
@@ -442,25 +419,58 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li><b>Tansy</b>, the quartermaster, wants things gathered.</li>
   <li><b>Wick</b>, the lamplighter, gives advice, starting with what is most use to you now.</li>
 </ul>
-<p>Press <kbd>V</kbd> beside one, and a number to take a job. You can have three at once, and give one up the same way. Each job says where to look. When the list on the left tells you to, go back and talk to whoever gave it to you.</p>
+<p>Press <kbd>V</kbd> beside one, and a number to take a job. You can have three at once, and give one up the same way. Each job says where to look. <kbd>J</kbd> shows how far along you are. When it is done, go back and talk to whoever gave it to you.</p>
 <p>A job brings more land for your claim, some lamps and experience. The more you have done, the more is asked and the more it brings. Hunts count from when you take the job, and later ones only far enough from town. Things to gather can be ones you have already.</p>
 <p>Nobody can dig, build, claim or fight in town, and beasts stay out of it.</p>
 </section>
 
+<section id="vendors">
+<h2>Vendors, and trading cards</h2>
+<p>Vendors wander from place to place with things to trade. One passes through the town now and then, and is gone again in minutes. But if you have a room for them, they will come and stay with you.</p>
+<figure><img src="vendor.png" width="1280" height="720" alt="A tinker, with four things to trade and what they want for each" /></figure>
+<h3>A room for a vendor</h3>
+<p>Build it on your own land:</p>
+<ul>
+  <li>It has to be shut in on every side, with <b>a door</b> and <b>a lamp</b>.</li>
+  <li>It needs at least 24 squares of air, and has to be 6 squares wide and 4 tall somewhere.</li>
+  <li>Each vendor wants a room to themselves. With several rooms you have several kinds of vendor.</li>
+</ul>
+<p>Sooner or later somebody comes. <b>They stay for about 2 hours</b> of play, and then they are off again. Nobody tells you when they come or go, so keep looking in.</p>
+<p>Stand beside one and press <kbd>V</kbd>. Everyone who can get to them can trade with them, not only you.</p>
+<div class="wide"><table>
+<thead><tr><th>Vendor</th><th>What they have</th></tr></thead>
+<tbody>
+<tr><td>prospector</td><td>coal, metals and crystal</td></tr>
+<tr><td>trapper</td><td>hide, shell and glow dust, and sometimes a spear or boots</td></tr>
+<tr><td>gardener</td><td>lamps, plant fiber, wood, and earth of other kinds</td></tr>
+<tr><td>tinker</td><td>wire, buttons, doors and ladders, and sometimes an iron pick</td></tr>
+<tr><td>cryptographer</td><td>nothing at all. They seal cards</td></tr>
+</tbody></table></div>
+<h3 id="sealing">Trading cards</h3>
+<p>A card of yours is no use to anyone else. A <b>cryptographer</b> can make a sealed copy that anybody can use:</p>
+<ol>
+  <li>Press <kbd>V</kbd> beside them, and choose the card with <kbd>Q</kbd> and <kbd>E</kbd>.</li>
+  <li>Press <kbd>Enter</kbd>, and pay what they ask. It is different each time. You keep your own card.</li>
+  <li>The sealed one is in your pack. Hand it over by laying it down: press <kbd>F</kbd>, flip to it and press <kbd>Delete</kbd>. Or leave it in a chest.</li>
+</ol>
+<p>Whoever picks it up sees it at the end of their own cards, with a red seal on it. <kbd>Enter</kbd> breaks the seal and puts the card in their deck.</p>
+<figure><img src="sealed.png" width="1280" height="720" alt="A fan of cards with a sealed one in front, from Sorrel" /></figure>
+</section>
+
 <section id="beasts">
 <h2>Beasts and fighting</h2>
-<p>Where a beast lives depends on the dials, so to find one, turn the right dial and walk.</p>
 <div class="wide"><table id="beast-table">
 <thead><tr><th>Beast</th><th>Where</th><th>Leaves</th><th>Health</th><th>Hits for</th></tr></thead>
 <tbody>
-<tr><td>tusker</td><td>in the open by day, 13 to 5 on Light. It charges in a straight line, so step aside</td><td>3 hide</td><td>44</td><td>13</td></tr>
-<tr><td>skitter</td><td>in caves. Small and quick</td><td>1 shell</td><td>20</td><td>8</td></tr>
-<tr><td>lampmoth</td><td>in thick woods, 3 to 9 on Growth. It flies</td><td>2 glow dust</td><td>18</td><td>7</td></tr>
-<tr><td>gloamhound</td><td>in the open by night, 6 to 12 on Light. Fast, and it leaps</td><td>2 hide</td><td>30</td><td>11</td></tr>
-<tr><td>husk</td><td>in thick haze, 8 to 12 on Air, and very deep down. Slow, and hard to stop</td><td>4 shell</td><td>80</td><td>20</td></tr>
+<tr><td>tusker</td><td>In open country and mountains, where the sun is up.</td><td>3 hide</td><td>44</td><td>13</td></tr>
+<tr><td>skitter</td><td>In caves, anywhere, and in hot sand.</td><td>1 shell</td><td>20</td><td>8</td></tr>
+<tr><td>lampmoth</td><td>In woods and marshes, and where fungus grows like trees.</td><td>2 glow dust</td><td>18</td><td>7</td></tr>
+<tr><td>gloamhound</td><td>Out in the open, where the sun is down.</td><td>2 hide</td><td>30</td><td>11</td></tr>
+<tr><td>husk</td><td>In burnt land, among crystals, or far below ground.</td><td>4 shell</td><td>80</td><td>20</td></tr>
 </tbody></table></div>
-<p>Those numbers are for near the town. Beasts get stronger with every click away from it: thirty clicks out they take twice as much to bring down.</p>
+<p>Those numbers are for near the town. The further from it you go, the stronger beasts are.</p>
 <ul>
+  <li>A tusker charges in a straight line, so step aside. A gloamhound is fast, and leaps. A lampmoth flies. A husk is slow, and hard to stop.</li>
   <li>Press <kbd>X</kbd> to take out a weapon, and left click to swing. With none, you have your fists.</li>
   <li>A sword is quicker. A spear reaches further, and keeps trouble at a distance.</li>
   <li>You wear the best armor that you carry and are able to use. There is nothing to put on.</li>
@@ -473,18 +483,19 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 
 <section id="darkness">
 <h2>The darkness</h2>
-<p>There is one darkness for the whole world. It lives at the bottom of every dial, at 9 on all twelve, and its corruption spreads from there toward the town for as long as anyone is playing. It is up to all of you to stop it.</p>
+<p>There is one darkness for the whole world. It lives as far from the town as anyone can go, and it is spreading for as long as anyone is playing. It is up to all of you to stop it. <b>Stop it, and you have won. If it takes the whole town, you have lost.</b> Either way that is the end of the world, and the next time you play a new one begins.</p>
 <figure><img src="darkness.png" width="1280" height="720" alt="The heart of the darkness, a black ball with spikes, streaked with green, throwing lightning over land that glows violet" /></figure>
-<h3>Corrupted land</h3>
-<p>You know it when you see it: black, with green lightning in the ground, and everything on it glowing violet.</p>
+<h3>What it does</h3>
+<p>It takes a land one piece at a time. One day the grass is black. Then it may be the trees, or the water, or the sky. It has taken nearly everything far away before it takes anything near the town, and the town’s own pieces are the last to go.</p>
 <ul>
-  <li><b>It takes 2 health a second,</b> whatever you wear. A lamp keeps it off for 7 squares around, and you can see how far that goes, so bring plenty.</li>
-  <li><b>It can’t be claimed.</b> In a normal world, land that is claimed already is safe from it. In a hardcore one it isn’t.</li>
-  <li><b>It moves one click up every 15 minutes.</b> In a new world the town has 22 hours of play. The game says how near it is every few clicks, and Wick can tell you.</li>
-  <li><b>Once it has the town,</b> nobody there gives out new work until it is driven back.</li>
+  <li><b>It is no harm at first.</b> Once more than two pieces of a land are gone it begins to hurt to be there, and the more is gone the worse it is: up to 2 health a second, whatever you wear.</li>
+  <li><b>A lamp keeps it off for 7 squares</b> around, and you can see how far that goes, so bring plenty.</li>
+  <li><b>Once it has half of a land,</b> nobody can claim any of that. In a normal world, land that is claimed already is safe from it. In a hardcore one it isn’t.</li>
+  <li><b>The whole world has 24 hours of play</b> from its beginning, if nobody does anything about it. The menu says how it is doing, under <b>This world</b>.</li>
 </ul>
+<figure><img src="taken.png" width="1280" height="720" alt="The town with its sky and its grass gone black, and green lightning in the ground" /><figcaption>The town, when it has begun to go.</figcaption></figure>
 <h3>The heart</h3>
-<p>The heart is the part you can hurt. It hangs in the dimension at the bottom, half way round it from where the town would be. Go with others, in the best gear you can use.</p>
+<p>The heart is the part you can hurt. The nearer you come to it the darker it is, and the more gold and crystal there is in the ground. Go with others, in the best gear you can use.</p>
 <ol>
   <li><b>Watch the ground.</b> Glowing marks show where lightning is about to strike, and one of them is always where you are. Step off it, or stand under a roof.</li>
   <li><b>Wait until it is spent.</b> After three bursts it sinks to the ground for five seconds.</li>
@@ -492,18 +503,16 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 </ol>
 <ul>
   <li>The worse it is hurt, the quicker and thicker the lightning comes. If everyone leaves, it mends.</li>
-  <li>Every wound drives the corruption back, everywhere. So a fight you lose is worth it too.</li>
-  <li>Beat it, and the corruption is gone from every dimension. Everyone who hurt it gets 20 crystals and a great deal of experience.</li>
-  <li>After 3 hours of play it comes back, stronger.</li>
+  <li>Every wound drives the corruption back, everywhere. So a fight you lose is worth it too: it buys the town time.</li>
+  <li><b>It can be beaten once.</b> Then the light comes back everywhere, and the world is won.</li>
 </ul>
-<figure><img src="taken.png" width="1280" height="720" alt="The town under a black sky, with green lightning in the ground, and everything as it was only where a lamp shines" /><figcaption>The town, once the corruption has it. Its lamps still keep some of it off.</figcaption></figure>
 </section>
 
 <section id="claims">
 <h2>Claiming land</h2>
-<p>You have one claim stone, always. Where it stands is your land, and <b>shadow can’t get into claimed land.</b> Nobody can sidestep into the next dimension, walk past your walls and step back inside. They have to come over the border on foot.</p>
+<p>You have one claim stone, always. Where it stands is your land, and <b>shadow can’t get into claimed land.</b> Nobody can slip past your walls that way. They have to come over the border on foot.</p>
 <ol>
-  <li>Find a dimension you like and walk on until it is all you can see.</li>
+  <li>Find somewhere you like, and walk on until it is all you can see.</li>
   <li>Press <kbd>C</kbd>. Green lights show what the stone would hold where you are pointing.</li>
   <li>Right click to set it down.</li>
 </ol>
@@ -514,8 +523,8 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li>If somebody breaks it, it comes back to your hand at once, and the land is wild again.</li>
 </ul>
 <h3>Echoes</h3>
-<p>Whatever is built shows in the dimensions around it, less like itself with each click: the same house one click away, a cave with some of its timbers at two, a smaller cave at three, a hill at four, and nothing at five. There is nothing worth taking in an echo, but following one leads to whoever built it.</p>
-<figure><img src="echoes.png" width="1944" height="896" alt="A stronghold, then a cave with timbers, a smaller cave, a hill, and flat land" /><figcaption>The same stronghold from no clicks away to five, cut open to show the inside.</figcaption></figure>
+<p>Whatever is built leaves an echo in the lands closest to it. Beside it there is the same house again. A little further off it is a cave with some of its timbers, then a smaller cave, then only a hill, and then nothing. There is nothing worth taking in an echo, but it does mean that somebody lives close by.</p>
+<figure><img src="echoes.png" width="1944" height="896" alt="A stronghold, then a cave with timbers, a smaller cave, a hill, and flat land" /><figcaption>A stronghold, and then its echoes from the nearest to the furthest, cut open to show the inside.</figcaption></figure>
 </section>
 
 <section id="teams">
@@ -526,7 +535,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
   <li>You can’t hurt each other.</li>
   <li><kbd>L</kbd> on that panel, twice, leaves the team. Only its leader can send someone away.</li>
 </ul>
-<p><b>Claim stones that touch become one stronghold.</b> Corners count. Set yours to the east of the others and all its land is added on the east, or to the west and it is added there. Above, below or between them, it adds to both sides. A stronghold can be at most half as wide as its dimension.</p>
+<p><b>Claim stones that touch become one stronghold.</b> Corners count. Set yours to the east of the others and all its land is added on the east, or to the west and it is added there. Above, below or between them, it adds to both sides. A stronghold can be at most half as wide as the land it is in.</p>
 <p>If one stone is broken, only the land that it added is lost.</p>
 <figure><img src="team.png" width="1280" height="720" alt="A team of four, and what each of their claim stones adds" /></figure>
 </section>
@@ -600,7 +609,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>coal burner</td><td>12</td><td>anywhere, with coal in it. One lasts two minutes</td></tr>
 <tr><td>water wheel</td><td>6</td><td>in water, or right beside it</td></tr>
 <tr><td>wind generator</td><td>4</td><td>at least five squares above the ground, with nothing solid over it. A roof is best</td></tr>
-<tr><td>solar panel</td><td>3</td><td>where Light is 7 or less, with nothing over it but glass</td></tr>
+<tr><td>solar panel</td><td>3</td><td>where the sun is up, with nothing over it but glass</td></tr>
 </tbody></table></div>
 <ul>
   <li><b>A lamp takes 1,</b> while it is on. <b>An elevator takes 4,</b> while it moves.</li>
@@ -630,7 +639,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <h3>Hosting on your own computer</h3>
 <ol>
   <li>Choose <b>Play, and let others join you</b>, and a password if you want one.</li>
-  <li>Choose <b>Open the door</b>. The game shows an address, such as <code>192.168.1.5</code>. Give it to your friends.</li>
+  <li>Choose <b>Open the door</b>. <b>This world</b>, in the menu, shows an address, such as <code>192.168.1.5</code>. Give it to your friends.</li>
   <li>They choose <b>Join someone</b> and type it in.</li>
 </ol>
 <p>People in the same house can join straight away. If they can’t, let Shadows through your computer’s firewall.</p>
@@ -648,11 +657,12 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <tbody>
 <tr><td><code>--world</code></td><td>the file to keep the world in</td></tr>
 <tr><td><code>--mode</code></td><td>what a new world is: <code>normal</code> or <code>hardcore</code></td></tr>
+<tr><td><code>--seed</code></td><td>the number that a new world begins from</td></tr>
 <tr><td><code>--port</code></td><td>where people join, 7432 unless you say otherwise</td></tr>
 <tr><td><code>--password</code></td><td>what people must know to get in</td></tr>
 <tr><td><code>--players</code></td><td>how many may be there at once, 16 unless you say otherwise</td></tr>
 </tbody></table></div>
-<p>While it runs you can type <code>players</code>, <code>say</code>, <code>kick</code>, <code>save</code> and <code>stop</code>. How to build it and keep it running is in the <a href="https://github.com/MConlisk/Shadows/blob/main/docs/hosting.md">hosting guide</a>.</p>
+<p>While it runs you can type <code>players</code>, <code>say</code>, <code>kick</code>, <code>save</code>, <code>new</code> and <code>stop</code>. <code>new</code> begins another world once this one is over. How to build it and keep it running is in the <a href="https://github.com/MConlisk/Shadows/blob/main/docs/hosting.md">hosting guide</a>.</p>
 <p class="note">Whoever runs a host can see and change anything in its world, so join people you trust.</p>
 </section>
 
@@ -667,6 +677,7 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 </tbody></table></div>
 <ul>
   <li><code>world.sav</code> is your normal world and <code>hardcore.sav</code> your hardcore one. To back one up or move it, close the game and copy the file.</li>
+  <li>A world that is over is kept beside the new one, with <code>.over</code> at the end of its name.</li>
   <li><code>me.key</code> is who you are. It is how every host knows you, whatever name you use. <b>Keep a copy, and never give it to anyone:</b> whoever has it is you.</li>
   <li><code>cards</code> holds the pictures on your cards. If one is lost, the game paints it again.</li>
   <li><code>known-hosts.txt</code> lists the hosts you have joined.</li>
@@ -679,14 +690,16 @@ code { font: .9em ui-monospace, Consolas, Menlo, monospace; }
 <p>The game doesn’t have any yet.</p>
 <h3>I can’t dig</h3>
 <p>If your weapon is out, press <kbd>X</kbd> to put it away. If the game says that the rock is too hard, you need a <a href="#build">better pick</a>, and enough skill to use it. In a normal world you can’t dig on anybody else’s land, or anywhere in town.</p>
-<h3>I hold R and nothing happens</h3>
-<p>You have to be walking, and keep going the same way: turning back turns the dial back. What changes is past the edge of what is in view. In town and on claimed land it waits until you are past the border.</p>
 <h3>I am lost</h3>
 <p>Press <kbd>F</kbd>, hold up your card of the town, and walk. Either way will do.</p>
+<h3>Where did everything on the screen go?</h3>
+<p>Into the menu. Press <kbd>Esc</kbd>, and under <b>On the screen</b> tick whatever you would like to have back.</p>
+<h3>No vendor comes</h3>
+<p>It can take the better part of an hour. If it takes longer, look for a gap in the walls, and see that the room has a door, a lamp and <a href="#vendors">space enough</a>, all of it on your own land.</p>
 <h3>I am losing health and nothing is hitting me</h3>
-<p>You are on <a href="#darkness">corrupted land</a>. Set down a lamp and stay in its light, or walk into shadow, up toward the town.</p>
+<p>The darkness has <a href="#darkness">too much of this place</a>. Set down a lamp and stay in its light, or hold up your card of the town and walk.</p>
 <h3>I can’t set down my claim stone</h3>
-<p>Walk on until one dimension is all you can see. It needs an open square on the ground or against a wall, away from the town and from other people’s land. Corrupted land can’t be claimed.</p>
+<p>Walk on until one land is all you can see. It needs an open square on the ground or against a wall, away from the town and from other people’s land. Where the darkness has half of everything already, nobody can.</p>
 <h3>I am shut in on somebody’s land</h3>
 <p>In a normal world, press <kbd>G</kbd> to be let out. In a hardcore one, dig.</p>
 <h3>My tool or armor isn’t being used</h3>

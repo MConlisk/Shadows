@@ -48,7 +48,7 @@ public readonly record struct Glimpse
     {
         glimpse = new((Tile)from[0], new Fitting(from[1]), from[2]);
         if (glimpse == default) return true;
-        return glimpse.IsSeen && Enum.IsDefined(glimpse.Tile) && (glimpse._how & Spare) == 0 && (glimpse._how & Crown) <= Land.TreeKinds
+        return glimpse.IsSeen && Enum.IsDefined(glimpse.Tile) && (glimpse._how & Spare) == 0 && (glimpse._how & Crown) <= Trees.Kinds
             && !glimpse.Fitting.HasWire && (glimpse.Fitting.IsNothing || glimpse.Fitting.IsSound);
     }
 }

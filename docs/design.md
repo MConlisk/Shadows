@@ -1,5 +1,8 @@
 # Design
 
+**This is for whoever works on the game, and it gives everything away.** How shadow works is for players to find out. Nothing that they read says anything about it: not the game, not the
+manual, not the page about the project. In particular the dials are never mentioned to them. A test reads all of it and checks.
+
 ## The game
 
 - Survival, crafting and building, for many players at once.
@@ -22,7 +25,12 @@
   streaks and a dark purple glow, and whatever is near it lights up as it would under a black light.
 - Neighbouring dimensions differ slightly. The further you walk through shadow, the stranger the ground becomes.
 - You can walk without shifting. That is how you gather and build.
-- Every dimension is made from its combination alone, is a decent size, and has caves and land of its own.
+- Players aren't told about the dials, or how any of this works. The screen is kept clean, and everything there is to read is in a menu.
+- Stopping the darkness ends the game, and so does losing the town to it. For now that is all there is after either.
+- The corruption has dials of its own, one beside each of the usual ones. It takes every dimension a piece at a time, a click of one dial after another.
+- Cards can be traded, once a cryptographer has made a copy that can. Vendors like that wander, and stay with whoever has a place for them, for a couple of hours.
+- Every dimension has several kinds of country, though none has them all. A seed made with the world decides all that is left to chance.
+- Every dimension is made from its combination and the seed of the world alone, is a decent size, and has caves and land of its own.
 - Other players can be seen, faded, up to four clicks away along any dial.
 - What your character can't see, you can't see either.
 
@@ -31,8 +39,8 @@
 The obvious way to turn settings into a world is to use them as the random seed. That would break the game: seeds next
 to each other give worlds with nothing in common, so one click would replace everything.
 
-Instead there is one fixed seed for everybody, and the dials are **coordinates**. Every pattern in the land is a cut
-through a larger pattern, and each click slides the cut a little way along. The same combination is still always the same
+Instead a world has one seed for all of its dimensions, chosen when it is made, and the dials are **coordinates**. Every pattern in the land is a cut
+through a larger pattern, and each click slides the cut a little way along. In one world the same combination is always the same
 land, on every computer. Average movement of the ground, measured by the tests:
 
 | Clicks apart | Squares the ground moves |
@@ -42,15 +50,27 @@ land, on every computer. Average movement of the ground, measured by the tests:
 | 12 | 4.1 |
 | 40 | 9.9 |
 
-![The same stretch of land, at home and then 1, 4, 12 and 40 clicks away](clicks.png)
-
-*The same 1,200 columns at home, then 1, 4, 12 and 40 clicks away.*
-
 Averages hide cliffs, so a second test looks at single columns: for one click, 99 in 100 move less than 5.5 squares.
 That is what keeps a player one click away standing on your ground and not above it. The taller a pattern is, the slower
 it slides, which is why each one in `Survey` has a pace of its own.
 
 Light, Grass and Stone also choose colours, and Trees the kinds of tree, but every dial moves the ground.
+
+## Kinds of country
+
+![Six kinds of country: dunes with cactus, snow and pines, giant fungus, a marsh, red badlands and crystals](country.png)
+
+There are ten kinds, in five pairs of opposites. A dimension has one of each pair, and where it is half way between the two a little of both, so it has about five kinds and never all ten. How much there is of each depends on the
+dials, so one click makes hardly any difference and many clicks bring other country. Where a kind lies does not depend on them: wherever there is a wood, it is in the same stretch of the world, so what is there one click away is nearly
+always the same.
+
+- A kind of country changes how tall and rough the ground is, how deep the earth is and what it is made of, what grows, how much water and metal there is, and the colors of the sky, the grass and the haze.
+- Where two meet they run into each other over a stretch of ground, so there is never a cliff where one ends.
+- The town always stands in a meadow, and there is always burnt land where the darkness lives. Those two are opposites in every world, so there is no burnt land near the town. Which of the others are opposites is different in each.
+- `Country` holds the numbers for each, one line apiece, and `Climate` says which lies where.
+
+A seed is at most ten digits, so that one person can read it out to another. It also decides what the town's people ask for, which vendors come and what they have, and the order in which the darkness
+takes things. The fights and the beasts are left to real chance.
 
 ## Round dials
 
@@ -89,7 +109,7 @@ by side, and you walk from one into the next.
 
 A card is a dimension and the place in it where you stood when you snapped it, with a picture of what you saw. Hold one up and walk, and shadow takes you there.
 
-![Somebody's cards, fanned out: a sunset in front, and the town, their stronghold and three more places behind it](cards.png)
+![Somebody's cards, fanned out: giant fungus in front, and the town, dunes, snowy hills and more places behind it](cards.png)
 
 - Whichever way you walk, every 3 columns turn some dial a click toward the card, where a dial held by itself takes 12. The furthest there is to go is 96 clicks, which is 288 columns. Dials that
   are right already are left alone, so nobody can overshoot, and turning back doesn't undo anything.
@@ -97,7 +117,7 @@ A card is a dimension and the place in it where you stood when you snapped it, w
   every few steps. In 60 trips to places picked at random it was as easy to walk with a card as without one.
 - It is the same rule as ever: nothing changes while you look at it, and shadow can't get into a claim. **So a card is no way past anyone's walls.** Whoever once stood where your vault is comes out
   over the border, like everybody else.
-- You come out in the right dimension, wherever in it you happen to be. An arrow shows how far it is to the spot, and which way.
+- You come out in the right dimension, wherever in it you happen to be. The card in hand gets a gold rim, and nothing says how far it is to the very spot.
 - The hand that holds a card can't dig, build or fight, and everyone sees you hold it.
 - Everyone starts with one of the town, which can't be thrown away. With it, nobody is ever lost. There is room for eleven more.
 - They cost nothing, and you keep them when you fall, in hardcore too.
@@ -105,39 +125,61 @@ A card is a dimension and the place in it where you stood when you snapped it, w
 
 Without them, the only way anywhere is one dial at a time.
 
+**A card can only be traded once it is sealed.** A cryptographer makes a copy, for something that is a little trouble to come by. The copy is a thing like any other: it can be carried, laid
+down, kept in a chest or lost in a hardcore world. It is really only a number, and the world keeps what each number means. Whoever has one can break the seal, which puts the card in their deck and uses the copy
+up. What is on it is told only to whoever carries it or has it in front of them, since it may well be somebody's stronghold.
+
 ## The darkness
 
 ![The heart of the darkness, black and streaked with green, throwing lightning over land that glows violet](darkness.png)
 
-One number says how far it reaches: the clicks from the bottom of every dial. Everything else about where it is follows from that, so there is only the one number to save and send, however many
-dimensions it is in.
+**It has twelve dials of its own,** one beside each of those that open a dimension. In a new world each covers one notch, the one at the bottom. Every 15 minutes that anyone is playing, one of them turns a click and covers
+a notch more on either side. Whatever a dial decides in a dimension, its grass or its trees or its water, is corrupted once that dimension's own dial stands on a covered notch.
 
-- It has reached 16 clicks when a world is new, and spreads one more for every 15 minutes that anyone is playing. While nobody is, it waits.
-- In each dimension it starts half way round from where the town would be, and takes 8 clicks to creep all the way round both ways. So there is an edge to it that you can walk up to and watch come nearer.
-- The town square is the last of all the land to go, at 104 clicks. In a new world that is 22 hours of play away, if nobody does anything about it.
+So it takes every dimension there is at once, one piece at a time. Those furthest from the town have lost nearly all of theirs before those near it have lost any, and the town's own twelve pieces are the
+last to go. That is 96 clicks, or 24 hours of play. While nobody is playing, it waits.
 
-| Corrupted land | |
+- The dials turn in an order that is different in every world, though none gets more than a click ahead of another.
+- While one is turning, what it takes in a dimension goes from one place in it both ways round, starting furthest from where the town would be. So there is an edge that you can walk up to and watch come nearer.
+- All of it follows from the seed and one number, how many clicks there have been. That is all there is to save and send, however many dimensions it is in.
+- Players are told none of it. They hear that the grass is going black here, and they see it.
+
+| A place that has lost | |
 |---|---|
-| Whoever is on it | loses 2 health a second and doesn't heal, whatever they wear, unless they are within 7 squares of a lamp that is lit. The land there looks as it always did, so anyone can see where they are safe |
-| Claims | can't be set down there. In a normal world the ones already standing keep it off their land. In a hardcore world they don't |
-| The town | gives nobody any new work until it is driven back. Nobody is harmed there, or whoever had only just come would have nowhere to be |
+| one or two pieces | is no harm to anybody |
+| more | takes health from whoever is there, up to 2 a second when there is nothing left, whatever they wear, unless they are within 7 squares of a lamp that is lit. The land there looks as it always did, so anyone can see where they are safe |
+| half of them | can't be claimed. In a normal world the claims already standing keep it off their land. In a hardcore one they don't |
+
+Nobody is harmed in the town, or whoever had only just come would have nowhere to be.
 
 **The heart** hangs at the bottom of every dial, half way round from where the town would be. It is what there is to aim for.
 
 - It follows whoever is nearest, too high to reach. Marks show where lightning is about to come down, one of them where you stand. A roof stops it.
 - After three bursts it is spent, and sinks to the ground for five seconds. That is the time to strike.
 - The worse it is hurt, the more lightning there is and the quicker it comes. Left alone it mends, in about four minutes.
-- **Hurting it drives the corruption back** by up to 32 clicks, though never past the 16 it began with. So even a fight that is lost buys the town time.
-- Beating it clears every dimension within about a minute. It beats again after three hours of play, a quarter hardier each time.
-- Everyone who hurt it and is there when it is beaten gets 20 crystals and 800 experience.
+- **Hurting it drives the corruption back**, by 24 clicks for all the health it has. So even a fight that is lost buys the town time.
 - One fighter with the best gear needs a bit over two minutes, if they never miss a chance.
+
+**That is how the game ends,** one way or the other. Once its heart has stopped, the corruption draws back from everywhere within seconds, and the world is won. Once it has all twelve pieces of the town, the
+world is lost. Either way everyone in it sees what becomes of it, and then a few words about it. Nobody can do anything more there. The save is set aside, and whoever plays next begins a new world.
 
 It is drawn by shaders, written in GLSL in `Look/Shaders`: the sky over it, what it does to land, the heart and the lightning. MonoGame would have them compiled by a tool that needs Windows, so
 `Look/Shader.cs` packs them the way MonoGame reads them when the game starts. On a computer that can't run one, that part is drawn plainly.
 
-To look at it without playing for twenty hours, start the game with `--darkness`.
+To look at it without playing for hours, start the game with `--darkness`.
 
-![The town once the corruption has it](taken.png)
+![The town with its sky and its grass gone black](taken.png)
+
+## A clean screen
+
+What is on the screen over the world is as little as can be: the belt, a line about what has just happened, and health while there is something wrong with it. Esc opens a menu, and everything there is to
+read is in that: jobs, everything that has been said, what the world is like, the keys. The panels that keys open can be reached from it as well.
+
+![The menu, open at the page where you tick what shows on the screen](menu.png)
+
+**Each thing that can be on the screen has a box to tick.** They are in `Shown`, one line each, and the ones that are on to begin with in `Shows.Usual`. The profile keeps them by name, so there can be more of them at any time.
+
+What somebody has in mind when they press Q or E shows as a small picture over their head for a moment, or for as long as they hold R. There are no words for it. That is as much of a hint as there is.
 
 ## What you can see
 
@@ -221,7 +263,7 @@ any one of the stones, and checks.
 
 - Everyone in a team can build, dig, and open doors and chests on the land of any of them. They can't hurt each other.
 - Nobody can take up a teammate's stone. Only its owner can, or in a hardcore world somebody from outside who breaks it.
-- Whoever has no stone standing wakes at the team's stronghold, and B leads them there.
+- Whoever has no stone standing wakes at the team's stronghold.
 - Everyone in the team who is playing hears of it when a stone is broken or a chest is robbed.
 - A team has at most 8 people, and nobody is in two. Whoever asked first leads it. Anyone in it can ask others in, anyone can
   leave, and only the leader can send someone away. When the leader goes, whoever has been in it longest leads it.
@@ -507,7 +549,7 @@ Which lamps are lit is worked out by everyone from what is on the walls, so the 
 | 4 | a hill |
 | 5 | the land as it always was |
 
-![The same stronghold from no clicks away to five](echoes.png)
+![A stronghold, and its echoes from one click away to five](echoes.png)
 
 *Cut open to show the inside. A player would see only the outside of it from here.*
 
@@ -543,26 +585,39 @@ casts echoes like any other building, so whoever comes home through shadow meets
 
 - **Marrow**, the huntmaster, wants beasts hunted.
 - **Tansy**, the quartermaster, wants things gathered.
-- **Wick**, the lamplighter, explains how shadow works, starting with what is most use to you now.
+- **Wick**, the lamplighter, gives advice, starting with what is most use to you now. Even Wick doesn't say how shadow works.
 
 Marrow and Tansy each have three jobs to choose from, and you can hold three at once. The offers are worked out from
 your name and how many you have finished, so they stay the same until you finish one. The more you have done, the
 more is asked, the further from town it has to be done, and the more land it earns. Lamps come with every job, and so does experience.
 
+## Vendors
+
+![A tinker, with four things to trade and what they want for each](vendor.png)
+
+There are five callings: prospector, trapper, gardener, tinker, and the cryptographer who seals cards. The first four have four deals each, a different four each time.
+
+- **They stay with whoever has a room for them:** on claimed land, shut in on every side, with a door and a lamp, 24 squares of air or more, and 6 wide by 4 tall somewhere. Nobody marks one out. The game looks behind every door
+  on claimed land every 20 seconds.
+- An empty room finds somebody in 20 minutes on average. They stay two hours of play, more or less a sixth. **Nobody is told** when they come or go, so it is worth keeping an eye on them.
+- One room, one vendor, and never two of a kind on the same land while there are others.
+- Every 35 minutes or so one passes through the town, and stays eight. So whoever has no house yet can meet a cryptographer too, with luck.
+- There are no coins. They take one thing for another, always at a small loss to you. A test goes round every deal there is, to see that nobody can trade in circles and end up with more.
+
 ## Beasts
 
-Where a beast lives is read off the dials, so finding one means turning the right dial and walking:
+Where a beast lives depends on the country and the light:
 
 | | Where | |
 |---|---|---|
-| Tusker | in the open by day, Light 13 to 5 | charges in a straight line: step aside |
-| Gloamhound | in the open by night, Light 6 to 12 | fast, and leaps |
-| Lampmoth | in thick woods, Growth 3 to 9 | flies |
-| Husk | in thick haze, Air 8 to 12, or very deep | slow, and very hard to stop |
-| Skitter | in caves | small and quick |
+| Tusker | open country and mountains, where the sun is up | charges in a straight line: step aside |
+| Gloamhound | out in the open, where it is down | fast, and leaps |
+| Lampmoth | woods, marshes and fungus woods | flies |
+| Husk | burnt land, crystals, or very deep | slow, and very hard to stop |
+| Skitter | caves, anywhere, and hot sand | small and quick |
 
 - They follow the first rule too: none appears where anyone is looking. They walk in from past the edge of sight.
-- They can't walk in shadow, so turning a dial and walking on is always a way out.
+- They can't walk in shadow, so walking on through it is always a way out.
 - None starts on claimed land, and none sets foot in the town.
 - They are stronger the further you are from town.
 - A kill counts for everyone who drew blood, and each of them gets what the beast leaves, and learns from it.
@@ -612,7 +667,7 @@ four minutes without stopping.
 ## Saving
 
 Land is never saved, because it can always be made again. Only changed squares are, at five bytes each. An untouched
-dimension costs nothing, which is what makes 281 trillion of them possible.
+dimension costs nothing, which is what makes 281 trillion of them possible. The seed of the world is kept with them.
 
 That only works if every computer makes exactly the same land. The generator uses only arithmetic that rounds the same
 everywhere, and a test holds its fingerprint. If the land must change, `Land.Version` goes up and old saves are refused
@@ -625,7 +680,7 @@ until there is a release a save may change whenever that helps, and nothing is w
 
 ## Where it stands
 
-Working: finding, shifting, cards, the darkness, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
+Working: finding, shifting, kinds of country, cards, trading them, vendors, the darkness, both endings, the menu, digging, building, felling trees, claim stones, breaking in, echoes, light, caves, the town,
 quests, beasts, fighting, seeing only what can be seen, benches, tools, weapons, armor, doors and ladders, chests, choosing how you look, attributes, classes, a limit to what you can carry, four rows to arrange it in, teams, wire, buttons, detectors and
 everything they move, power, windmills that grind, both modes, hosting, joining, talking, saving.
 
@@ -645,10 +700,14 @@ Known limits:
 These are placeholders until they are chosen properly:
 
 - **How far it is to the darkness.** At a run a click takes about a second, so the 96 of them are a minute or two. That is `Curtain.ColumnsPerClick`.
-- **How the darkness works.** That there is one, that it is a corruption, that it spreads toward the town and how its heart looks was chosen. How fast it spreads, that hurting the heart drives it
-  back, that it comes back, what it does to people, land and the town, how the fight goes and what there is for winning it are guesses.
+- **How the darkness works.** That there is one, that it is a corruption, how its heart looks, that it has dials of its own and takes every dimension piece by piece, that it can be beaten once, and that either way the game is over
+  was chosen. How fast it spreads, in what order, that hurting the heart drives it back, what it does to people and land, that a new world begins after the end, and how the fight goes are guesses.
 - **How cards work.** That you snap them, flip through them, walk either way with one in hand and start with one of the town was chosen. Twelve at most, no cost, how fast they
   take you, and that you come out in the right dimension but not at the very spot are guesses.
+- **How vendors work.** That a cryptographer makes a card that can be traded, that vendors wander, that they stay with whoever has a place for them, and only a couple of hours, was chosen. What a room has to be, the other four callings, what they
+  trade and for what, that a sealed card is a copy and is used up, and that one passes through the town are guesses.
+- **What kinds of country there are.** That each dimension has several and none has to have them all was chosen. Which ten, what each is like and which is whose opposite are guesses.
+- **What is on the screen.** That it is clean, that there is a menu, and that everything has a box to tick was chosen. Which are ticked to begin with is a guess.
 - **What each tick of each dial is.** That it is round, with the town on top and the darkness across from it, was chosen. Where each thing is most, and the colors, are guesses.
 - **How strong a claim is.** In hardcore, six times slower to dig. 24 squares each side, growing to 256. All guesses until people raid.
 - **What everything costs to make,** how much better each grade is, and what the metals after iron are. The order of the first four

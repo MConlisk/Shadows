@@ -38,13 +38,13 @@ public sealed class QuestLog
     public static int Progress(Quest quest, int slain, Pack pack) => Math.Min(quest.Count, quest.Beast is null ? pack[quest.Tile] : slain);
 
     /// <summary>
-    /// What a villager has for this player today. Worked out from the player's name and how much they have done, so it is
-    /// the same on their screen as on the server, and stays put until they finish something.
+    /// What a villager has for this player today. Worked out from the seed of the world, the player's name and how much they
+    /// have done, so it is the same on their screen as on the server, and stays put until they finish something.
     /// </summary>
-    public IReadOnlyList<Quest> Offers(string player, Trade from)
+    public IReadOnlyList<Quest> Offers(ulong world, string player, Trade from)
     {
         if (from == Trade.Lore) return [];
-        var seed = 14695981039346656037UL;
+        var seed = unchecked(14695981039346656037UL ^ world * 0x9E3779B97F4A7C15UL);
         foreach (var letter in player) seed = unchecked((seed ^ letter) * 1099511628211UL);
         int Roll(int slot, int what, int sides) => (int)(Noise.Hash(seed, Finished, (int)from * 16 + slot, what) % (uint)sides);
 
@@ -126,7 +126,7 @@ public sealed class QuestLog
         return true;
     }
 
-    /// <summary>In the order they come up. The last few live far from the town's settings.</summary>
+    /// <summary>In the order they come up.</summary>
     private static readonly BeastKind[] Hunted = [BeastKind.Skitter, BeastKind.Tusker, BeastKind.Lampmoth, BeastKind.Gloamhound, BeastKind.Husk];
     private static readonly (Tile Tile, int Few)[] Gathered =
         [(Tile.Wood, 25), (Tile.Stone, 40), (Tile.Coal, 10), (Tile.Copper, 10), (Tile.Sand, 30), (Tile.Iron, 10), (Tile.Silver, 8), (Tile.Gold, 6), (Tile.Crystal, 5)];

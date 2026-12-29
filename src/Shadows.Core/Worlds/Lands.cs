@@ -37,7 +37,7 @@ public sealed class Lands
     {
         (_land, _edits, _claims, _roomy) = (land, edits, claims, roomy);
         claims.Reserve(land.Town.Plot);
-        Blight = new Blight(claims, land.Town);
+        Blight = new Blight(claims, land);
         // Claimed land shuts echoes out, so what is there changes when it is claimed and when it is let go.
         claims.Changed += (_, land) => Refresh(land.First, land.Wide, id => id == land.Dimension);
     }
@@ -55,6 +55,9 @@ public sealed class Lands
     internal event Action<Machine>? Dismantled;
 
     public Town Town => _land.Town;
+
+    /// <summary>What the land is made from, and everything else that is left to chance.</summary>
+    public ulong Seed => _land.Seed;
 
     /// <summary>The corruption, and which land it is on.</summary>
     public Blight Blight { get; }

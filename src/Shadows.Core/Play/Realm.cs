@@ -77,20 +77,24 @@ public enum NoticeKind : byte
     Snapped,
     /// <summary>You have as many cards as anyone can.</summary>
     DeckFull,
-    /// <summary>Corrupted land is nobody's to claim.</summary>
+    /// <summary>Land with so little left of it is nobody's to claim.</summary>
     Unclaimable,
-    /// <summary>You have walked onto corrupted land.</summary>
+    /// <summary>You are somewhere so corrupted that it does you harm.</summary>
     Blighted,
-    /// <summary>The corruption has come nearer to the town. A: how many clicks it is off.</summary>
-    Nearing,
-    /// <summary>The corruption has the town.</summary>
-    TownTaken,
-    /// <summary>The corruption had the town, and doesn't any more.</summary>
-    TownFreed,
-    /// <summary>The heart of the darkness has been beaten. Who: whoever did it.</summary>
-    HeartBeaten,
-    /// <summary>The heart of the darkness beats again.</summary>
-    HeartBack,
+    /// <summary>A piece of where you are has been corrupted. A: which <see cref="Dial"/> is for it.</summary>
+    Blackened,
+    /// <summary>The corruption has a quarter more of everything than it had. A: how many quarters.</summary>
+    Spreading,
+    /// <summary>The town has lost a piece of itself. A: which <see cref="Dial"/> is for it. B: how many it has left.</summary>
+    TownLosing,
+    /// <summary>You have a card of your home, since you set your stone down there.</summary>
+    HomeCard,
+    /// <summary>You did a deal with a vendor. A: the item you have from it. B: how many.</summary>
+    Traded,
+    /// <summary>A cryptographer sealed a copy of a card of yours.</summary>
+    Sealed,
+    /// <summary>You put a card that somebody had sealed in your deck. Who: whose it was.</summary>
+    Unsealed,
 }
 
 /// <summary>How someone stands with you.</summary>
@@ -122,6 +126,10 @@ public sealed class Traveller
     public Belt Belt { get; internal set; } = Belt.Empty;
     internal bool ToldOfEchoes { get; set; }
     internal bool ToldOfBlight { get; set; }
+    /// <summary>What they have seen corrupted in the dimension they are in, a bit for each dial.</summary>
+    internal (DimensionId Id, int Pieces) Lost { get; set; }
+    /// <summary>The vendor they are talking to.</summary>
+    internal Vendor? Hailed { get; set; }
     /// <summary>They are in the light of a lamp, or were when last it was looked into.</summary>
     internal bool IsInLight { get; set; }
 }
@@ -144,7 +152,7 @@ public enum Entry
 /// </summary>
 public sealed class Realm
 {
-    /// <summary>One set of dimensions for everybody, so a combination means the same place in every realm.</summary>
+    /// <summary>The seed of a world that nobody has given one, for looking at things and for tests. A world to play in gets a <see cref="NewSeed"/>.</summary>
     public const ulong Universe = 1;
     public const int LongestName = 16;
 
@@ -154,10 +162,6 @@ public sealed class Realm
     internal const int MostBundlesEach = 20;
     /// <summary>Ticks between one look at who is in the light of a lamp and the next. Nothing about it changes any faster.</summary>
     private const int Glance = 10;
-    /// <summary>Clicks between one word to everybody of how near the corruption is and the next.</summary>
-    private const int Milestone = 8;
-    /// <summary>What there is for everyone who hurt the heart of the darkness, once it is beaten.</summary>
-    private const int Crystals = 20, Renown = 800;
     /// <summary>Columns either side in which others are worth telling a player about.</summary>
     private const int Earshot = 64;
 
@@ -169,17 +173,19 @@ public sealed class Realm
     private readonly Darkness _darkness;
     private readonly Machinery _machinery;
     private readonly Engines _engines;
+    private readonly Vendors _vendors;
     private int _lastId, _lastBundle, _comings, _glance;
 
-    public Realm(ulong seed = Universe, EditBook? edits = null, ClaimBook? claims = null, int roomy = Lands.Roomy, Random? random = null, Mode mode = Mode.Normal)
+    public Realm(ulong seed = Universe, EditBook? edits = null, ClaimBook? claims = null, int roomy = Lands.Roomy, Random? random = null, Mode mode = Mode.Normal, double played = 0)
     {
-        (Seed, Edits, Claims) = (seed, edits ?? new EditBook(), claims ?? new ClaimBook());
+        (Seed, Edits, Claims, Played) = (seed, edits ?? new EditBook(), claims ?? new ClaimBook(), played);
         Claims.Mode = mode;
         Lands = new Lands(new Land(seed), Edits, Claims, roomy);
-        random ??= new Random();
+        // Even what is rolled for from one moment to the next comes from the seed.
+        random ??= new Random((int)Noise.Hash(seed, (int)played, 0, 77));
         _herd = new Herd(Lands, Claims, random);
         _darkness = new Darkness(Lands, random);
-        Lands.Blight.Reach = Darkness.AtFirst;
+        _vendors = new Vendors(seed, Lands, Edits, Claims);
         _engines = new Engines(Lands, Chests);
         _machinery = new Machinery(Lands, Claims, _engines);
     }
@@ -187,7 +193,7 @@ public sealed class Realm
     public ulong Seed { get; }
 
     /// <summary>
-    /// Tells this world from every other. The land is the same in all of them, but not what was built there, and whoever
+    /// Tells this world from every other, even one with the same seed. What was built there isn't the same, and whoever
     /// remembers what they saw has to know where it was.
     /// </summary>
     public ulong World { get; internal set; } = (ulong)Random.Shared.NextInt64(long.MinValue, long.MaxValue);
@@ -200,8 +206,17 @@ public sealed class Realm
     public Town Town => Lands.Town;
     public IReadOnlyList<Traveller> Here => _here;
     public IReadOnlyList<Beast> Beasts => _herd.All;
-    /// <summary>The heart of the darkness, or null while it is beaten.</summary>
+    /// <summary>The heart of the darkness, or null once it has been stopped.</summary>
     public Heart? Heart => _darkness.Heart;
+    /// <summary>How it all ended, if it has.</summary>
+    public Ending Ending { get; internal set; }
+    /// <summary>Seconds that anybody has been playing.</summary>
+    public double Played { get; private set; }
+    /// <summary>What is on every sealed card.</summary>
+    public SealedBook Sealed { get; } = new();
+    /// <summary>Everyone with things to trade, wherever they are.</summary>
+    public IReadOnlyList<Vendor> Vendors => _vendors.Here;
+    internal Vendors Wanderers => _vendors;
     internal DarknessState DarknessKept { get => _darkness.State; set => _darkness.State = value; }
     /// <summary>Goes up whenever anyone's <see cref="Company"/> may have changed.</summary>
     public int CompanyChanges => _comings + Claims.Teams.Changes;
@@ -227,6 +242,10 @@ public sealed class Realm
 
     /// <summary>How far the corruption has come already.</summary>
     public double Corruption { init => Lands.Blight.Reach = value; }
+
+    /// <summary>A seed for a new world. All that is left to chance in one follows from it: its land and its town, what the corruption takes first, and who comes by.</summary>
+    /// <remarks>Ten digits at most, so that one person can read it out to another.</remarks>
+    public static ulong NewSeed() => (ulong)Random.Shared.NextInt64(1, 10_000_000_000);
 
     /// <summary>Trims a name to something that can be shown, or null if nothing is left to call them by.</summary>
     public static string? CleanName(string? name)
@@ -305,12 +324,14 @@ public sealed class Realm
     public void Act(Traveller t, Intent want)
     {
         var journey = t.Journey;
-        journey.Step(want, Journey.Tick);
+        // Once it is over there is nothing left to do but look.
+        journey.Step(Ending.IsOver ? new Intent() : want, Journey.Tick);
         switch (journey.Claimed)
         {
             case ClaimOutcome.Granted when Claims.StrongholdOf(t.Name) is { } land:
                 if (land.Claims.Count == 1) Told?.Invoke(t, new(NoticeKind.Claimed, A: land.Wide));
                 else foreach (var o in Team(t.Name)) Told?.Invoke(o, new(NoticeKind.Combined, o == t ? "" : t.Name, land.Wide, land.Wide - land.Without(t.Name)!.Wide));
+                if (journey.TryKeepHome()) Told?.Invoke(t, new(NoticeKind.HomeCard));
                 break;
             case ClaimOutcome.Apart: Told?.Invoke(t, new(NoticeKind.SetBeside)); break;
             case ClaimOutcome.Widest: Told?.Invoke(t, new(NoticeKind.Widest)); break;
@@ -338,9 +359,22 @@ public sealed class Realm
     /// <summary>One tick of everything that isn't a player.</summary>
     public void Step(double dt = Journey.Tick)
     {
+        if (Ending.IsOver)
+        {
+            // It draws back out of everywhere while they watch, or it has everything there is.
+            if (Ending.How == Outcome.Won) _darkness.Step(_journeys, dt);
+            return;
+        }
+        if (_here.Count > 0)
+        {
+            Played += dt;
+            _vendors.Step(dt);
+        }
+        foreach (var t in _here) if (t.Hailed is { } vendor && !(_vendors.Here.Contains(vendor) && VendorBy(t, vendor.Visit) == vendor)) t.Hailed = null;
         var standing = _here.Where(t => t.Journey.Fallen <= 0).ToArray();
         _herd.Step(_journeys, dt);
         Spread(standing, dt);
+        if (Ending.IsOver) return;
         foreach (var t in standing)
             if (t.Journey.Fallen > 0) Fall(t);
         _machinery.Signal(_journeys, _herd.All);
@@ -365,6 +399,49 @@ public sealed class Realm
 
     /// <summary>Throws one of someone's cards away.</summary>
     public void Discard(Traveller t, int which) => t.Journey.Deck.TryDiscard(which);
+
+    /// <summary>Someone turns to a vendor who is beside them, by which visit it is, or to nobody.</summary>
+    public void Hail(Traveller t, int? visit) => t.Hailed = visit is { } v ? VendorBy(t, v) : null;
+
+    /// <summary>Does a deal with whoever they are talking to, if both have what it takes.</summary>
+    public void Barter(Traveller t, int which)
+    {
+        if (t.Hailed is not { } vendor || VendorBy(t, vendor.Visit) != vendor || which < 0 || which >= vendor.Deals.Count || vendor.Left[which] <= 0) return;
+        var deal = vendor.Deals[which];
+        if (!t.Journey.Pack.TryTake(deal.Takes, deal.Price)) return;
+        vendor.Sell(which);
+        t.Journey.Gain(deal.Gives, deal.Count);
+        Told?.Invoke(t, new(NoticeKind.Traded, A: deal.Gives.Code, B: deal.Count));
+        Spill(t);
+    }
+
+    /// <summary>
+    /// Has a cryptographer make a copy of one of someone's cards that anybody can use. They keep the card it was made from.
+    /// There is no need of one of the town, since everybody has that.
+    /// </summary>
+    public void Seal(Traveller t, int which)
+    {
+        if (t.Hailed is not { Kind: VendorKind.Cryptographer } vendor || VendorBy(t, vendor.Visit) != vendor || which <= 0 || t.Journey.Deck[which] is not { } card) return;
+        if (t.Journey.Pack[vendor.Fee.What] < vendor.Fee.Count || Sealed.Make(new(card, t.Name)) is not { } made) return;
+        t.Journey.Pack.TryTake(vendor.Fee.What, vendor.Fee.Count);
+        t.Journey.Gain(made);
+        Told?.Invoke(t, new(NoticeKind.Sealed));
+        Spill(t);
+    }
+
+    /// <summary>Puts a sealed card that someone carries in their own deck. That is all the use there is in it.</summary>
+    public void Unseal(Traveller t, Item item)
+    {
+        if (Sealed[item] is not { } on || t.Journey.Pack[item] == 0) return;
+        if (!t.Journey.Deck.TryAdd(on.Card))
+        {
+            Told?.Invoke(t, new(NoticeKind.DeckFull));
+            return;
+        }
+        t.Journey.Pack.TryTake(item, 1);
+        Sealed.Spend(item);
+        Told?.Invoke(t, new(NoticeKind.Unsealed, on.Maker));
+    }
 
     /// <summary>Puts one of someone's points into an attribute.</summary>
     public void Raise(Traveller t, AttributeKind kind) => t.Journey.Character.TryRaise(kind);
@@ -464,11 +541,11 @@ public sealed class Realm
         Spill(t);
     }
 
-    /// <summary>Takes a quest on, unless the corruption has the town. Then there is only one thing anybody there wants done.</summary>
+    /// <summary>Takes a quest on.</summary>
     public void Take(Traveller t, Trade trade, int which)
     {
-        if (!IsBeside(t, trade) || Lands.Blight.HasTown) return;
-        var offers = t.Quests.Offers(t.Name, trade);
+        if (!IsBeside(t, trade)) return;
+        var offers = t.Quests.Offers(Seed, t.Name, trade);
         if (which < 0 || which >= offers.Count) return;
         if (t.Quests.TryTake(offers[which])) Told?.Invoke(t, new(NoticeKind.QuestTaken));
         else if (t.Quests.Taken.Count >= QuestLog.Most) Told?.Invoke(t, new(NoticeKind.LogFull));
@@ -543,6 +620,9 @@ public sealed class Realm
                 {
                     Health = (float)Math.Clamp(beast.Health / beast.FullHealth, 0, 1), Grounded = beast.Body.Grounded, Rides = Machinery.UnderfootOf(Lands, beast.Dimension, beast.Body),
                 };
+        foreach (var vendor in _vendors.Here)
+            if (IsNear(t, vendor.Dimension, vendor.At.X))
+                yield return new Sighting(vendor.Visit, null, vendor.Name, vendor.Dimension, vendor.At.X + 0.5, vendor.At.Row + 1, vendor.Visit % 2 == 0 ? 1 : -1) { Vendor = vendor.Kind, Looks = Looks.Of(vendor.Name) };
         foreach (var bundle in _bundles)
             if (IsNear(t, bundle.Dimension, bundle.X))
                 yield return new Sighting(bundle.Id, null, bundle.Whose, bundle.Dimension, bundle.X, bundle.Feet, 1) { IsBundle = true };
@@ -556,6 +636,9 @@ public sealed class Realm
     /// <summary>Everything that can move and is near enough for a player to see.</summary>
     internal IEnumerable<Machine> MachinesAround(Traveller t) =>
         Lands.Machines.All.Where(m => IsNear(t, m.Dimension, m.Motion.At.X));
+
+    /// <summary>Has a vendor come to an empty room in a dimension, if there is one there. For setting a scene; they find their own way otherwise.</summary>
+    public Vendor? Invite(VendorKind kind, DimensionId id) => _vendors.Invite(kind, id);
 
     /// <summary>Puts a beast in the world. For setting a scene; beasts find their own way in otherwise.</summary>
     public Beast Loose(BeastKind kind, DimensionId id, double x, double feet) => _herd.Add(kind, id, x, feet);
@@ -586,6 +669,11 @@ public sealed class Realm
     }
 
     private bool IsBeside(Traveller t, Trade trade) => t.Journey.Fallen <= 0 && Town.Beside(t.Journey.Here, t.Journey.Body.X, t.Journey.Body.Feet)?.Trade == trade;
+
+    /// <summary>A vendor who is near enough for someone to talk to.</summary>
+    private Vendor? VendorBy(Traveller t, int visit) =>
+        t.Journey.Fallen <= 0 && _vendors.Here.FirstOrDefault(v => v.Visit == visit) is { } vendor && vendor.Dimension == t.Journey.Here
+            && Math.Abs(Land.Between(vendor.At.X + 0.5, t.Journey.Body.X)) <= Play.Vendors.EarShot && Math.Abs(vendor.At.Row + 1 - t.Journey.Body.Feet) <= Play.Vendors.EarShot ? vendor : null;
 
     private void Fall(Traveller t)
     {
@@ -649,7 +737,7 @@ public sealed class Realm
             beast.Body.Knock(way * 12, beast.Nature.Flies ? 0 : -9);
             if (beast.Health <= 0) Share(beast);
         }
-        if (here == DimensionId.Bottom && Heart is not null && Hits(_darkness.Body) && _darkness.Hurt(weapon.Harm, t.Name)) Beat();
+        if (here == DimensionId.Bottom && Heart is not null && Hits(_darkness.Body) && HurtHeart(weapon.Harm, t.Name)) return;
         foreach (var other in _here)
         {
             if (other == t || Claims.Teams.AreTogether(t.Name, other.Name) || !_herd.IsFair(other.Journey, here) || IsPeaceful(t.Journey) || IsPeaceful(other.Journey) || !Hits(other.Journey.Body)) continue;
@@ -676,43 +764,59 @@ public sealed class Realm
         }
     }
 
+    /// <summary>Somebody has struck the heart of the darkness. Returns whether that was the end of it, and with it of everything.</summary>
+    internal bool HurtHeart(double by, string who)
+    {
+        if (!_darkness.Hurt(by, who)) return false;
+        Beat();
+        return true;
+    }
+
     /// <summary>One tick of the corruption, and of whoever is on land that it has.</summary>
     private void Spread(Traveller[] standing, double dt)
     {
-        var (before, had, blight) = (Lands.Blight.Reach, Lands.Blight.HasTown, Lands.Blight);
-        if (_darkness.Step(_journeys, dt)) Tell(new(NoticeKind.HeartBack));
-        else if (blight.HasTown != had) Tell(new(had ? NoticeKind.TownFreed : NoticeKind.TownTaken));
-        else if (!blight.HasTown && blight.Reach > before && Math.Floor(blight.Reach / Milestone) > Math.Floor(before / Milestone)) Tell(new(NoticeKind.Nearing, A: (int)Math.Ceiling(blight.FromTown)));
+        var (before, had, blight) = (Lands.Blight.Reach, Lands.Blight.OfTown, Lands.Blight);
+        _darkness.Step(_journeys, dt);
+        if (blight.HasTown)
+        {
+            End(new(Outcome.Lost, "", Played));
+            return;
+        }
+        if (blight.OfTown > had && blight.Last is { } piece) Tell(new(NoticeKind.TownLosing, A: (int)piece, B: DimensionId.Dials - blight.OfTown));
+        else if (Quarters(blight.Reach) > Quarters(before)) Tell(new(NoticeKind.Spreading, A: Quarters(blight.Reach)));
 
         var isGlancing = ++_glance % Glance == 0;
         foreach (var t in standing)
         {
-            // Nobody comes to any harm of it in the town, even once it is there, or whoever has only just come would have nowhere to be.
             var (journey, at) = (t.Journey, t.Journey.Body.Column);
-            if (!blight.IsOn(journey.Here, at) || Claims.At(journey.Here, at) is { IsCommon: true }) continue;
+            var pieces = blight.PiecesAt(journey.Here, at);
+            var isCommon = Claims.At(journey.Here, at) is { IsCommon: true };
+            // Whoever sees it happen is told what it was. Whoever comes to where it has happened already can see for themselves.
+            var seen = t.Lost.Id == journey.Here ? t.Lost.Pieces : pieces;
+            if ((pieces & ~seen) is var lost and not 0 && !isCommon) Told?.Invoke(t, new(NoticeKind.Blackened, A: System.Numerics.BitOperations.TrailingZeroCount(lost)));
+            t.Lost = (journey.Here, seen | pieces);
+            // Nobody comes to any harm of it in the town, even once most of that is gone, or whoever has only just come would have nowhere to be.
+            if (isCommon || blight.HarmAt(journey.Here, at) is var harm && harm <= 0) continue;
             if (!t.ToldOfBlight)
             {
                 t.ToldOfBlight = true;
                 Told?.Invoke(t, new(NoticeKind.Blighted));
             }
             if (isGlancing) t.IsInLight = journey.IsInLight();
-            if (!t.IsInLight) journey.Wither(Darkness.Wither * dt);
+            if (!t.IsInLight) journey.Wither(Darkness.Wither * harm * dt);
         }
+
+        static int Quarters(double reach) => (int)Math.Floor(4 * reach / Blight.Most);
     }
 
-    /// <summary>The heart of the darkness is beaten. Everyone who had a hand in it gets their share, and everyone hears of it.</summary>
-    private void Beat()
+    /// <summary>The heart of the darkness has been stopped. That was the only thing there was to do, and it is done.</summary>
+    private void Beat() => End(new(Outcome.Won, string.Join(", ", _here.Where(t => _darkness.HurtBy.Contains(t.Name)).Select(t => t.Name)), Played));
+
+    /// <summary>It is over, for everybody. Nothing moves any more that could hurt anyone.</summary>
+    private void End(Ending how)
     {
-        var who = _here.Where(t => _darkness.HurtBy.Contains(t.Name)).ToArray();
-        Tell(new(NoticeKind.HeartBeaten, string.Join(", ", who.Select(t => t.Name))));
-        foreach (var t in who)
-        {
-            t.Journey.Gain(Tile.Crystal, Crystals);
-            Told?.Invoke(t, new(NoticeKind.Spoils, A: ((Item)Tile.Crystal).Code, B: Crystals));
-            Spill(t);
-            Learn(t, Renown);
-        }
-        _darkness.HurtBy.Clear();
+        Ending = how;
+        _herd.Scatter();
     }
 
     private void Tell(Notice notice)

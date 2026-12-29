@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Shadows.Core.Dimensions;
 using Shadows.Core.Generation;
 using Shadows.Core.Play;
 using Shadows.Core.Worlds;
@@ -7,13 +8,15 @@ using Shadows.Core.Worlds;
 namespace Shadows.Game.Look;
 
 /// <summary>
-/// Everything the darkness looks like: the corruption over the land, the sky above it, its heart, and the lightning it
-/// throws. Nearly all of it is done by shaders. On a computer that can't run them it is drawn plainly, so that whatever can
+/// Everything the darkness looks like: the corruption over whichever pieces of the land it has, the sky if it has that, its
+/// heart, and the lightning it throws. Nearly all of it is done by shaders. On a computer that can't run them it is drawn plainly, so that whatever can
 /// hurt anyone can always be seen.
 /// </summary>
 internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet sheet) : IDisposable
 {
     private const int U = Sheet.Unit;
+    /// <summary>Rock no further than this from the open air is part of the cliffs, and not of what lies under them.</summary>
+    private const int Cliffs = 14;
     /// <summary>Columns from the edge of the corruption to where it is at its worst.</summary>
     private const float Edge = 26;
     /// <summary>Squares from the middle of the heart to where its light is at its strongest, and to where there is none left.</summary>
@@ -32,7 +35,10 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
     private readonly Shader? _bolt = Shader.TryMake(device, batch, "bolt", ["Picture"], ["Bolt", "Stage"]);
     private readonly Texture2D _blank = Blank(device);
 
-    private float[] _gone = [], _glow = [];
+    /// <summary>How far gone each piece of each column in view is, all of one piece after the other. Then what that comes to for a column, and for each square.</summary>
+    private float[] _gone = [], _share = [], _black = [];
+    private float[] _glow = [];
+    private readonly HashSet<Spot> _leaves = [];
     private Color[] _texels = [];
     private Texture2D? _map;
     private Rectangle _at;
@@ -49,31 +55,19 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
 
     private bool HasShaders => _blight is not null && _sky is not null && _heart is not null && _bolt is not null;
 
-    /// <summary>Works out how far gone each column in view is, and how much black light falls on each square.</summary>
+    /// <summary>Works out how far gone everything in view is, and how much black light falls on each square.</summary>
     /// <param name="clarity">How plainly the heart can be seen from the dimension they are in.</param>
     /// <param name="living">Where everyone is who can be seen, beasts too.</param>
     public void Look(Journey journey, Blight blight, Heart? heart, float clarity, Rectangle at, double time, IReadOnlyList<double> living)
     {
         Follow(heart, time);
         _at = at;
-        var spread = (int)Edge / 4;
-        var raw = new float[at.Width + 2 * spread];
-        var isAny = false;
-        for (var n = 0; n < raw.Length; n++)
-        {
-            var x = at.X - spread + n;
-            var id = journey.Curtain.At(x);
-            if (!blight.IsOn(id, x)) continue;
-            isAny = true;
-            // In clicks, of which there are so many to half way round the world.
-            raw[n] = blight.HasTown ? 1 : Math.Clamp((float)(blight.DepthAt(id, x) * (Land.Width / 2.0 / Blight.Lap)) / Edge, 0.12f, 1);
-        }
-        IsNear = isAny || (_now is not null && clarity > 0);
+        IsNear = Measure(journey, blight, at) | (_now is not null && clarity > 0);
         if (!IsNear) return;
-        if (_gone.Length != at.Width) _gone = new float[at.Width];
-        for (var n = 0; n < _gone.Length; n++) _gone[n] = raw.AsSpan(n, 2 * spread + 1).ToArray().Average();
 
-        if (_glow.Length != at.Width * at.Height) (_glow, _texels) = (new float[at.Width * at.Height], new Color[at.Width * at.Height]);
+        var squares = at.Width * at.Height;
+        if (_glow.Length != squares) (_glow, _black, _texels) = (new float[squares], new float[squares], new Color[squares]);
+        FindLeaves(journey, at);
         var lamps = Lamps(journey, at);
         for (var cx = 0; cx < at.Width; cx++)
         {
@@ -81,17 +75,27 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
             var beside = lamps.Where(l => Math.Abs(l.X - at.X - cx) <= Journey.LampReach).ToArray();
             var over = Rises;
             var room = (float)Math.Clamp((living.Select(x => Math.Abs(x - (at.X + cx + 0.5))).DefaultIfEmpty(double.MaxValue).Min() - Clear) / Clears, 0, 1);
+            var (air, hills) = (Of(Dial.Air, cx), Of(Dial.Hills, cx));
             for (var cy = at.Height - 1; cy >= 0; cy--)
             {
                 var (row, n) = (at.Y + cy, cy * at.Width + cx);
-                var isSolid = column[row].IsSolid();
+                var (tile, isLeaf) = (column[row], _leaves.Contains(new Spot(at.X + cx, row)));
+                var isSolid = tile.IsSolid();
                 over = isSolid ? 0 : over + 1;
                 _glow[n] = LightAt(at.X + cx + 0.5, row + 0.5, clarity, time);
-                // What somebody built is not eaten through as the ground is.
-                var ground = !isSolid ? 0 : column.IsNatural(row) ? 1 : 0.3f;
+                // How black it can go. What somebody built is not eaten through as the land is, and nobody is to be lost to sight behind a tree.
+                var body = isSolid ? column.IsNatural(row) ? 1 : 0.3f : tile == Tile.Trunk || isLeaf ? 0.9f * room : tile == Tile.Water ? 0.7f * room : 0;
+                var (gone, near) = (0f, isSolid ? 1f : 0);
+                if (isSolid || isLeaf || tile is Tile.Trunk or Tile.Water || row >= column.Surface || column.IsIndoors(row)) gone = OfWhat(column, row, tile, isLeaf) is { } piece ? Of(piece, cx) : _share[cx];
+                else
+                {
+                    // Over the ground there is only the air, with a mist in it, and whatever stands up out of the hills.
+                    var low = Math.Max(0, 1 - (over - 1) / (float)Rises);
+                    (gone, near) = (Math.Max(air, low > 0 ? hills : 0), room * low * (hills > 0 ? 1 : 0.4f));
+                }
                 // The top row is just out of view, and is where the sky looks. No lamp shines on that.
-                var kept = cy == 0 ? 0 : Kept(beside, at.X + cx, row);
-                _texels[n] = new Color(_gone[cx] * (1 - kept), ground, _glow[n], isSolid ? 1 : room * Math.Max(0, 1 - (over - 1) / (float)Rises));
+                _black[n] = cy == 0 ? Of(Dial.Light, cx) : gone * (1 - Kept(beside, at.X + cx, row));
+                _texels[n] = new Color(_black[n], body, _glow[n], near);
             }
         }
         if (_map is null || _map.Width != at.Width || _map.Height != at.Height)
@@ -100,6 +104,68 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
             _map = new Texture2D(device, at.Width, at.Height);
         }
         _map.SetData(_texels);
+    }
+
+    /// <summary>Finds out how far gone every piece of every column in view is. Returns whether any of them is at all.</summary>
+    private bool Measure(Journey journey, Blight blight, Rectangle at)
+    {
+        const int spread = (int)Edge / 4;
+        if (_share.Length != at.Width) (_gone, _share) = (new float[DimensionId.Dials * at.Width], new float[at.Width]);
+        Array.Clear(_gone);
+        Array.Clear(_share);
+        if (blight.Reach <= 0) return false;
+        var isAny = false;
+        Span<float> raw = stackalloc float[at.Width + 2 * spread];
+        for (var piece = 0; piece < DimensionId.Dials; piece++)
+        {
+            for (var n = 0; n < raw.Length; n++)
+            {
+                var x = at.X - spread + n;
+                raw[n] = blight.GoneBy(journey.Curtain.At(x), (Dial)piece, x) is > 0 and var by ? (float)Math.Clamp(by / Edge, 0.12, 1) : 0;
+                isAny |= raw[n] > 0;
+            }
+            for (var n = 0; n < at.Width; n++)
+            {
+                var sum = 0f;
+                foreach (var one in raw.Slice(n, 2 * spread + 1)) sum += one;
+                _gone[piece * at.Width + n] = sum / (2 * spread + 1);
+                _share[n] += sum / (2 * spread + 1) / DimensionId.Dials;
+            }
+        }
+        return isAny;
+    }
+
+    private float Of(Dial piece, int cx) => _gone[(int)piece * _at.Width + cx];
+
+    /// <summary>Which piece of a dimension something is part of. Null for what somebody built, which is no part of it.</summary>
+    private static Dial? OfWhat(Column column, int row, Tile tile, bool isLeaf) => tile switch
+    {
+        _ when isLeaf => Dial.Trees,
+        Tile.Trunk => Dial.Growth,
+        Tile.Water => Dial.Water,
+        _ when !tile.IsSolid() => column.IsIndoors(row) ? null : Dial.Caves,
+        _ when !column.IsNatural(row) => null,
+        Tile.Turf => Dial.Grass,
+        Tile.Dirt => Dial.Soil,
+        _ when tile.IsLoose() => Dial.Soil,
+        _ when tile.IsOre() => Dial.Ore,
+        Tile.Stone when row < column.Surface + Cliffs => Dial.Crags,
+        _ => Dial.Stone,
+    };
+
+    /// <summary>Marks every square with any of the leaves of a tree in it.</summary>
+    private void FindLeaves(Journey journey, Rectangle at)
+    {
+        const int half = Sheet.CrownWide / U / 2, tall = Sheet.CrownTall / U;
+        _leaves.Clear();
+        for (var x = at.X - half; x < at.Right + half; x++)
+        {
+            var column = journey.ColumnAt(x);
+            for (var row = column.Surface - 1; column[row] == Tile.Trunk; row--)
+                if (column.HasCrownAt(row))
+                    for (var dx = -half; dx <= half; dx++) for (var up = -1; up < tall; up++) if (up >= 0 || dx != 0) _leaves.Add(new Spot(x + dx, row - up));
+        }
+        _leaves.RemoveWhere(s => journey.ColumnAt(s.X) is var column && (column[s.Row] != Tile.Air || s.Row >= column.Surface));
     }
 
     /// <summary>Every lamp that is lit and shines on some of what is in view.</summary>
@@ -123,8 +189,11 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
         return Math.Clamp((Journey.LampReach + 0.5f - MathF.Sqrt(least)) / 1.5f, 0, 1);
     }
 
-    /// <summary>How far gone a column in view is, 0 to 1.</summary>
-    public float GoneAt(int x) => IsNear ? _gone[x - _at.X] : 0;
+    /// <summary>How much of a column in view is gone, 0 to 1.</summary>
+    public float GoneAt(int x) => IsNear ? _share[x - _at.X] : 0;
+
+    /// <summary>How much of the sky over it is.</summary>
+    public float SkyGoneAt(int x) => IsNear ? Of(Dial.Light, x - _at.X) : 0;
 
     /// <summary>Whatever black light falls on can be made out, however dark the night.</summary>
     public void Reveal(Lighting lighting)
@@ -132,13 +201,13 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
         if (!IsNear) return;
         for (var cx = 0; cx < _at.Width; cx++)
             for (var cy = 0; cy < _at.Height; cy++)
-                if (Math.Max(_gone[cx], _glow[cy * _at.Width + cx]) is > 0.05f and var light) lighting.Brighten(_at.X + cx, _at.Y + cy, light);
+                if (cy > 0 && Math.Max(_black[cy * _at.Width + cx], _glow[cy * _at.Width + cx]) is > 0.05f and var light) lighting.Brighten(_at.X + cx, _at.Y + cy, light);
     }
 
-    /// <summary>The sky of land that is corrupted, over the sky there would be.</summary>
+    /// <summary>The sky wherever that is corrupted, over the sky there would be.</summary>
     public void DrawSky(View view, double time)
     {
-        if (_gone.All(g => g <= 0)) return;
+        if (!Enumerable.Range(0, _at.Width).Any(cx => Of(Dial.Light, cx) > 0)) return;
         Set(_sky!, view, time);
         _sky!.Show("Map", _map!);
         device.SamplerStates[1] = SamplerState.LinearClamp;
@@ -268,14 +337,15 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
         batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
         for (var cx = 0; cx < _at.Width; cx++)
         {
-            if (_gone[cx] <= 0) continue;
+            if (_share[cx] <= 0) continue;
             var (x, column) = (_at.X + cx, columnAt(_at.X + cx));
             for (var row = _at.Top; row < _at.Bottom; row++)
             {
-                if (!column[row].IsSolid() || !column.IsNatural(row)) continue;
+                var gone = _black[(row - _at.Top) * _at.Width + cx];
+                if (gone <= 0 || !column[row].IsSolid() || !column.IsNatural(row)) continue;
                 var (px, py, roll) = (x * U - view.Corner.X, row * U - view.Corner.Y, Noise.Hash(21, Land.Around(x), row));
-                Box(px, py, U, U, new Color(12, 2, 20) * (0.86f * _gone[cx]));
-                if ((roll + (ulong)(time * 3)) % 9 == 0) Box(px + (int)(roll % 6), py, 1, U, new Color(80, 255, 96) * _gone[cx]);
+                Box(px, py, U, U, new Color(12, 2, 20) * (0.86f * gone));
+                if ((roll + (ulong)(time * 3)) % 9 == 0) Box(px + (int)(roll % 6), py, 1, U, new Color(80, 255, 96) * gone);
             }
         }
         batch.End();

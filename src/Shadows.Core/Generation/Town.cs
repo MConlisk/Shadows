@@ -122,26 +122,29 @@ public sealed class Town
         "############################",
     ];
 
-    private static readonly string[][] Street = [Gate, Lodge, Square, Lamphouse, Storehouse, Gate];
+    private static readonly string[][] Street = [Lodge, Square, Lamphouse, Storehouse];
     /// <summary>Paving between one building and the next.</summary>
     private const int Gap = 3;
 
     private readonly int[] _ground;
     private readonly Dictionary<int, List<(int Row, Tile Tile, bool Room)>> _columns = [];
 
-    private Town(int west, int level, int[] ground)
+    private Town(ulong seed, int west, int level, int[] ground)
     {
         (West, Level, _ground) = (west, level, ground);
         var at = west + Apron;
         var starts = new Dictionary<string[], int>();
-        foreach (var plan in Street)
+        // Which stands beside which is different in every world.
+        string[][] street = [Gate, .. Street.OrderBy(plan => Noise.Hash(seed, Array.IndexOf(Street, plan), 701)), Gate];
+        for (var n = 0; n < street.Length; n++)
         {
+            var plan = street[n];
             starts[plan] = at;
             for (var r = 0; r < plan.Length; r++)
                 for (var c = 0; c < plan[r].Length; c++)
                     if (Read(plan[r][c]) is { } tile) Put(at + c, level - plan.Length + 1 + r, tile, room: plan[r][c] is '.' or 'o' or 'I');
             at += plan[0].Length;
-            if (plan != Street[^1]) for (var n = 0; n < Gap; n++) Put(at++, level, Tile.Stone);
+            if (n < street.Length - 1) for (var gap = 0; gap < Gap; gap++) Put(at++, level, Tile.Stone);
         }
 
         Middle = starts[Square] + Square[0].Length / 2;
@@ -169,7 +172,7 @@ public sealed class Town
 
     /// <summary>Columns at each end that slope down or up to meet the land outside.</summary>
     private const int Apron = 8;
-    private static int Length => Street.Sum(p => p[0].Length) + Gap * (Street.Length - 1) + 2 * Apron;
+    private static int Length => Street.Sum(p => p[0].Length) + 2 * Gate[0].Length + Gap * (Street.Length + 1) + 2 * Apron;
 
     public bool Covers(DimensionId id, int x) => id == Dimension && IsNear(x, 0);
 
@@ -196,7 +199,7 @@ public sealed class Town
         }
     }
 
-    /// <summary>Picks the most level stretch of dry land there is and builds there.</summary>
+    /// <summary>Picks the most level stretch of dry land there is and builds there. It has to be a good deal more level to be anywhere but on a meadow.</summary>
     internal static Town Found(Land land)
     {
         var survey = land.Survey(Dimension);
@@ -207,8 +210,13 @@ public sealed class Town
         for (var x = 0; x < Land.Width; x++)
         {
             var (high, low) = (int.MaxValue, int.MinValue);
-            for (var n = 0; n < Length && low - high < best; n++) (high, low) = (Math.Min(high, At(x + n)), Math.Max(low, At(x + n)));
-            if (low - high < best && low < dry) (best, west) = (low - high, x);
+            var worse = 0;
+            for (var n = 0; n < Length && low - high + worse < best; n++)
+            {
+                (high, low) = (Math.Min(high, At(x + n)), Math.Max(low, At(x + n)));
+                if (n % (Length / 4) == 0 && Land.GroundAt(survey, x + n).Biome != Biome.Meadow) worse += 6;
+            }
+            if (low - high + worse < best && low < dry) (best, west) = (low - high + worse, x);
         }
 
         var inside = Enumerable.Range(west + Apron, Length - 2 * Apron).Select(At).Order().ToArray();
@@ -220,7 +228,7 @@ public sealed class Town
             ground[n] = (int)MathF.Round(At(west - 1) + (level - At(west - 1)) * share);
             ground[Length - 1 - n] = (int)MathF.Round(At(west + Length) + (level - At(west + Length)) * share);
         }
-        return new Town(west, level, ground);
+        return new Town(land.Seed, west, level, ground);
     }
 
     private void Put(int x, int row, Tile tile, bool room = false)

@@ -11,23 +11,28 @@ namespace Shadows.Game.Look;
 /// <param name="Swing">The way your blade is going, and how far through its swing it is.</param>
 /// <param name="Ready">Villagers you have something finished for.</param>
 /// <param name="Beside">The villager near enough to talk to.</param>
+/// <param name="Vendor">Or the vendor, by the number of their visit.</param>
 /// <param name="WouldBe">All the land there would be if the claim stone in hand were set down where you are pointing.</param>
 /// <param name="Joins">What is in hand would be part of something that moves, if it were put where you are pointing.</param>
 /// <param name="IsPicture">Nobody is playing, so there is nobody who couldn't see all of it.</param>
 /// <param name="IsEmpty">Nor is anybody there to be drawn.</param>
 /// <param name="Seen">What whoever is playing remembers of the land.</param>
 /// <param name="Heart">The heart of the darkness, if it is near.</param>
+/// <param name="HasNames">Whether anybody's name is to be over their head.</param>
+/// <param name="HasKeys">Whether a key that would do something is to be shown over whatever it would do it with.</param>
 internal readonly record struct Sights(Journey Journey, ClaimBook Claims, Lands Lands, IReadOnlyList<(Sighting Who, float Clarity)> Others,
-    Spot? Aim, (float Way, float Share)? Swing, IReadOnlyCollection<Trade> Ready, Trade? Beside, bool Hurt, double Time, Stronghold? WouldBe = null, bool Joins = false, bool IsPicture = false, Recollection? Seen = null, Heart? Heart = null, bool IsEmpty = false);
+    Spot? Aim, (float Way, float Share)? Swing, IReadOnlyCollection<Trade> Ready, Trade? Beside, bool Hurt, double Time, Stronghold? WouldBe = null, bool Joins = false, bool IsPicture = false, Recollection? Seen = null, Heart? Heart = null, bool IsEmpty = false, int? Vendor = null, bool HasNames = true, bool HasKeys = true);
 
 /// <summary>
-/// Draws the land, as far as your character can see it. Every column wears its own dimension's colours, so shadow is visible
-/// as you cross it.
+/// Draws the land, as far as your character can see it. Every column wears the colours of its own dimension and of its own
+/// kind of country, so shadow is visible as you cross it.
 /// </summary>
 internal sealed class Scene : IDisposable
 {
     /// <summary>Columns over which the sky eases from one dimension's to the next.</summary>
     private const int Blend = 7;
+    /// <summary>Columns past either side of the picture that light can come in from.</summary>
+    private const int Aside = 14;
     /// <summary>Squares from the ground to the top of a border.</summary>
     private const int High = 9;
     private const int U = Sheet.Unit;
@@ -51,7 +56,10 @@ internal sealed class Scene : IDisposable
     private readonly Blocks _blocks;
     private readonly Works _works;
     private readonly Blacklight _black;
-    private readonly Dictionary<DimensionId, Palette> _palettes = [];
+    private readonly Dictionary<(DimensionId Id, Biome Biome), Palette> _palettes = [];
+    /// <summary>The colours of every column in view and some way past it, from one column on.</summary>
+    private Palette[] _colours = [];
+    private int _coloursFrom;
     private readonly Dictionary<int, (float Health, double At)> _hurt = [];
     private readonly List<(int X, int Row, Tile Tile)> _benches = [];
     private RenderTarget2D? _land;
@@ -77,20 +85,21 @@ internal sealed class Scene : IDisposable
             _land?.Dispose();
             _land = new RenderTarget2D(_device, view.Size.X, view.Size.Y);
         }
-        if (_palettes.Count > 400) _palettes.Clear();
+        if (_palettes.Count > 1200) _palettes.Clear();
+        (_coloursFrom, _colours) = (left - Aside, [.. Enumerable.Range(left - Aside, wide + 2 * Aside).Select(x => PaletteOf(journey.ColumnAt(x)))]);
         var soft = Enumerable.Range(left, wide).Select(x => SoftPalette(journey, x)).ToArray();
         var body = journey.Body;
 
         var carried = _works.Find(journey, sights.Lands, left, wide);
         Spot[] shades = [.. from c in carried where !c.IsResting && c.Machine.RunsOnTrack && c.Tile.IsDark() select c.Square];
         // Not as black as a cave with no light in it, so that what is dark and what is out of sight can be told apart.
-        var here = PaletteOf(journey.Here);
+        var here = PaletteAt(body.Column);
         _vision.Look(journey, new Rectangle(left, top, wide, tall), IsStoodIn, shades, from c in carried where c.Machine.Spins select c.Square, Color.Lerp(Unseen, here.SkyTop, 0.07f), time, sights.IsPicture);
-        _lighting.Shine(journey, left, top, wide, tall, x => PaletteOf(journey.Curtain.At(x)),
+        _lighting.Shine(journey, left, top, wide, tall, PaletteAt,
             [
                 (body.Column, (int)Math.Floor(body.Feet - 1.4), Lighting.LanternAt(1.9f)),
                 .. from o in sights.Others where o.Who.Kind == BeastKind.Lampmoth select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1), Lighting.LanternAt(0.9f * o.Clarity)),
-                .. from o in sights.Others where o.Who.Kind is null && !o.Who.IsBundle select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1.4), Lighting.LanternAt(1.5f * o.Clarity)),
+                .. from o in sights.Others where o.Who.IsPerson() select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1.4), Lighting.LanternAt(1.5f * o.Clarity)),
                 .. from c in carried where !c.IsResting && Lighting.GlowOf(c.Tile) is not null select (c.Square.X, c.Square.Row, Lighting.GlowOf(c.Tile)!.Value),
             ],
             shades);
@@ -106,7 +115,7 @@ internal sealed class Scene : IDisposable
         if (sights.Seen is { } seen)
         {
             _fog.Remember(seen, journey, new Rectangle(left, top, wide, tall), carried);
-            _fog.Paint(seen, journey, new Rectangle(left, top, wide, tall), PaletteOf, _black.GoneAt);
+            _fog.Paint(seen, journey, new Rectangle(left, top, wide, tall), PaletteAt, _black.GoneAt, _black.SkyGoneAt);
         }
 
         _device.SetRenderTarget(_land);
@@ -117,7 +126,7 @@ internal sealed class Scene : IDisposable
         // Wider than its square, so the squares either side have to be there first.
         foreach (var (x, row, bench) in _benches) _blocks.Draw(bench, 0, 0, default, MiddleOf(view, x, row), new Pose());
         _works.DrawParts(journey, view, left, top, wide, tall, time);
-        _works.DrawMachines(journey, view, PaletteOf, IsStoodIn);
+        _works.DrawMachines(journey, view, PaletteAt, IsStoodIn);
         foreach (var (who, x, clarity) in villagers)
             DrawPerson(view, x, who.Row, body.X < x ? -1 : 1, 0, LooksOf(who.Trade), clarity);
         foreach (var (who, clarity) in others) DrawOther(who, clarity, view, time);
@@ -165,6 +174,7 @@ internal sealed class Scene : IDisposable
         _works.DrawGlow(journey, view, left, top, wide, tall, time);
         for (var x = left; x < left + wide; x++) DrawBorder(sights, view, x);
         var (heaps, canPickUp) = (new List<Sighting>(), false);
+        var keys = new List<(string Key, int Middle, int Y)>();
         foreach (var (who, clarity) in others)
         {
             if (who.IsBundle)
@@ -175,27 +185,37 @@ internal sealed class Scene : IDisposable
                 // One name above another where two people's things lie together.
                 var (mid, over) = ((int)(who.X * U) - view.Corner.X, (int)(who.Feet * U) - view.Corner.Y - 22 - 9 * heaps.Count(h => Math.Abs(h.X - who.X) < 9 && Math.Abs(h.Feet - who.Feet) < 2));
                 heaps.Add(who);
-                _pen.Centred($"{who.Name}'s things", mid, over, Pen.Lit * clarity, Pen.Small);
+                if (sights.HasNames) _pen.Centred($"{who.Name}'s things", mid, over, Pen.Lit * clarity, Pen.Small);
                 canPickUp |= journey.Fallen <= 0 && journey.IsBeside(who.Dimension, who.X, who.Feet);
                 continue;
             }
             if (who.Kind is null) DrawAura(who, clarity, view, time);
             else DrawEye(who, clarity, view);
-            DrawLabel(who, clarity, view, who.Kind is null && journey.Team.Contains(who.Name));
+            DrawLabel(who, clarity, view, who.IsPerson() && journey.Team.Contains(who.Name), sights.HasNames);
+            if (sights.HasKeys && who.Vendor is not null && who.Id == sights.Vendor) Hang("V", (int)(who.X * U) - view.Corner.X, (int)(who.Feet * U) - view.Corner.Y - Figure.Tall - (sights.HasNames ? 34 : 18));
         }
-        if (canPickUp) DrawKey("Z", (int)(body.X * U) - view.Corner.X, (int)(body.Feet * U) - view.Corner.Y - Figure.Tall - 18 - 9 * heaps.Count(h => Math.Abs(h.Feet - body.Feet) < 2.5));
+        if (canPickUp && sights.HasKeys) Hang("Z", (int)(body.X * U) - view.Corner.X, (int)(body.Feet * U) - view.Corner.Y - Figure.Tall - 18 - 9 * heaps.Count(h => Math.Abs(h.Feet - body.Feet) < 2.5));
         foreach (var (who, x, clarity) in villagers)
         {
             var (px, py) = ((int)(x * U) - view.Corner.X, who.Row * U - view.Corner.Y - Figure.Tall);
-            _pen.Centred(who.Name, px, py - 11, Pen.Lit * clarity, Pen.Small);
-            if (sights.Beside == who.Trade) DrawKey("V", px, py - 26);
+            if (sights.HasNames) _pen.Centred(who.Name, px, py - 11, Pen.Lit * clarity, Pen.Small);
+            if (!sights.HasKeys) continue;
+            if (sights.Beside == who.Trade) Hang("V", px, py - 26);
             else if (sights.Ready.Contains(who.Trade)) _pen.Centred("!", px, py - 28 + (int)(Math.Sin(time * 4) * 2), Pen.Good * clarity);
         }
+        foreach (var (key, middle, y) in keys) DrawKey(key, middle, y);
         if (journey.IsWiring) _works.DrawWires(journey, sights.Lands, view, left, top, wide, tall, time);
         if (sights.Aim is { } spot) DrawAim(view, spot, sights);
         _batch.End();
 
         bool IsStoodIn(Spot door) => IsAjar(moment, door);
+
+        // One key above another where two things can be done in the same place.
+        void Hang(string key, int middle, int y)
+        {
+            while (keys.Any(k => Math.Abs(k.Middle - middle) < 13 && Math.Abs(k.Y - y) < 14)) y -= 14;
+            keys.Add((key, middle, y));
+        }
     }
 
     /// <summary>A key that does something with whatever it hangs over.</summary>
@@ -206,10 +226,21 @@ internal sealed class Scene : IDisposable
         _pen.Centred(key, middle + 1, y + 1, Pen.Lit, Pen.Small);
     }
 
-    public Palette PaletteOf(DimensionId id)
+    /// <summary>The colours at one column, among those last drawn or a little way past them.</summary>
+    public Palette PaletteAt(int x) => _colours[Math.Clamp(x - _coloursFrom, 0, _colours.Length - 1)];
+
+    /// <summary>Where two kinds of country meet, the colours of one run into those of the other.</summary>
+    private Palette PaletteOf(Column column)
     {
-        if (!_palettes.TryGetValue(id, out var p)) _palettes[id] = p = Palette.Of(id);
-        return p;
+        var ground = column.Ground;
+        var own = Of(ground.Biome);
+        return ground.Share <= 0 ? own : Palette.Mix(own, Of(ground.Beside), ground.Share);
+
+        Palette Of(Biome biome)
+        {
+            if (!_palettes.TryGetValue((column.Dimension, biome), out var p)) _palettes[(column.Dimension, biome)] = p = Palette.Of(column.Dimension, biome);
+            return p;
+        }
     }
 
     public void Dispose()
@@ -224,11 +255,11 @@ internal sealed class Scene : IDisposable
     private Palette SoftPalette(Journey journey, int x)
     {
         var here = journey.Curtain.At(x);
-        var mixed = PaletteOf(here);
+        var mixed = PaletteAt(x);
         // The far edge of the ease decides whether there is anything to do: most of the time there isn't.
         if (journey.Curtain.At(x - Blend) == here && journey.Curtain.At(x + Blend) == here) return mixed;
         var n = 1;
-        for (var off = -Blend; off <= Blend; off++) if (off != 0) mixed = Palette.Mix(mixed, PaletteOf(journey.Curtain.At(x + off)), 1f / ++n);
+        for (var off = -Blend; off <= Blend; off++) if (off != 0) mixed = Palette.Mix(mixed, PaletteAt(x + off), 1f / ++n);
         return mixed;
     }
 
@@ -269,7 +300,7 @@ internal sealed class Scene : IDisposable
                 var peak = Noise.At(seed, at / 150f, 0.5f, 4096) * 0.7f + Noise.At(seed + 40, at / 47f, 0.5f, 4096) * 0.3f + Noise.At(seed + 80, at / 13f, 0.5f, 4096) * 0.08f;
                 var y = foot - lift - (int)(peak * tall);
                 var p = At(x);
-                var ink = Color.Lerp(Color.Lerp(p.DeepRock, p.Leaf, 0.45f), Color.Lerp(p.SkyLow, p.SkyTop, 0.5f), fade + (1 - fade) * p.HazeDepth * 0.7f);
+                var ink = Color.Lerp(Color.Lerp(p.DeepRock, p.Grass, 0.4f), Color.Lerp(p.SkyLow, p.SkyTop, 0.5f), fade + (1 - fade) * p.HazeDepth * 0.7f);
                 _batch.Draw(_sheet.Texture, new Rectangle(x, y, 2, Math.Max(0, h - y)), Sheet.White, new Color(ink.ToVector3() * p.Daylight.ToVector3()));
             }
         }
@@ -280,7 +311,7 @@ internal sealed class Scene : IDisposable
         var (journey, time) = (sights.Journey, sights.Time);
         var column = journey.ColumnAt(x);
         var (before, after) = (journey.ColumnAt(x - 1), journey.ColumnAt(x + 1));
-        var p = PaletteOf(column.Dimension);
+        var p = PaletteAt(x);
         var at = Land.Around(x);
         var paleStone = Color.Lerp(p.Rock, Color.White, 0.25f);
         for (var row = Math.Max(0, top); row < top + tall; row++)
@@ -311,7 +342,7 @@ internal sealed class Scene : IDisposable
                     if (surface) _batch.Draw(_sheet.Texture, new Rectangle(x * U - view.Corner.X, row * U - view.Corner.Y + lap, U, 1), Sheet.White, Color.Lerp(p.Water, Color.White, 0.6f));
                     break;
                 case Tile.Trunk:
-                    Put(view, Sheet.Trunk(roll), x, row, Color.White);
+                    _blocks.DrawTrunk(column.TreeKind, roll, new Vector2(x * U - view.Corner.X, row * U - view.Corner.Y));
                     break;
                 case Tile.ClaimStone:
                     Put(view, Sheet.ClaimStone, x, row, Color.White);
@@ -368,7 +399,7 @@ internal sealed class Scene : IDisposable
         if (IsIn(journey.Body.X, journey.Body.Feet) && sights.Claims.MayBuild(journey.Name, id, spot.X)) return true;
         // You aren't told who is in anybody else's team, but only someone a door opens for can be standing in it.
         foreach (var (who, _) in sights.Others)
-            if (who is { Kind: null, IsBundle: false } && who.Dimension == id && IsIn(who.X, who.Feet) && (sights.Claims.MayBuild(who.Name, id, spot.X) || Math.Abs(who.X - spot.X - 0.5) < 0.7)) return true;
+            if (who.IsPerson() && who.Dimension == id && IsIn(who.X, who.Feet) && (sights.Claims.MayBuild(who.Name, id, spot.X) || Math.Abs(who.X - spot.X - 0.5) < 0.7)) return true;
         return false;
 
         bool IsIn(double x, double feet) => Math.Abs(x - spot.X - 0.5) < 1.9 && spot.Row < feet && spot.Row + 1 > feet - Build.Person.Height - 0.5;
@@ -421,6 +452,11 @@ internal sealed class Scene : IDisposable
             _batch.Draw(_sheet.Texture, new Vector2((int)(who.X * U) - Sheet.Bundle.Width / 2 - view.Corner.X, (int)Math.Round(who.Feet * U) - Sheet.Bundle.Height - view.Corner.Y), Sheet.Bundle, Color.White * clarity);
             return;
         }
+        if (who.Vendor is { } trade)
+        {
+            DrawVendor(who, trade, clarity, view, time);
+            return;
+        }
         var id = who.Kind is null ? -who.Id : who.Id;
         if (_hurt.Count > 500) _hurt.Clear();
         var before = _hurt.GetValueOrDefault(id, (who.Health, -1));
@@ -440,6 +476,33 @@ internal sealed class Scene : IDisposable
         var where = new Vector2((int)Math.Floor(who.X * U) - from.Width / 2 - view.Corner.X, (int)Math.Round(who.Feet * U) - from.Height - view.Corner.Y);
         _batch.Draw(_sheet.Texture, where, from, (stung ? Hurt : Color.White) * clarity, 0, Vector2.Zero, 1, who.Facing < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
     }
+
+    /// <summary>Somebody with more on their back than anyone should have, all of it for sale. What it is can be told from its colour.</summary>
+    private void DrawVendor(Sighting who, VendorKind trade, float clarity, View view, double time)
+    {
+        var (middle, ground) = ((int)Math.Floor(who.X * U) - view.Corner.X, (int)Math.Round(who.Feet * U) - view.Corner.Y);
+        var back = -who.Facing;
+        var cloth = VendorColour(trade);
+        // They shift from foot to foot, a little out of time with one another.
+        var bob = (int)Math.Round(Math.Sin(time * 1.6 + who.Id) * 0.6);
+        Box(4, -19 + bob, 7, 11, Blocks.Dim(cloth, 0.72f));
+        Box(4, -21 + bob, 7, 3, cloth);
+        Box(5, -23 + bob, 5, 2, new Color(214, 196, 160));
+        Box(5, -14 + bob, 5, 1, Blocks.Dim(cloth, 0.45f));
+        Box(9, -9 + bob, 1, 4, new Color(150, 106, 64));
+        DrawPerson(view, who.X, who.Feet, who.Facing, 0, who.Looks, clarity);
+
+        void Box(int from, int up, int wide, int tall, Color ink) => _batch.Draw(_sheet.Texture, new Rectangle(back < 0 ? middle - from - wide : middle + from, ground + up, wide, tall), Sheet.White, ink * clarity);
+    }
+
+    public static Color VendorColour(VendorKind trade) => trade switch
+    {
+        VendorKind.Cryptographer => new Color(126, 92, 196),
+        VendorKind.Prospector => new Color(196, 142, 62),
+        VendorKind.Trapper => new Color(142, 92, 62),
+        VendorKind.Gardener => new Color(84, 148, 78),
+        _ => new Color(84, 142, 176),
+    };
 
     private readonly Dictionary<int, (double X, double At, bool Moving)> _steps = [];
 
@@ -478,11 +541,12 @@ internal sealed class Scene : IDisposable
     /// <summary>In squares.</summary>
     private static double TallOf(Sighting who) => who.IsBundle ? 1 : who.Kind is { } kind ? Sheet.Beast(kind, 0).Height / (double)U : Build.Person.Height;
 
-    private void DrawLabel(Sighting who, float clarity, View view, bool isTeammate)
+    private void DrawLabel(Sighting who, float clarity, View view, bool isTeammate, bool hasName)
     {
         var tall = who.Kind is { } kind ? Sheet.Beast(kind, 0).Height : Figure.Tall;
         var (x, y) = ((int)(who.X * U) - view.Corner.X, (int)(who.Feet * U) - view.Corner.Y - tall);
-        if (who.Kind is null) _pen.Centred(who.Name, x, y - 11, (isTeammate ? Pen.Good : Pen.Ink) * clarity, Pen.Small);
+        if (who.Kind is null && hasName) _pen.Centred(who.Name, x, y - (who.Vendor is null ? 11 : 19), (isTeammate ? Pen.Good : who.Vendor is null ? Pen.Ink : Pen.Lit) * clarity, Pen.Small);
+        if (who.Vendor is { } trade && hasName) _pen.Centred(Words.Of(trade), x, y - 11, Pen.Quiet * clarity, Pen.Small);
         if (who.Health is >= 1 or <= 0) return;
         _pen.Box(x - 9, y - 4, 18, 3, Color.Black * (0.6f * clarity));
         _pen.Box(x - 8, y - 3, (int)Math.Ceiling(16 * who.Health), 1, Pen.Bad * clarity);
@@ -544,4 +608,10 @@ internal sealed class Scene : IDisposable
         _batch.Draw(_sheet.Texture, new Vector2(x * U - view.Corner.X, row * U - view.Corner.Y), from, ink);
 
     private static Vector2 MiddleOf(View view, int x, int row) => new(x * U + U / 2 - view.Corner.X, row * U + U / 2 - view.Corner.Y);
+}
+
+file static class Sightings
+{
+    /// <summary>One of the players, and not a beast, a vendor or what somebody dropped.</summary>
+    public static bool IsPerson(this Sighting who) => who is { Kind: null, Vendor: null, IsBundle: false };
 }
