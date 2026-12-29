@@ -9,13 +9,13 @@ using Light = System.Numerics.Vector3;
 namespace Shadows.Game.Look;
 
 /// <summary>Draws whatever a trap is up to, and all that is in the air. A trap about to go off always shows it.</summary>
-internal sealed class Perils(SpriteBatch batch, Sheet sheet, Vision vision)
+internal sealed class Perils(SpriteBatch batch, Sheet sheet, Vision vision, Herds herds)
 {
     private const int U = Sheet.Unit;
     private static readonly Light Fire = new(1.5f, 0.78f, 0.3f);
     /// <summary>What a ghast gives off, and what it throws.</summary>
     public static readonly Light Cold = new(0.34f, 0.66f, 0.86f);
-    private static readonly Color Steel = new(206, 212, 224), Haft = new(156, 112, 70), Feather = new(226, 222, 210), Brass = new(240, 176, 96), Dust = new(176, 168, 156);
+    private static readonly Color Steel = new(206, 212, 224), Brass = new(240, 176, 96), Dust = new(176, 168, 156);
     private readonly List<(Snare What, int X, Tile Kind)> _snares = [];
 
     /// <summary>Finds which of the traps there are that can be seen from here.</summary>
@@ -87,9 +87,7 @@ internal sealed class Perils(SpriteBatch batch, Sheet sheet, Vision vision)
                     batch.Draw(sheet.Texture, at, Sheet.Boulder, Color.White * clarity, (float)flight.Row * 0.4f, new Vector2(U / 2f), 1.1f, SpriteEffects.None, 0);
                     break;
                 case MissileKind.Arrow:
-                    Stick(-10, 10, 1, Haft);
-                    Stick(-11, 3, 3, Feather);
-                    Stick(-1, 3, 2, Steel);
+                    herds.DrawArrow(at, way, Color.White * clarity);
                     break;
                 default:
                     Stick(-6, 6, 1, Steel);

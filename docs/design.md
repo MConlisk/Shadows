@@ -113,7 +113,7 @@ by side, and you walk from one into the next.
 
 A card is a dimension and the place in it where you stood when you snapped it, with a picture of what you saw. Hold one up and walk, and shadow takes you there.
 
-![Somebody's cards, fanned out: giant fungus in front, and the town, dunes, snowy hills and more places behind it](cards.png)
+![Somebody's cards, fanned out: a meadow in front, and four more places behind it](cards.png)
 
 - Whichever way you walk, every 3 columns turn some dial a click toward the card, where a dial held by itself takes 12. The furthest there is to go is 96 clicks, which is 288 columns. Dials that
   are right already are left alone, so nobody can overshoot, and turning back doesn't undo anything.
@@ -229,12 +229,17 @@ To look at it without playing for hours, start the game with `--darkness`.
 
 ## A clean screen
 
-What is on the screen over the world is as little as can be: the belt, a line about what has just happened, and health while there is something wrong with it. Esc opens a menu, and everything there is to
+What is on the screen over the world is as little as can be, and is said with a picture wherever one will do: the belt, a globe for health with a bar beside it for experience and one for load, and the keys that would do something
+here, drawn as keys. Whatever is picked up or made shows as a picture with a number. A line of words is left for what can't be drawn. Esc opens a menu, and everything there is to
 read is in that: jobs, everything that has been said, what the world is like, the keys. The panels that keys open can be reached from it as well.
 
-![The menu, open at the page where you tick what shows on the screen](menu.png)
+Someone new is shown four keys, for walking, jumping, digging and the menu, and each goes away once they have used it (`Lessons`). Nobody is given a page to read before they begin.
 
-**Each thing that can be on the screen has a box to tick.** They are in `Shown`, one line each, and the ones that are on to begin with in `Shows.Usual`. The profile keeps them by name, so there can be more of them at any time.
+The game starts over the whole screen, and F11 or `--window` puts it in a window. The world goes on in ticks, 60 a second, and is drawn as often as the screen can show it, with you and the view somewhere between the last two ticks.
+
+![The menu, open at the page where you choose what shows on the screen](menu.png)
+
+**Each thing that can be on the screen can be taken off it.** They are in `Shown`, one line each, and the ones that are on to begin with in `Shows.Usual`. The profile keeps them by name, so there can be more of them at any time.
 
 What somebody has in mind when they press Q or E shows as a small picture over their head for a moment, or for as long as they hold R. There are no words for it. That is as much of a hint as there is.
 
@@ -260,7 +265,7 @@ square can be seen in part, and edges are soft. It takes 2 to 3 ms.
 
 ### What you have seen
 
-![On the way down into a cave, with the trees outside blurred](fog.png)
+![On the way down into an old mine, with the room above blurred and grey](fog.png)
 
 Whatever is out of sight hangs in the fog as a dim, blurred picture of how you last saw it. It is a memory and not a view:
 
@@ -357,17 +362,15 @@ Someone new is asked two things before anything else: what they are, and how the
 
 ![Four classes to choose from, each shown as the person choosing would look](classes.png)
 
-**How you look is another combination.** Nine features, each one digit: skin, hair and its color, beard, headwear, clothes,
-and the colors of the clothes, their trim and your legs. That is almost a billion ways to look, in eight bytes. It changes
-nothing about what you can do, so you can change it as often as you like, and everyone sees it at once.
+**How you look is another combination.** Twelve features, each one digit: which of two figures you are, skin, ears, hair and its color, hat, top and trousers and their colors, and a cape. That is
+tens of billions of ways to look, in eight bytes. It changes nothing about what you can do, so you can change it as often as you like, and everyone sees it at once.
 
 ![Choosing how to look](creator.png)
 
-- The rules know only how many choices each feature has. `Figure`, in the game, keeps a few dozen small pictures and dyes
-  them, so a new hat is one more name and one more picture.
+- The rules know only how many choices each feature has. `Wardrobe`, in the game, puts the layers for them on top of each other and dyes them, so a new hat is one more name and one more layer.
 - Armor is drawn over all of it, in the color of its metal, so that you can see what you are up against.
-- The game remembers how you last chose to look, and starts from that in the next world. Whoever has never chosen wears a
-  hood and cloak, in colors worked out from their name.
+- The game remembers how you last chose to look, and starts from that in the next world. How whoever has never chosen
+  looks is worked out from their name, so it is the same on every screen.
 
 After that, K shows four attributes, and what each does for you now:
 
@@ -432,7 +435,7 @@ what the next level is for before paying for it.
 - A bench is upgraded where it stands, and keeps its level when it is dug up and moved.
 - You can work at someone else's bench, if they let you in, but not upgrade it on their land unless you are in their team.
 - Enhancing takes half as much again of the metal, and coal. Hide takes shell instead.
-- Hide and shell come from beasts: hide from tuskers and gloamhounds, shell from skitters and husks. Lampmoths leave a
+- Hide and shell come from beasts: hide from tuskers and gloamhounds, shell from snails and husks. Wisps and slimes leave a
   dust that makes better lamps, and skeletons leave bone. Plant fiber is in the grass: digging up turf that was always there gives one.
 
 **Each metal opens the next.** The pick decides how far down the list you can go:
@@ -503,7 +506,7 @@ Shift makes you run as well, so the first row shows whenever you do.
 
 Only builders can put these up. Anyone who may build on the land can use them once they are there.
 
-![A drawbridge on its way up, a windmill going round, an elevator, and the wire that joins it all](works.png)
+![A drawbridge on its way up, a windmill with a grinder, and the wire that joins them](works.png)
 
 **Wire joins everything.** It is laid with a wire cutter, which nobody but a builder can use, and it can be seen only while the cutter is in
 your hand: left click lays it, right click takes it up. It lies in front of whatever is on the wall, and runs through solid blocks too, so it can be hidden. Wire
@@ -555,7 +558,7 @@ after you have moved. The host only has to say when something sets off, stops or
 
 Lamps on a wire and elevators need power, and carts need coal. Drawbridges, gates and everything that spins need neither.
 
-![An elevator setting off, with a coal burner alight beside it](power.png)
+![Somebody on an elevator at the bottom of its shaft, with a coal burner alight beside it](power.png)
 
 | Makes power | How much | Where |
 |---|---|---|
@@ -707,7 +710,7 @@ A mine's track, buttons and cart are ordinary builder's parts. They are put ther
 
 ### The dead
 
-![A hall in a ruin with black along its ceiling, a ghast in the air and a skeleton swinging a sword at somebody](haunted.png)
+![A hall in a ruin with black along its ceiling, a ghast in the air, and two skeletons after somebody](haunted.png)
 
 Once the corruption does harm in the middle of a ruin, whoever died in there gets up to guard it. Fountains have two of them, shrines three, watchtowers four, mines nine and fortresses twelve. One in three is a ghast.
 
@@ -723,7 +726,7 @@ Once the corruption does harm in the middle of a ruin, whoever died in there get
 
 ## Bandits
 
-![A bandit running out of the gate of a hold](hold.png)
+![Somebody among the bandits of a hold and their chief](hold.png)
 
 They live in holds: two gate towers with archers on them, two yards, and a hall with the chief in it on top of a cellar full of chests. Stone and wood, so anybody can dig their way in. A quarter of shadow belongs to them, in patches four notches wide on every dial.
 In such a patch up to a third of the dimensions have a hold, wherever there is level ground for one, and hardly any outside them do. There is none less than 4 clicks from the town.
@@ -750,9 +753,9 @@ A place that had none may come to have some, as the corruption reaches a hold tw
 - **In a normal world** the claim stone protects everything as it always does. So all they can do is fight, and they give up after 75 seconds rather than 150.
 - The leader carries a sealed card of the way to their hold.
 
-![Three bandits running up a hill at somebody in the gate of their stronghold](raid.png)
+![Bandits running into somebody's stronghold, with an archer on the hill behind them](raid.png)
 
-![Five black, thorny bandits with green cracks in them running into somebody's stronghold](tainted.png)
+![Black, thorny bandits with green cracks in them running into somebody's stronghold](tainted.png)
 
 To look at either without looking for one, start the game with `--ruin fortress` (or `mine`, `watchtower`, `shrine`, `fountain`, `hold`) or with `--raided`. Add `--corrupted` to see what the darkness makes of it.
 
@@ -764,13 +767,14 @@ Where a beast lives depends on the country and the light:
 |---|---|---|
 | Tusker | open country and mountains, where the sun is up | charges in a straight line: step aside |
 | Gloamhound | out in the open, where it is down | fast, and leaps |
-| Lampmoth | woods, marshes and fungus woods | flies |
+| Wisp | woods, marshes and fungus woods | flies |
 | Husk | burnt land, crystals, or very deep | slow, and very hard to stop |
-| Skitter | caves, anywhere, and hot sand | small and quick |
+| Snail | caves, anywhere, and hot sand | small, and rolls when it is after you |
+| Slime | marshes, fungus woods and caves | hops |
 
 - They follow the first rule too: none appears where anyone is looking. They walk in from past the edge of sight.
 - They can't walk in shadow, so walking on through it is always a way out.
-- None starts on claimed land, and none sets foot in the town.
+- None starts on claimed land, and none sets foot in the town or comes within 80 squares of it. Somebody who has just started has nothing but bare hands, and has to be able to cut wood in peace. What the darkness has got into keeps to no such rule, and nor do bandits, but for the town itself.
 - They are stronger the further you are from town.
 - A kill counts for everyone who drew blood, and each of them gets what the beast leaves, and learns from it.
 
@@ -823,6 +827,20 @@ connection in a way that is no use on any other. A host's own key is remembered 
 with SSH.
 
 16 players wandering among 40 strongholds cost the host about 1 ms of each 16 ms tick.
+
+## Pictures
+
+Nothing in the land is drawn by code any more, except light, weather, water and the darkness. People, animals, ground, trees, houses, furniture and the boards that panels are made of come out of art packs: a set by GandalfHardcore, and
+Legacy Fantasy – High Forest by Anokolisa. They may be used in a game and changed to fit it, but not handed on by themselves. So neither they nor what is made of them is in the repository, and the game says so if it is built without them.
+
+`tools/Shadows.Art` reads the zip files as they came, cuts out what the game uses and packs it into three large pictures (`land`, `life` and `glass`), and one file of the layers that people are put together from (`people.bin`). Whatever
+the packs don't have is made there from what they do: a skeleton out of a person, a spear out of a stick, a snail that rolls out of one that crawls.
+
+- A square of land is 8 units, and there are 2 pixels to a unit, so 16 pixels to a square, as in the packs.
+- People are sheets of 80 by 64 cells: standing, walking, running, jumping, falling, striking and dying. Each layer of clothes is a sheet of the same shape. A guise, once put together, is kept for as long as it is on the screen.
+- Grass, leaves, rock and earth are gray in the big picture and take their color from the `Palette` of the dimension, which is what makes one land blue and the next one gold.
+- Ground is chosen by which of its eight neighbors are open, so edges and corners come out right whatever somebody digs.
+- Roofs are built in steps and drawn as slopes (`Roofs`).
 
 ## Size
 
@@ -878,7 +896,7 @@ These are placeholders until they are chosen properly:
 - **How bandits live.** That they have strongholds and raid, only from 0 or 1 click away, that they are harder once corrupted, that they look different then, and that those come from as far as 3 clicks away was chosen. How often they come and how many, that they come only while somebody is home, that they can't break in or steal in a normal world, that what
   they take is in their hold, that there are none near the town, that a hold falls with its chief, and every number are guesses.
 - **What kinds of country there are.** That each dimension has several and none has to have them all was chosen. Which ten, what each is like and which is whose opposite are guesses.
-- **What is on the screen.** That it is clean, that there is a menu, and that everything has a box to tick was chosen. Which are ticked to begin with is a guess.
+- **What is on the screen.** That it is clean, that there is a menu, that everything can be taken off, and that there is no more text than there has to be was chosen. Which things show to begin with is a guess.
 - **What each tick of each dial is.** That it is round, with the town on top and the darkness across from it, was chosen. Where each thing is most, and the colors, are guesses.
 - **How strong a claim is.** In hardcore, six times slower to dig. 24 squares each side, growing to 256. All guesses until people raid.
 - **What everything costs to make,** how much better each grade is, and what the metals after iron are. The order of the first four

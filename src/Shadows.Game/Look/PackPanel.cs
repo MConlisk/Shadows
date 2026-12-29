@@ -41,11 +41,11 @@ internal sealed class PackPanel(SpriteBatch batch, Sheet sheet, Pen pen) : IPane
     /// <summary>Hears how the belt is arranged now.</summary>
     public void Know(Belt belt) => _belt = belt;
 
-    public Sorting Step(Input input, View view, Journey journey)
+    public Sorting Step(Input input, Glass glass, Journey journey)
     {
-        var cells = Cells(view, journey);
+        var cells = Cells(glass, journey);
         _chosen = Math.Clamp(_chosen, 0, cells.Count - 1);
-        _mouse = view.PixelAt(input.Mouse);
+        _mouse = glass.PixelAt(input.Mouse);
         var under = cells.FindIndex(c => IsShown(c) && c.At.Contains(_mouse));
         if (input.MouseMoved || input.LeftClicked) _isByKeys = false;
         if (input.MouseMoved && under >= 0) _chosen = under;
@@ -89,24 +89,23 @@ internal sealed class PackPanel(SpriteBatch batch, Sheet sheet, Pen pen) : IPane
         Sorting LetGo()
         {
             if (under >= 0) return Settle(_lifted, cells[under].Place);
-            for (var n = 0; n < Belt.Across; n++) if (Hud.BeltCell(view, n).Contains(_mouse)) return Settle(_lifted, input.Row * Belt.Across + n);
-            if (!Frame(view).Contains(_mouse)) return PutDown(journey, _lifted, isAll ? int.MaxValue : Chest.Pile);
-            if (_mouse.X >= RestLeft(view) && _mouse.Y < Foot) return Settle(_lifted, null);
+            for (var n = 0; n < Belt.Across; n++) if (Hud.BeltCell(glass, n).Contains(_mouse)) return Settle(_lifted, input.Row * Belt.Across + n);
+            if (!Frame(glass).Contains(_mouse)) return PutDown(journey, _lifted, isAll ? int.MaxValue : Chest.Pile);
+            if (_mouse.X >= RestLeft(glass) && _mouse.Y < Foot) return Settle(_lifted, null);
             // Between one place and the next it goes back to where it was.
             _lifted = default;
             return default;
         }
     }
 
-    public void Draw(Journey journey, View view, in Palette p)
+    public void Draw(Journey journey, Glass glass, in Palette p)
     {
-        var (frame, left) = (Frame(view), Left(view));
-        pen.Box(frame.X, frame.Y, frame.Width, frame.Height, Pen.Panel * 0.92f);
-        pen.Box(frame.X, frame.Y, frame.Width, 1, Pen.Lit * 0.6f);
+        var (frame, left) = (Frame(glass), Left(glass));
+        pen.Board(frame);
         _rows.DrawHead(journey, left, First);
-        pen.Text("everything else", RestLeft(view), First - PackRows.Head, Pen.Quiet);
-        var cells = Cells(view, journey);
-        for (var row = 0; row < Belt.Rows; row++) pen.Text(Words.KeyFor(row), left, PlaceAt(view, row * Belt.Across).Y + 3, Pen.Quiet, Pen.Small);
+        pen.Text("the rest", RestLeft(glass), First - PackRows.Head, Pen.Quiet);
+        var cells = Cells(glass, journey);
+        for (var row = 0; row < Belt.Rows; row++) pen.Text(Words.KeyFor(row), left, PlaceAt(glass, row * Belt.Across).Y + 3, Pen.Quiet, Pen.Small);
         for (var n = 0; n < cells.Count; n++)
         {
             var (item, count, place, at) = cells[n];
@@ -132,9 +131,8 @@ internal sealed class PackPanel(SpriteBatch batch, Sheet sheet, Pen pen) : IPane
             pen.Text(weight, left, y + Line, Pen.Quiet);
             if (Grades.ToUse(about.Item) is var (kind, least)) pen.Text(Words.ToUse(kind, least), left + pen.Width(weight) + 14, y + Line, journey.Character.CanUse(about.Item) ? Pen.Good : Pen.Bad);
         }
-        else pen.Text(about.Place is null ? "Anything put here is off your belt, and still in your pack." : "An empty place is for empty hands, which dig with the best tool you have.", left, y, Pen.Quiet);
-        pen.Text("Drag a thing where you want it, or point at it and press its number.", left, y + 2 * Line, Pen.Quiet);
-        pen.Text("Drag it out of here to put it down. Right click: one. Shift: all", left, y + 3 * Line, Pen.Quiet);
+        var hint = pen.Hint(Pen.LeftButton, "drag: move, or out of here to put down", left, y + 2 * Line + 4, Pen.Quiet);
+        pen.Hint(Pen.RightButton, "put one down", left + hint + 14, y + 2 * Line + 4, Pen.Quiet);
         if (!isLifted) return;
         var (x, up) = _isByKeys && _chosen < cells.Count ? (cells[_chosen].At.X + 7, cells[_chosen].At.Y - 5) : (_mouse.X - Icons.Size / 2, _mouse.Y - Icons.Size / 2);
         Icons.Draw(batch, sheet, _lifted, x, up, p);
@@ -154,19 +152,19 @@ internal sealed class PackPanel(SpriteBatch batch, Sheet sheet, Pen pen) : IPane
         return item.IsNothing || item == Tile.ClaimStone ? default : journey.Has(item) == 0 ? Settle(item, null) : new Sorting(item, Math.Min(most, journey.Has(item)), null);
     }
 
-    private static Rectangle Frame(View view) => new((view.Size.X - PackRows.Wide) / 2, Top, PackRows.Wide, Foot + 4 * Line + 5 - Top);
+    private static Rectangle Frame(Glass glass) => new((glass.Size.X - PackRows.Wide) / 2, Top, PackRows.Wide, Foot + 3 * Line + 11 - Top);
 
-    private static int Left(View view) => Frame(view).X + PackRows.Edge;
+    private static int Left(Glass glass) => Frame(glass).X + PackRows.Edge;
 
-    private static int RestLeft(View view) => Frame(view).Right - PackRows.Edge - RestAcross * Grid.Cell + 2;
+    private static int RestLeft(Glass glass) => Frame(glass).Right - PackRows.Edge - RestAcross * Grid.Cell + 2;
 
     /// <summary>The row that is in reach without any key stands a little apart, as the last of them.</summary>
-    private static Rectangle PlaceAt(View view, int place) =>
-        Grid.Place(Left(view) + Labels, First + (place / Belt.Across == Belt.UsualRow ? Gap : 0), place % Belt.Across, place / Belt.Across);
+    private static Rectangle PlaceAt(Glass glass, int place) =>
+        Grid.Place(Left(glass) + Labels, First + (place / Belt.Across == Belt.UsualRow ? Gap : 0), place % Belt.Across, place / Belt.Across);
 
     private bool IsShown(Cell cell) => cell.Place is not null || _rows.IsShown(cell.At, First);
 
-    private List<Cell> Cells(View view, Journey journey)
+    private List<Cell> Cells(Glass glass, Journey journey)
     {
         List<(Item, int)> rest = [.. journey.Pack.List.Where(h => _belt.PlaceOf(h.Item) is null)];
         if (journey.Has(Tile.ClaimStone) > 0 && _belt.PlaceOf(Tile.ClaimStone) is null) rest.Add((Tile.ClaimStone, 1));
@@ -175,8 +173,8 @@ internal sealed class PackPanel(SpriteBatch batch, Sheet sheet, Pen pen) : IPane
         _rows.Settle(rest.Count);
         return
         [
-            .. Enumerable.Range(0, Belt.Places).Select(n => new Cell(_belt[n], journey.Has(_belt[n]), n, PlaceAt(view, n))),
-            .. _rows.Things(rest, RestLeft(view), First).Select(t => new Cell(t.Item, t.Count, null, t.Place)),
+            .. Enumerable.Range(0, Belt.Places).Select(n => new Cell(_belt[n], journey.Has(_belt[n]), n, PlaceAt(glass, n))),
+            .. _rows.Things(rest, RestLeft(glass), First).Select(t => new Cell(t.Item, t.Count, null, t.Place)),
         ];
     }
 }

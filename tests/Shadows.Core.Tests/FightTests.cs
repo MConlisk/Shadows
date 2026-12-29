@@ -29,16 +29,16 @@ public class FightTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Beasts_never_set_foot_in_the_town_or_start_on_claimed_land()
+    public void Beasts_keep_well_away_from_the_town_and_never_start_on_claimed_land()
     {
         var realm = new Realm(random: new Random(3));
         var t = Any.Enter(realm, "ash");
-        var town = realm.Town;
-        realm.Claims.Place("birch", Town.Dimension, town.West - 60, 300);
-        for (var n = 0; n < 60 * 90; n++)
+        var (town, came) = (realm.Town, false);
+        realm.Claims.Place("birch", Town.Dimension, town.West - Town.Outskirts - 60, 300);
+        for (var n = 0; n < 60 * 120; n++)
         {
             // Out of the gate and back in, leading them on.
-            var goal = n / 900 % 2 == 0 ? town.West - 25 : town.West + 30;
+            var goal = n / 1500 % 2 == 0 ? town.West - Town.Outskirts - 25 : town.West + 30;
             realm.Act(t, new Intent { Walk = Math.Clamp((float)(goal - t.Journey.Body.X), -1, 1), Run = true, Jump = t.Journey.Body.SpeedX == 0 && n % 30 < 14 });
             var before = realm.Beasts.Select(b => b.Id).ToHashSet();
             realm.Step();
@@ -46,10 +46,12 @@ public class FightTests(ITestOutputHelper output)
             {
                 // Nobody minds a mouse.
                 if (beast.Kind.IsSmall()) continue;
-                Assert.False(town.Covers(beast.Dimension, beast.Body.Column), $"a {beast.Kind} is {beast.Body.Column - town.West} squares into town");
+                Assert.False(town.Keeps(beast.Dimension, beast.Body.Column), $"a {beast.Kind} is {beast.Body.Column - town.West + Town.Outskirts} squares too close");
+                came = true;
                 if (!before.Contains(beast.Id)) Assert.Null(realm.Claims.At(beast.Dimension, beast.Body.Column));
             }
         }
+        Assert.True(came, "none came at all");
     }
 
     [Fact]
@@ -68,6 +70,36 @@ public class FightTests(ITestOutputHelper output)
                     Assert.False(realm.Lands.At(b.Dimension, b.Body.Column)[(int)(b.Body.Feet - 0.5)].IsSolid(), $"a {b.Kind} is in a wall");
             }
         }, iter: 25);
+
+    [Fact]
+    public void A_slime_gets_about_by_hopping_and_a_snail_never_leaves_the_ground_to_do_it()
+    {
+        foreach (var (kind, hops) in new[] { (BeastKind.Slime, true), (BeastKind.Snail, false) })
+        {
+            var realm = Any.NewRealm();
+            var t = Any.Enter(realm, "ash");
+            // Too far off to be after anybody. What is hunting jumps, whatever it is.
+            var beast = realm.Loose(kind, Any.Middle, t.Journey.Body.X + 42, realm.Lands.At(Any.Middle, t.Journey.Body.Column + 42).Surface - 1);
+            var (ticks, aloft) = (0, 0);
+            for (var n = 0; n < 60 * 12 && realm.Beasts.Any(b => b.Id == beast.Id); n++)
+            {
+                realm.Act(t, new Intent());
+                realm.Step();
+                // The first second goes on coming down to the ground.
+                if (n < 60) continue;
+                (ticks, aloft) = (ticks + 1, aloft + (beast.Body.Grounded ? 0 : 1));
+            }
+            output.WriteLine($"a {kind} was off the ground {aloft} ticks out of {ticks}");
+            Assert.True(ticks > 300, "it was gone before there was anything to see");
+            if (hops) Assert.True(aloft > ticks / 4);
+            else Assert.True(aloft < ticks / 4);
+        }
+    }
+
+    [Fact]
+    public void Slimes_live_in_the_wet_and_below_ground_and_nowhere_else() =>
+        Gen.Select(Any.Id, Gen.Enum<Biome>(), Gen.Int[0, 300]).Sample((id, biome, depth) =>
+            Assert.Equal(depth >= Bestiary.Below || biome is Biome.Marsh or Biome.Glowcaps, Bestiary.LivingIn(id, biome, depth).Contains(BeastKind.Slime)));
 
     [Fact]
     public void Whoever_falls_lies_still_then_wakes_whole_in_the_town_or_at_their_stone()

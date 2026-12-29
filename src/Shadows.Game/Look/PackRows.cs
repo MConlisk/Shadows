@@ -33,8 +33,8 @@ internal sealed class PackRows(SpriteBatch batch, Sheet sheet, Pen pen, int show
     public void DrawHead(Journey journey, int left, int top)
     {
         var (pack, most) = (journey.Pack, journey.Character.Carries);
-        pen.Text("you carry", left, top - Head, Pen.Quiet);
-        pen.Text(Words.Load(pack.Weight, most), left + pen.Width("you carry "), top - Head, pack.Weight >= most ? Pen.Bad : Pen.Ink);
+        pen.Text("load", left, top - Head, Pen.Quiet);
+        pen.Text(Words.Load(pack.Weight, most), left + pen.Width("load "), top - Head, pack.Weight >= most ? Pen.Bad : Pen.Ink);
         var right = left + Wide - 2 * Edge;
         if (Rows > shown) pen.Text("more: arrow keys", right - pen.Width("more: arrow keys"), top - Head, Pen.Quiet);
     }

@@ -28,16 +28,16 @@ internal sealed class ChestPanel(SpriteBatch batch, Sheet sheet, Pen pen)
     private (bool IsStored, int Place) _chosen;
     private (StoreKind Kind, int X, int Row) _about;
 
-    public Haul? Step(Input input, View view, Journey journey, Chest chest)
+    public Haul? Step(Input input, Glass glass, Journey journey, Chest chest)
     {
-        var all = Things(view, journey, chest);
+        var all = Things(glass, journey, chest);
         if (_about != (chest.Kind, chest.X, chest.Row))
         {
             _about = (chest.Kind, chest.X, chest.Row);
             // To begin with, the first thing that would go in.
             if (all.Find(t => !t.IsStored && chest.Takes(t.Item)) is { Count: > 0 } first) Choose(all, first);
         }
-        var mouse = view.PixelAt(input.Mouse);
+        var mouse = glass.PixelAt(input.Mouse);
         var under = all.Where(t => IsShown(t) && t.Place.Contains(mouse)).Cast<Thing?>().FirstOrDefault();
         if (input.MouseMoved && under is { } pointed) Choose(all, pointed);
         if (Chosen(all) is not { } chosen) return null;
@@ -56,21 +56,20 @@ internal sealed class ChestPanel(SpriteBatch batch, Sheet sheet, Pen pen)
         return new Haul(thing.Item, input.Down(Keys.LeftShift, Keys.RightShift) ? most : Math.Min(thing.Count, Chest.Pile), thing.IsStored);
     }
 
-    public void Draw(Journey journey, View view, Chest chest, Mode mode, in Palette p)
+    public void Draw(Journey journey, Glass glass, Chest chest, Mode mode, in Palette p)
     {
-        var left = (view.Size.X - Wide) / 2;
-        var all = Things(view, journey, chest);
+        var left = (glass.Size.X - Wide) / 2;
+        var all = Things(glass, journey, chest);
         var foot = PackTop + _rows.Tall + 4;
-        pen.Box(left, Top, Wide, foot + 2 * Line + 5 - Top, Pen.Panel * 0.92f);
-        pen.Box(left, Top, Wide, 1, Pen.Lit * 0.6f);
+        pen.Board(new Rectangle(left, Top, Wide, foot + 2 * Line + 9 - Top));
         pen.Text(Words.Of(chest), left + Edge, Top + 5, Pen.Lit);
-        var used = $"{chest.PlacesUsed} of {chest.Places} places full";
+        var used = $"{chest.PlacesUsed}/{chest.Places}";
         pen.Text(used, left + Wide - Edge - pen.Width(used), Top + 5, chest.PlacesUsed == chest.Places ? Pen.Bad : Pen.Ink);
         _rows.DrawHead(journey, left + Edge, PackTop);
         if (journey.Pack.Counts.Count == 0) pen.Text("nothing", left + Edge, PackTop + 2, Pen.Quiet);
 
-        for (var n = 0; n < chest.Places; n++) Grid.DrawCell(pen, ChestPlace(view, chest, n));
-        if (Words.Doing(chest, journey) is var (doing, isDoing)) pen.Centred(doing, view.Size.X / 2, ChestTop + Grid.Cell + 3, isDoing ? Pen.Good : Pen.Quiet);
+        for (var n = 0; n < chest.Places; n++) Grid.DrawCell(pen, ChestPlace(glass, chest, n));
+        if (Words.Doing(chest, journey) is var (doing, isDoing)) pen.Centred(doing, glass.Size.X / 2, ChestTop + Grid.Cell + 3, isDoing ? Pen.Good : Pen.Quiet);
         var chosen = Chosen(all);
         foreach (var thing in all.Where(IsShown))
         {
@@ -84,10 +83,15 @@ internal sealed class ChestPanel(SpriteBatch batch, Sheet sheet, Pen pen)
             var isWrong = !about.IsStored && !chest.Takes(about.Item);
             var isFull = !isWrong && (about.IsStored ? journey.RoomFor(about.Item) == 0 : chest.RoomFor(about.Item) == 0);
             pen.Text(Words.Of(about.Item), left + Edge, foot, Pen.Lit);
-            var note = isWrong ? Words.Refuses(chest.Kind) : isFull ? about.IsStored ? "You can't carry any more." : "There is no more room for it." : $"Click or Enter: {(about.IsStored ? "take" : "put in")} {(about.Count > 1 ? "a pile" : "it")}. Right click: one. Shift: all";
-            pen.Text(note, left + Wide - Edge - pen.Width(note), foot, isFull ? Pen.Bad : Pen.Quiet);
+            if ((isWrong ? Words.Refuses(chest.Kind) : isFull ? about.IsStored ? "You can't carry any more." : "It is full." : null) is { } note) pen.Text(note, left + Wide - Edge - pen.Width(note), foot, isFull ? Pen.Bad : Pen.Quiet);
+            else
+            {
+                (string Keys, string Does)[] ways = [(Pen.LeftButton, about.IsStored ? "take" : "put in"), (Pen.RightButton, "one"), ("Shift", "all")];
+                var x = left + Wide - Edge + 12;
+                foreach (var (keys, does) in ways.Reverse()) pen.Hint(keys, does, x -= pen.HintWidth(keys, does) + 12, foot + 1, Pen.Quiet);
+            }
         }
-        pen.Text(Words.Keeping(journey.LandOf(chest), mode, journey.Team.Count > 0), left + Edge, foot + Line, Pen.Quiet);
+        pen.Text(Words.Keeping(journey.LandOf(chest), mode, journey.Team.Count > 0), left + Edge, foot + Line + 1, Pen.Quiet);
     }
 
     private Thing? Chosen(List<Thing> all)
@@ -100,22 +104,22 @@ internal sealed class ChestPanel(SpriteBatch batch, Sheet sheet, Pen pen)
 
     private void Choose(List<Thing> all, Thing thing) => _chosen = (thing.IsStored, all.Where(t => t.IsStored == thing.IsStored).ToList().IndexOf(thing));
 
-    private List<Thing> Things(View view, Journey journey, Chest chest)
+    private List<Thing> Things(Glass glass, Journey journey, Chest chest)
     {
         var pack = journey.Pack.List;
         _rows.Settle(pack.Count);
         return
         [
-            .. chest.Piles.Select((pile, n) => new Thing(pile.Item, pile.Count, true, ChestPlace(view, chest, n))),
-            .. _rows.Things(pack, (view.Size.X - Wide) / 2 + Edge, PackTop).Select(held => new Thing(held.Item, held.Count, false, held.Place)),
+            .. chest.Piles.Select((pile, n) => new Thing(pile.Item, pile.Count, true, ChestPlace(glass, chest, n))),
+            .. _rows.Things(pack, (glass.Size.X - Wide) / 2 + Edge, PackTop).Select(held => new Thing(held.Item, held.Count, false, held.Place)),
         ];
     }
 
     /// <summary>Two chests side by side are drawn as wide as two, and one as wide as one.</summary>
-    private static Rectangle ChestPlace(View view, Chest chest, int n)
+    private static Rectangle ChestPlace(Glass glass, Chest chest, int n)
     {
         var wide = chest.Places <= OneRow ? chest.Places : chest.Places / Down;
-        return Grid.Place((view.Size.X - wide * Grid.Cell + 2) / 2, ChestTop, n % wide, n / wide);
+        return Grid.Place((glass.Size.X - wide * Grid.Cell + 2) / 2, ChestTop, n % wide, n / wide);
     }
 
     private bool IsShown(Thing thing) => thing.IsStored || _rows.IsShown(thing.Place, PackTop);

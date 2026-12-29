@@ -11,7 +11,7 @@ namespace Shadows.Game.Look;
 /// What hangs over whatever can't be made out, because something is in the way or it is too dark: a dim and fuzzy picture of
 /// how it was when it last could be. No beast or person is ever in it, and nothing done there since.
 /// </summary>
-internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet, Blocks blocks, Vision vision, Lighting lighting) : IDisposable
+internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet, Art art, Blocks blocks, Vision vision, Lighting lighting) : IDisposable
 {
     private const int U = Sheet.Unit;
     /// <summary>Darker than this and nothing can be made out, and brighter than this and everything can.</summary>
@@ -69,6 +69,8 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
         }
     }
 
+    private static bool IsOut(Column column, int row) => row < column.Surface && !column.IsIndoors(row) && !column.FittingAt(row).HasWall && !column[row].IsSolid();
+
     private bool IsPlain(int x, int row) => vision.Reaches(x, row) && lighting[x, row] >= Plain;
 
     /// <summary>Paints whatever is remembered of the squares that can't be made out. Leaves nothing set to draw on.</summary>
@@ -79,12 +81,13 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
         Prepare(at);
         for (var cx = 0; cx < at.Width; cx++)
         {
-            var id = journey.Curtain.At(at.X + cx);
+            var (id, column) = (journey.Curtain.At(at.X + cx), journey.ColumnAt(at.X + cx));
             for (var cy = 0; cy < at.Height; cy++)
             {
                 var (x, row) = (at.X + cx, at.Y + cy);
                 var lit = Math.Clamp((lighting[x, row] - Black) / (Clear - Black), 0, 1);
-                (_need[cy * at.Width + cx], _seen[cy * at.Width + cx]) = (1 - vision[x, row] * lit, seen[id, x, row]);
+                // The shape of the land can be seen from anywhere, so nobody has to remember that.
+                (_need[cy * at.Width + cx], _seen[cy * at.Width + cx]) = (IsOut(column, row) ? 0 : 1 - vision[x, row] * lit, seen[id, x, row]);
             }
         }
         for (var cx = 0; cx < at.Width; cx++)
@@ -104,9 +107,9 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
             var p = paletteAt(at.X + cx);
             var skyGone = skyGoneAt(at.X + cx);
             for (var cy = 0; cy < at.Height; cy++)
-                if (_seen[cy * at.Width + cx] is { IsSeen: true } glimpse && IsNeeded(at, cx, cy)) Draw(glimpse, at, at.X + cx, at.Y + cy, journey.ColumnAt(at.X + cx).TreeKind, p, skyGone);
+                if (_seen[cy * at.Width + cx] is { IsSeen: true } glimpse && IsNeeded(at, cx, cy)) Draw(glimpse, at, at.X + cx, at.Y + cy, p, skyGone);
         }
-        // Leaves, engines and benches are bigger than their squares, so whatever is around them has to be there first.
+        // Engines and benches are bigger than their squares, so whatever is around them has to be there first.
         foreach (var (x, row, what) in _over) DrawOver(what, at, x, row, paletteAt(x));
         batch.End();
         batch.Begin(SpriteSortMode.Deferred, Mask, SamplerState.LinearClamp);
@@ -170,16 +173,14 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
         batch.End();
     }
 
-    /// <param name="kind">What grows in that column, if anything does.</param>
-    private void Draw(Glimpse what, Rectangle at, int x, int row, byte kind, in Palette p, float skyGone)
+    private void Draw(Glimpse what, Rectangle at, int x, int row, in Palette p, float skyGone)
     {
         var (px, py) = ((x - at.X) * U, (row - at.Y) * U);
-        var roll = Noise.Hash(9, Land.Around(x), row);
         var isOpen = !what.Tile.IsSolid();
         if (isOpen || what.Tile is Tile.Glass or Tile.Door)
         {
-            if (what.IsIndoors || what.Fitting.HasWall) Put(Sheet.Planks(x + row / 3), Scene.BoardsOf(what.IsIndoors));
-            else if (what.IsUnder) Put(Sheet.Rock(roll), Blocks.Dim(p.Earth, 0.52f));
+            if (what.IsIndoors || what.Fitting.HasWall) Lay(art.Wall(what.IsIndoors ? "wall/inner" : "wall/boards", x, row), Scene.BoardsOf(what.IsIndoors));
+            else if (what.IsUnder) Lay(art.Back(x, row), Blocks.Dim(p.Earth, 0.56f));
             else batch.Draw(sheet.Texture, new Rectangle(px, py, U, U), Sheet.White, Color.Lerp(Color.Lerp(p.SkyTop, p.SkyLow, Math.Clamp((row - 300) / 84f, 0, 1)), Overcast, skyGone));
         }
         if (what.Fitting.Part is var part && part != Part.None)
@@ -194,24 +195,21 @@ internal sealed class Fog(GraphicsDevice device, SpriteBatch batch, Sheet sheet,
             case Tile.Air: break;
             case Tile.Water: batch.Draw(sheet.Texture, new Rectangle(px, py, U, U), Sheet.White, p.Water * 0.72f); break;
             case Tile.Trunk:
-                blocks.DrawTrunk(kind, roll, new Vector2(px, py));
-                if (what.Tree is not null) _over.Add((x, row, what));
+                blocks.DrawPost(row, new Vector2(px, py), Color.White);
                 break;
-            case Tile.ClaimStone: Put(Sheet.ClaimStone, Color.White); break;
-            case Tile.Bedrock: Put(Sheet.Bedrock(roll), Color.White); break;
             default:
                 if (what.Tile.IsBench()) _over.Add((x, row, what));
-                else blocks.Draw(what.Tile, roll, x, p, new Vector2(px + U / 2, py + U / 2), new Pose { IsOther = what.Tile == Tile.Lamp && !what.IsLit });
+                else blocks.Draw(what.Tile, x, row, p, new Vector2(px + U / 2, py + U / 2), new Pose { IsOther = what.Tile == Tile.Lamp && !what.IsLit });
                 break;
         }
 
         void Put(Rectangle from, Color ink) => batch.Draw(sheet.Texture, new Vector2(px, py), from, ink);
+        void Lay(Rectangle from, Color ink) => batch.Draw(art.Texture, new Vector2(px, py), from, ink, 0, Vector2.Zero, Art.Scale, SpriteEffects.None, 0);
     }
 
     private void DrawOver(Glimpse what, Rectangle at, int x, int row, in Palette p)
     {
-        if (what.Tree is { } kind) blocks.DrawCrown(kind, x, row, p, new Point(at.X * U, at.Y * U));
-        else if (what.Tile.IsBench()) blocks.Draw(what.Tile, 0, 0, p, new Vector2((x - at.X) * U + U / 2, (row - at.Y) * U + U / 2), new Pose());
+        if (what.Tile.IsBench()) blocks.Draw(what.Tile, x, row, p, new Vector2((x - at.X) * U + U / 2, (row - at.Y) * U + U / 2), new Pose());
         else Icons.DrawEngine(batch, sheet, what.Fitting.Part, new Vector2((x - at.X) * U - U / 2, (row - at.Y) * U - U), 0);
     }
 }

@@ -45,13 +45,13 @@ internal sealed class DeckPanel(Pen pen, Sheet sheet, Cards cards) : IPanel
     private Shown[] All(Journey journey) =>
         [.. journey.Deck.All.Select(c => new Shown(c, null, "")), .. journey.Pack.Counts.Keys.Where(i => _sealed[i] is not null).OrderBy(i => i.AsSealed).Select(i => new Shown(_sealed[i]!.Card, i, _sealed[i]!.Maker))];
 
-    public CardChoice Step(Input input, View view, Journey journey)
+    public CardChoice Step(Input input, Glass glass, Journey journey)
     {
         var all = All(journey);
         var last = all.Length - 1;
         _front = Math.Min(_front, last);
         // The nearest to the middle is over the rest.
-        var under = Enumerable.Range(0, last + 1).OrderBy(n => Math.Abs(n - _at)).Cast<int?>().FirstOrDefault(n => IsOver(view, n!.Value, view.PixelAt(input.Mouse)));
+        var under = Enumerable.Range(0, last + 1).OrderBy(n => Math.Abs(n - _at)).Cast<int?>().FirstOrDefault(n => IsOver(glass, n!.Value, glass.PixelAt(input.Mouse)));
         var way = (input.Tapped(Keys.E) || input.Tapped(Keys.Right) || input.Wheel < 0 ? 1 : 0) - (input.Tapped(Keys.Q) || input.Tapped(Keys.Left) || input.Wheel > 0 ? 1 : 0);
         var (held, wasFront) = ((int?)null, _front);
         if (way != 0) _front = Math.Clamp(_front + way, 0, last);
@@ -77,15 +77,15 @@ internal sealed class DeckPanel(Pen pen, Sheet sheet, Cards cards) : IPanel
         return new(Discard: _front);
     }
 
-    public void Draw(Journey journey, View view, in Palette p)
+    public void Draw(Journey journey, Glass glass, in Palette p)
     {
         if (_nameOf is not { } nameOf) return;
-        var (all, middle) = (All(journey), view.Size.X / 2);
+        var (all, middle) = (All(journey), glass.Size.X / 2);
         cards.Smoothly(() =>
         {
             foreach (var n in Enumerable.Range(0, all.Length).OrderByDescending(n => Math.Abs(n - _at)))
             {
-                var (where, scale, tilt) = PlaceOf(view, n);
+                var (where, scale, tilt) = PlaceOf(glass, n);
                 var ink = Color.Lerp(Color.White, new Color(118, 114, 134), (float)Math.Min(1, Math.Abs(n - _at)) * 0.7f);
                 cards.Draw(all[n].Card, where, scale, tilt, ink);
                 if (all[n].Sealed is null) continue;
@@ -99,31 +99,35 @@ internal sealed class DeckPanel(Pen pen, Sheet sheet, Cards cards) : IPanel
         if (Math.Abs(_front - _at) < 0.04)
         {
             var isGoing = _parting == _front;
-            cards.Write(isGoing ? "Again: throw it away" : nameOf(front.Card), front.Sealed is null ? Words.Whereabouts(front.Card.Dimension) : $"sealed, from {front.Maker}", PlaceOf(view, _front).Where, isGoing);
+            cards.Write(isGoing ? "Again: throw it away" : nameOf(front.Card), front.Sealed is null ? Words.Whereabouts(front.Card.Dimension) : $"sealed, from {front.Maker}", PlaceOf(glass, _front).Where, isGoing);
         }
         var under = Down + Cards.Tall / 2 + 8;
         var isSealed = front.Sealed is not null;
-        var how = $"Q E  flip through them      {(!isSealed ? "Enter or click  hold it up" : journey.Deck.IsFull ? "no room for it in your deck" : "Enter or click  put it in your deck")}";
-        var also = $"{journey.Deck.All.Count} of {Deck.Most}      {(journey.Deck.IsFull ? "no room for more" : "N  make one of this place")}{(_front == 0 ? "" : isSealed ? "      Delete  lay it down" : "      Delete  throw it away")}";
-        var wide = Math.Max(pen.Width(how), pen.Width(also)) + 24;
-        pen.Box(middle - wide / 2, under, wide, 34, Pen.Panel * 0.84f);
-        pen.Centred(how, middle, under + 1, Pen.Ink);
-        pen.Centred(also, middle, under + 17, Pen.Quiet);
+        List<(string, string)> ways = [("Q E", "flip")];
+        if (!isSealed) ways.Add(("Enter", "hold it up"));
+        else if (!journey.Deck.IsFull) ways.Add(("Enter", "put it in your deck"));
+        if (!journey.Deck.IsFull) ways.Add(("N", "make a card"));
+        if (_front != 0) ways.Add(("Del", isSealed ? "lay it down" : "throw it away"));
+        var count = $"{journey.Deck.All.Count}/{Deck.Most}";
+        var wide = ways.Sum(w => pen.HintWidth(w.Item1, w.Item2) + 14) + 10 + pen.Width(count) + 8;
+        pen.Board(new Rectangle(middle - wide / 2, under, wide, 26));
+        pen.Hints(ways, middle - (pen.Width(count) + 8) / 2, under + 6, Pen.Ink);
+        pen.Text(count, middle + wide / 2 - pen.Width(count) - 10, under + 5, Pen.Quiet);
     }
 
     /// <summary>Where a card is in the fan. The further from the front, the smaller it is and the more it leans, and the closer they lie together.</summary>
-    private (Vector2 Where, float Scale, float Tilt) PlaceOf(View view, int n)
+    private (Vector2 Where, float Scale, float Tilt) PlaceOf(Glass glass, int n)
     {
         var (off, side) = (Math.Abs(n - _at), Math.Sign(n - _at));
         var rise = (1 - _out) * 170;
-        var where = new Vector2((float)(view.Size.X / 2 + side * (1 - Math.Exp(-off * 0.55)) * 236 * _out), (float)(Down + (1 - Math.Exp(-off * 0.3)) * 44 + rise));
-        if (off < 0.04) where = new Vector2(view.Size.X / 2, (int)where.Y);
+        var where = new Vector2((float)(glass.Size.X / 2 + side * (1 - Math.Exp(-off * 0.55)) * 236 * _out), (float)(Down + (1 - Math.Exp(-off * 0.3)) * 44 + rise));
+        if (off < 0.04) where = new Vector2(glass.Size.X / 2, (int)where.Y);
         return (where, (float)(0.56 + 0.44 * Math.Exp(-off * 1.1)), (float)(side * 0.42 * (1 - Math.Exp(-off * 0.4)) * _out));
     }
 
-    private bool IsOver(View view, int n, Point at)
+    private bool IsOver(Glass glass, int n, Point at)
     {
-        var (where, scale, tilt) = PlaceOf(view, n);
+        var (where, scale, tilt) = PlaceOf(glass, n);
         var off = Vector2.Transform(at.ToVector2() - where, Matrix.CreateRotationZ(-tilt)) / scale;
         return Math.Abs(off.X) <= Cards.Wide / 2f && Math.Abs(off.Y) <= Cards.Tall / 2f;
     }

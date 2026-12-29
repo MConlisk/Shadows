@@ -10,7 +10,7 @@ public static class SavedRealm
     /// <summary>"SHW". The byte after it is the version.</summary>
     private const uint Mark = 0x574853;
     /// <summary>Goes up whenever what a save holds changes. No other version is read: see rule 1 in CLAUDE.md.</summary>
-    private const uint Version = 66;
+    private const uint Version = 67;
     private const int Most = 1 << 24;
 
     public static void Write(Stream to, Realm realm)

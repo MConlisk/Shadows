@@ -7,7 +7,7 @@ public enum Good : byte
 {
     Hide,
     Shell,
-    /// <summary>From the wings of a lampmoth. It goes on glowing.</summary>
+    /// <summary>What a wisp leaves. It goes on glowing.</summary>
     Dust,
     /// <summary>Tough stems, from wherever grass is dug up. Copper is wound round them to make wire.</summary>
     Fiber,

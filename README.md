@@ -19,7 +19,7 @@ time, from soot and cracks to a cave to a mound, but you can have it back just a
 
 Snap a place, and it turns into a card for your deck. Everyone starts with one of the town:
 
-![Somebody's cards, fanned out: giant fungus in front, and the town, dunes, snowy hills and more places behind it](docs/cards.png)
+![Somebody's cards, fanned out: a meadow in front, and four more places behind it](docs/cards.png)
 
 Hold a card up and walk, left or right, and shadow brings you to the place on it:
 
@@ -36,7 +36,7 @@ You see only what your character can see. Walls, hills and shut doors hide what 
 
 Whatever you have seen stays in the fog as a blurred picture of how it was, until you see it again:
 
-![On the way down into a cave, with the trees outside blurred](docs/fog.png)
+![On the way down into an old mine, with the room above blurred and grey](docs/fog.png)
 
 People were out there before you, and left ruins: a dry fountain, a watchtower, a fortress that goes down floor below floor. Nothing breaks their walls, so there is no way in but the door. The
 traps still work, and nobody has been to the chests yet:
@@ -49,15 +49,15 @@ In an old mine the cart still runs, a very long way down, to whatever they were 
 
 Once the darkness has got to a ruin, whoever died in there gets up to guard it: skeletons with old swords, and ghasts that come through the walls:
 
-![A hall in a ruin with black along its ceiling, a ghast in the air and a skeleton swinging a sword at somebody](docs/haunted.png)
+![A hall in a ruin with black along its ceiling, a ghast in the air, and two skeletons after somebody](docs/haunted.png)
 
 Not everyone out there is gone. Bandits have holds of their own, and raid any stronghold that is close by them in shadow. Build good walls, or go and find where they live:
 
-![Three bandits running up a hill at somebody in the gate of their stronghold](docs/raid.png)
+![Bandits running into somebody's stronghold, with an archer on the hill behind them](docs/raid.png)
 
 Those the darkness has got into come from further off, and are a good deal worse:
 
-![Five black, thorny bandits with green cracks in them running into somebody's stronghold](docs/tainted.png)
+![Black, thorny bandits with green cracks in them running into somebody's stronghold](docs/tainted.png)
 
 There are rabbits, mice, birds and butterflies wherever you go, and they leave you alone if you leave them alone. Until the darkness gets into those as well:
 
@@ -67,7 +67,7 @@ Whatever you build leaves echoes in the lands closest to it. Here they are cut o
 
 ![A stronghold, then a cave with timbers, a smaller cave, a hill, and flat land](docs/echoes.png)
 
-Play alone, or together. Everyone starts in the same town, where there is work to be had: beasts to hunt and things to
+Play alone, or with others. Everyone starts in the same town, where there is work to be had: beasts to hunt and things to
 fetch. Each job done widens the land you may claim.
 
 ![The town, with its huntmaster, lamplighter and quartermaster](docs/town.png)
@@ -95,11 +95,11 @@ Chests keep what you don't want to carry. Two set down side by side become one, 
 Builders make buildings that move: elevators, carts, drawbridges, gates, windmills and revolving doors, set off by buttons and by detectors that watch for friends or
 strangers. The wire that joins them shows only to a builder with a wire cutter in hand:
 
-![A drawbridge on its way up, a windmill going round, an elevator, and the wire that joins it all](docs/works.png)
+![A drawbridge on its way up, a windmill with a grinder, and the wire that joins them](docs/works.png)
 
 Coal, wind, sun and water power the lamps and elevators, carts run on coal, and a windmill grinds stone into sand:
 
-![An elevator setting off, with a coal burner alight beside it](docs/power.png)
+![Somebody on an elevator at the bottom of its shaft, with a coal burner alight beside it](docs/power.png)
 
 Four rows of ten things are always at your fingertips, arranged however you like: one for building, say, one for fighting and one
 for machines:
@@ -108,7 +108,7 @@ for machines:
 
 Before you set out, decide how you look. Everyone else sees you that way, and you can change it whenever you like:
 
-![Choosing hair, a beard, clothes and their colors for somebody called Hazel](docs/creator.png)
+![Choosing skin, hair, a hat, clothes and their colors](docs/creator.png)
 
 Be a fighter, a warden, a smith or a builder. You learn from hunting and from jobs, and what you put your points into decides
 how much you can carry, and which gear you can use and make:
@@ -119,16 +119,19 @@ Written in C# on .NET 10 with [MonoGame](https://monogame.net). It is early: nob
 
 ## Play
 
-Install the [.NET 10 SDK](https://dotnet.microsoft.com/download), then:
+The people, animals, land and houses are drawn with art packs by GandalfHardcore, and with Legacy Fantasy – High Forest by Anokolisa. They may be used in a game but not handed on by themselves,
+so they aren't in this repository, and the game doesn't start without them. If you have the packs, put the zip files as they came into a folder called `art`. Then, with the
+[.NET 10 SDK](https://dotnet.microsoft.com/download):
 
 ```
+dotnet run -c Release --project tools/Shadows.Art
 dotnet run -c Release --project src/Shadows.Game
 ```
 
 [The manual](docs/manual.pdf) explains the whole game, with pictures, from your first hour to buildings that move. It is a PDF, in the `docs` folder here and in the one
 that goes out with the game.
 
-Choose what your world is, then **Play alone** or **Play, and let others join you**. Or **Join someone** in theirs.
+Choose what your world is, then **Play** or **Let others in**. Or **Join somebody** in theirs.
 
 | Your world | If you fall | Your stronghold |
 |---|---|---|
@@ -174,7 +177,7 @@ you dig is used by itself, and so is the best armor. To use or make anything of 
 Everything that can be made is listed
 in the manual.
 
-Beasts and bandits stay out of town. If you fall you wake at your claim stone, or in town if
+Beasts and bandits stay out of town, and beasts keep well away from it. If you fall you wake at your claim stone, or in town if
 you haven't set one.
 
 To begin a new world from a seed of your own choosing, or somebody else's:
@@ -232,6 +235,7 @@ Add `--mode hardcore` and make it `--example 0` to try breaking in.
 | `src/Shadows.Game` | The MonoGame client: drawing, keys, words. Holds a host of its own when the world is on this computer. | yes |
 | `src/Shadows.Server` | A host with no window, for a machine online. | yes |
 | `tests/` | Tests for the rules and the network, with players that walk out through shadow and find their way home. | no |
+| `tools/Shadows.Art` | Makes the pictures that the game is drawn with out of the art packs. | what it makes |
 | `tools/Shadows.Atlas` | Draws dimensions as pictures, for judging the land by eye. | no |
 | `prototypes/walking-in-shadow` | The browser game that came first. Kept to play with, in no build. | no |
 | `docs/manual.pdf` | The manual for players. | yes |

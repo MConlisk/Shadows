@@ -30,33 +30,32 @@ internal sealed class MendPanel(SpriteBatch batch, Sheet sheet, Pen pen) : IPane
     private Mend[] OnPage => [.. _worn.Skip(_page * Shown).Take(Shown)];
 
     /// <summary>What they would like to have mended just now.</summary>
-    public Mend? Step(Input input, View view)
+    public Mend? Step(Input input, Glass glass)
     {
         if (input.Tapped(Keys.D9)) _page++;
         _page %= Pages;
-        var (mouse, here) = (view.PixelAt(input.Mouse), OnPage);
-        for (var n = 0; n < here.Length; n++) if (input.Tapped(Keys.D1 + n) || (input.LeftClicked && Place(view, n).Contains(mouse))) return here[n];
+        var (mouse, here) = (glass.PixelAt(input.Mouse), OnPage);
+        for (var n = 0; n < here.Length; n++) if (input.Tapped(Keys.D1 + n) || (input.LeftClicked && Place(glass, n).Contains(mouse))) return here[n];
         return null;
     }
 
-    public void Draw(Journey journey, View view, in Palette p)
+    public void Draw(Journey journey, Glass glass, in Palette p)
     {
-        var (left, here) = (Left(view), OnPage);
+        var (left, here) = (Left(glass), OnPage);
         var tall = Head + Math.Max(1, here.Length) * RowTall + 26;
-        pen.Box(left, Top, Wide, tall, Pen.Panel * 0.92f);
-        pen.Box(left, Top, Wide, 1, Pen.Lit * 0.6f);
-        pen.Text("What the darkness has worn", left + Edge, Top + 5, Pen.Lit);
-        if (Pages > 1) pen.Text("9  more", left + Wide - Edge - pen.Width("9  more"), Top + 5, Pen.Quiet);
-        pen.Text($"You carry {journey.Has(Tile.Wood)} wood and {journey.Has(Tile.Stone)} stone. What is in the chests on this land will do as well.", left + Edge, Top + 5 + Line, Pen.Quiet);
+        pen.Board(new Rectangle(left, Top, Wide, tall));
+        pen.Text("Mend", left + Edge, Top + 5, Pen.Lit);
+        if (Pages > 1) pen.Hint("9", "more", left + Wide - Edge - pen.HintWidth("9", "more"), Top + 6, Pen.Quiet);
+        pen.Text($"You carry {journey.Has(Tile.Wood)} wood and {journey.Has(Tile.Stone)} stone. Chests here count too.", left + Edge, Top + 6 + Line, Pen.Quiet);
         if (here.Length == 0) pen.Text("Nothing on this land wants mending.", left + Edge, Top + Head + 3, Pen.Ink);
-        for (var n = 0; n < here.Length; n++) DrawRow(journey, Place(view, n), here[n], n, p);
-        pen.Text(here.Length > 0 ? "Pick one, and it is as you built it again.   B  close" : "B  close", left + Edge, Top + tall - 20, Pen.Quiet);
+        for (var n = 0; n < here.Length; n++) DrawRow(journey, Place(glass, n), here[n], n, p);
+        pen.Hint("B", "close", left + Edge, Top + tall - 21, Pen.Ink);
     }
 
     private void DrawRow(Journey journey, Rectangle place, Mend mend, int n, in Palette p)
     {
-        pen.Box(place.X, place.Y, place.Width, place.Height - 2, Pen.Lit * 0.07f);
-        pen.Text($"{n + 1}", place.X + 6, place.Y + 2, Pen.Lit);
+        pen.Plate(new Rectangle(place.X, place.Y, place.Width, place.Height - 2), "brown", new Color(178, 170, 166));
+        pen.Key($"{n + 1}", place.X + 5, place.Y + 3);
         pen.Text(Words.Of(mend), place.X + 24, place.Y + 2, Pen.Ink);
         pen.Text(Words.Off(Land.Between(journey.Body.X, mend.At.X)), place.X + 226, place.Y + 2, Pen.Quiet);
         var x = place.Right - 6;
@@ -69,7 +68,7 @@ internal sealed class MendPanel(SpriteBatch batch, Sheet sheet, Pen pen) : IPane
         }
     }
 
-    private static int Left(View view) => (view.Size.X - Wide) / 2;
+    private static int Left(Glass glass) => (glass.Size.X - Wide) / 2;
 
-    private static Rectangle Place(View view, int n) => new(Left(view) + Edge - 4, Top + Head + n * RowTall, Wide - 2 * Edge + 8, RowTall);
+    private static Rectangle Place(Glass glass, int n) => new(Left(glass) + Edge - 4, Top + Head + n * RowTall, Wide - 2 * Edge + 8, RowTall);
 }

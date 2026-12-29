@@ -127,7 +127,7 @@ public sealed class QuestLog
     }
 
     /// <summary>In the order they come up.</summary>
-    private static readonly BeastKind[] Hunted = [BeastKind.Skitter, BeastKind.Tusker, BeastKind.Lampmoth, BeastKind.Gloamhound, BeastKind.Husk, BeastKind.Skeleton, BeastKind.Ghast];
+    private static readonly BeastKind[] Hunted = [BeastKind.Snail, BeastKind.Slime, BeastKind.Tusker, BeastKind.Wisp, BeastKind.Gloamhound, BeastKind.Husk, BeastKind.Skeleton, BeastKind.Ghast];
     private static readonly (Tile Tile, int Few)[] Gathered =
         [(Tile.Wood, 25), (Tile.Stone, 40), (Tile.Coal, 10), (Tile.Copper, 10), (Tile.Sand, 30), (Tile.Iron, 10), (Tile.Silver, 8), (Tile.Gold, 6), (Tile.Crystal, 5), (Tile.Umbrite, 4)];
 }

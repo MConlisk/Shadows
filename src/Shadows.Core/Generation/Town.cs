@@ -3,6 +3,9 @@ using Shadows.Core.Worlds;
 
 namespace Shadows.Core.Generation;
 
+/// <summary>What there is between the two gates.</summary>
+public enum Quarter : byte { Square, Lodge, Lamphouse, Storehouse }
+
 /// <summary>What a villager deals in.</summary>
 public enum Trade : byte
 {
@@ -42,32 +45,15 @@ public sealed class Town
     // window. The bottom row of each is the street.
     private static readonly string[] Gate =
     [
-        "  =====  ",
-        " ======= ",
-        "  |   |  ",
-        "  | * |  ",
-        "  |   |  ",
-        "  |   |  ",
-        "  |   |  ",
-        "#########",
-    ];
-
-    private static readonly string[] Lodge =
-    [
-        "           ====           ",
-        "         ===..===         ",
-        "       ===......===       ",
-        "     ===...o..o...===     ",
-        "   ===..............===   ",
-        " ===..................=== ",
-        "  =....................=  ",
-        "  =..  .....==.....  ..=  ",
-        "  =..  ...o....o...  ..=  ",
-        "  I....................I  ",
-        "  I....................I  ",
-        "  I....................I  ",
-        "  I....................I  ",
-        "##########################",
+        "     =     ",
+        "    ===    ",
+        "   == ==   ",
+        "  == * ==  ",
+        "   |   |   ",
+        "   |   |   ",
+        "   |   |   ",
+        "   |   |   ",
+        "###########",
     ];
 
     private static readonly string[] Square =
@@ -83,19 +69,19 @@ public sealed class Town
 
     private static readonly string[] Lamphouse =
     [
-        "      *       ",
+        "      =       ",
         "     ===      ",
         "    =====     ",
-        "   #######    ",
-        "   #..o..#    ",
-        "   #.   .#    ",
-        "   #.   .#    ",
+        "   ==...==    ",
+        "  ==.....==   ",
+        "   I..o..I    ",
+        "   I.....I    ",
+        "   ###.###    ",
+        "   #.....#    ",
         "   #==...#    ",
         "   #.....#    ",
-        "   #.   .#    ",
-        "   #...==#    ",
-        "   #.....#    ",
         "   #..o..#    ",
+        "   #...==#    ",
         "   #.....#    ",
         "   I.....I    ",
         "   I.....I    ",
@@ -106,22 +92,46 @@ public sealed class Town
 
     private static readonly string[] Storehouse =
     [
-        "  ########################  ",
-        "  #......................#  ",
-        "  #..==......====......==#  ",
-        "  #.====..o..====..o..===#  ",
-        "  #.=====...======...====#  ",
-        "  ########..........######  ",
-        "  #......................#  ",
-        "  #...o..  ......  ..o...#  ",
-        "  #......  ......  ......#  ",
-        "  I......................I  ",
-        "  I......................I  ",
-        "  I......................I  ",
-        "  I......................I  ",
+        "            ====            ",
+        "          ========          ",
+        "        ====....====        ",
+        "      ====........====      ",
+        "    ====............====    ",
+        "  ====.....o....o.....====  ",
+        "====#..................#====",
+        "    #..................#    ",
+        "    #======......======#    ",
+        "    #..................#    ",
+        "    #..o............o..#    ",
+        "    #..................#    ",
+        "    I..................I    ",
+        "    I..................I    ",
+        "    I..................I    ",
+        "    I..................I    ",
         "############################",
     ];
 
+    private static readonly string[] Lodge =
+    [
+        "            ==            ",
+        "           ====           ",
+        "          ==..==          ",
+        "         ==....==         ",
+        "        ==......==        ",
+        "       ==........==       ",
+        "      ==..o....o..==      ",
+        "     ==............==     ",
+        "    ==..............==    ",
+        "   ==#======..======#==   ",
+        "  == #..............# ==  ",
+        "     #...o......o...#     ",
+        "     #..............#     ",
+        "     I..............I     ",
+        "     I..............I     ",
+        "     I..............I     ",
+        "     I..............I     ",
+        "##########################",
+    ];
     private static readonly string[][] Street = [Lodge, Square, Lamphouse, Storehouse];
     /// <summary>Paving between one building and the next.</summary>
     private const int Gap = 3;
@@ -147,7 +157,7 @@ public sealed class Town
             if (n < street.Length - 1) for (var gap = 0; gap < Gap; gap++) Put(at++, level, Tile.Stone);
         }
 
-        Middle = starts[Square] + Square[0].Length / 2;
+        (Middle, Fronts) = (starts[Square] + Square[0].Length / 2, new Dictionary<Quarter, int> { [Quarter.Square] = starts[Square], [Quarter.Lodge] = starts[Lodge], [Quarter.Lamphouse] = starts[Lamphouse], [Quarter.Storehouse] = starts[Storehouse] });
         Villagers =
         [
             new("Marrow", "huntmaster", Trade.Hunting, starts[Lodge] + 13, level),
@@ -165,6 +175,8 @@ public sealed class Town
     /// <summary>The middle of the square, where newcomers arrive.</summary>
     public int Middle { get; }
     public IReadOnlyList<Villager> Villagers { get; }
+    /// <summary>The first column of each of its buildings.</summary>
+    public IReadOnlyDictionary<Quarter, int> Fronts { get; }
     public Claim Plot { get; }
 
     /// <summary>Everything standing in it.</summary>
@@ -174,7 +186,13 @@ public sealed class Town
     private const int Apron = 8;
     private static int Length => Street.Sum(p => p[0].Length) + 2 * Gate[0].Length + Gap * (Street.Length + 1) + 2 * Apron;
 
+    /// <summary>How far past its gates no beast comes, so that somebody with nothing but bare hands can cut wood in peace.</summary>
+    public const int Outskirts = 80;
+
     public bool Covers(DimensionId id, int x) => id == Dimension && IsNear(x, 0);
+
+    /// <summary>Whether a place is in the town or so close to it that beasts keep away.</summary>
+    public bool Keeps(DimensionId id, int x) => id == Dimension && IsNear(x, Outskirts);
 
     public bool IsNear(int x, int within) => Land.Around(x - West + within) < Wide + 2 * within;
 

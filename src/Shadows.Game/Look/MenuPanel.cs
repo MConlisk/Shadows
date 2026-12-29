@@ -28,16 +28,15 @@ internal sealed record Reading
 /// </summary>
 internal sealed class MenuPanel(Pen pen) : IPanel
 {
-    private const int Wide = 580, Tall = 282, Edge = 12, Line = 15, RowTall = 20, Side = 156, Top = 38;
+    private const int Wide = 580, Tall = 284, Edge = 14, Line = 15, RowTall = 21, Side = 132, Top = 34;
 
     private static readonly IReadOnlyList<MenuRow> Rows = Enum.GetValues<MenuRow>();
 
     private static readonly (string Keys, string Does)[] KeyList =
     [
-        ("A D", "walk"), ("Space", "jump"), ("Shift", "run"), ("W S", "up and down a ladder"), ("Q E", "have something in mind"), ("R", "hold on to it as you walk"),
-        ("N", "make a card of this place"), ("F", "your cards"), ("Left click", "dig, or strike"), ("Right click", "build, open or press"), ("1 to 0", "what is in your hand"), ("Enter", "say something"),
-        ("X", "your weapon"), ("C", "your claim stone"), ("T", "make things"), ("I", "what you carry"), ("K", "you"), ("P", "your team"),
-        ("J", "your jobs"), ("M", "what was said"), ("V", "talk, open or press"), ("Z", "pick things up"), ("B", "mend what you built"), ("H", "these keys"), ("F11", "full screen"), ("Esc", "back, or the menu"),
+        ("A D", "walk"), ("Space", "jump"), ("Shift", "run"), ("W S", "ladder"), (Pen.LeftButton, "dig, strike"), (Pen.RightButton, "build, open, press"), ("1 2 3", "what is in your hand"),
+        ("Shift Ctrl Alt", "with 1 to 0: more belt"), ("X", "weapon"), ("C", "claim stone"), ("Q E", "have something in mind"), ("R", "hold on to it as you walk"), ("N", "make a card of this place"),
+        ("F", "cards"), ("I", "pack"), ("T", "make things"), ("K", "you"), ("P", "team"), ("J", "jobs"), ("M", "messages"), ("V", "talk, open, press"), ("Z", "pick things up"), ("B", "mend"), ("Enter", "say something"), ("F11", "full screen"), ("Esc", "back"),
     ];
 
     private Reading? _reading;
@@ -60,12 +59,12 @@ internal sealed class MenuPanel(Pen pen) : IPanel
     public void Know(Reading reading) => _reading = reading;
 
     /// <summary>The row they pressed that leads somewhere else, or what they would like to have on their screen from now on.</summary>
-    public (MenuRow? Go, Shows? Shows) Step(Input input, View view)
+    public (MenuRow? Go, Shows? Shows) Step(Input input, Glass glass)
     {
         if (_reading is not { } reading) return default;
-        var mouse = view.PixelAt(input.Mouse);
-        var row = Rows.Where(r => RowPlace(view, r).Contains(mouse)).Cast<MenuRow?>().FirstOrDefault();
-        var option = _at == MenuRow.Screen ? Enumerable.Range(0, Shows.All.Count).Where(n => OptionPlace(view, n).Contains(mouse)).Cast<int?>().FirstOrDefault() : null;
+        var mouse = glass.PixelAt(input.Mouse);
+        var row = Rows.Where(r => RowPlace(glass, r).Contains(mouse)).Cast<MenuRow?>().FirstOrDefault();
+        var option = _at == MenuRow.Screen ? Enumerable.Range(0, Shows.All.Count).Where(n => OptionPlace(glass, n).Contains(mouse)).Cast<int?>().FirstOrDefault() : null;
         if (input.MouseMoved || input.LeftClicked)
         {
             if (row is { } over) At(over);
@@ -97,41 +96,36 @@ internal sealed class MenuPanel(Pen pen) : IPanel
         }
     }
 
-    public void Draw(Journey journey, View view, in Palette p)
+    public void Draw(Journey journey, Glass glass, in Palette p)
     {
         if (_reading is not { } reading) return;
-        var left = Left(view);
-        pen.Box(0, 0, view.Size.X, view.Size.Y, Pen.Panel * 0.45f);
-        pen.Box(left, Top, Wide, Tall, Pen.Panel * 0.94f);
-        pen.Box(left, Top, Wide, 1, Pen.Lit * 0.6f);
-        pen.Box(left + Side, Top + 10, 1, Tall - 20, Pen.Quiet * 0.25f);
+        var left = Left(glass);
+        pen.Box(0, 0, glass.Size.X, glass.Size.Y, Pen.Panel * 0.4f);
+        pen.Board(new Rectangle(left, Top, Side, Tall));
         foreach (var row in Rows)
         {
-            var (place, isAt) = (RowPlace(view, row), row == _at);
-            if (isAt) pen.Box(place.X, place.Y, place.Width, place.Height, Pen.Lit * (_isBeside ? 0.07f : 0.15f));
-            pen.Text(NameOf(row), place.X + 8, place.Y + 2, isAt ? Pen.Lit : IsNews(row, journey, reading) ? Pen.Good : Pen.Ink);
-            if (KeyOf(row) is { } key) pen.Text(key, place.Right - 8 - pen.Width(key), place.Y + 2, Pen.Quiet * 0.8f);
+            var (place, isAt) = (RowPlace(glass, row), row == _at);
+            if (isAt) pen.Plate(place, "gold", new Color(150, 130, 120) * (_isBeside ? 0.5f : 1));
+            pen.Text(NameOf(row), place.X + 8, place.Y + 2, isAt ? Color.White : IsNews(row, journey, reading) ? Pen.Good : Pen.Ink);
+            if (KeyOf(row) is { } key) pen.Key(key, place.Right - 6 - pen.HintWidth(key, "") + 5, place.Y + 3, 0.85f);
         }
-        var (x, y, wide) = (left + Side + Edge + 4, Top + 10, Wide - Side - 2 * Edge - 8);
+        if (LeadsAway(_at)) return;
+        pen.Board(new Rectangle(left + Side + 4, Top, Wide - Side - 4, Tall));
+        var (x, y, wide) = (left + Side + 4 + Edge, Top + 10, Wide - Side - 4 - 2 * Edge);
         switch (_at)
         {
             case MenuRow.Jobs: DrawJobs(journey, reading.Quests, x, y, wide); break;
             case MenuRow.Messages: DrawLog(reading.Log, x, y, wide); break;
             case MenuRow.World: DrawWorld(reading.World, x, y, wide); break;
             case MenuRow.Keys: DrawKeys(x, y); break;
-            case MenuRow.Screen: DrawOptions(view, reading.Shows, x, y); break;
-            default: foreach (var words in About(_at, journey, reading)) y = Paragraph(words, x, y, wide, Pen.Ink) + 4; break;
+            default: DrawOptions(glass, reading.Shows, x, y); break;
         }
     }
 
     private static string NameOf(MenuRow row) => row switch
     {
-        MenuRow.Back => "Back to the game",
-        MenuRow.Pack => "What you carry",
-        MenuRow.Making => "Make things",
-        MenuRow.World => "This world",
-        MenuRow.Screen => "On the screen",
-        MenuRow.Leave => "Save and leave",
+        MenuRow.Making => "Make",
+        MenuRow.Leave => "Leave",
         _ => row.ToString(),
     };
 
@@ -153,40 +147,11 @@ internal sealed class MenuPanel(Pen pen) : IPanel
         _ => false,
     };
 
-    /// <summary>What a row that leads somewhere has to say before anybody goes there.</summary>
-    private static IEnumerable<string> About(MenuRow row, Journey journey, Reading reading)
-    {
-        var you = journey.Character;
-        switch (row)
-        {
-            case MenuRow.Back:
-                yield return "The world goes on while this is open.";
-                yield return "Everything there is to read is in here, and nothing of it has to be on your screen. What is there is for you to choose, under On the screen.";
-                break;
-            case MenuRow.Pack: yield return $"You carry {Words.Load(journey.Pack.Weight, you.Carries)}."; break;
-            case MenuRow.Making: yield return "Everything you can make, with your hands or at a bench that is near you, and what it takes."; break;
-            case MenuRow.You:
-                yield return you.Class == CharacterClass.None ? "You haven't said yet what you are." : $"You are a {Words.Of(you.Class)}, level {you.Level}, with {you.Experience} experience.";
-                if (you.Class != CharacterClass.None) yield return you.Unspent > 0 ? $"You have {Words.Count(you.Unspent, "point")} to spend." : $"{Words.ToCome(you)}.";
-                break;
-            case MenuRow.Team:
-                var others = journey.Team.Where(name => name != journey.Name).ToArray();
-                yield return others.Length == 0 ? "You are on your own." : $"You are in a team with {string.Join(" and ", others)}.";
-                if (reading.Waiting is { } who) yield return $"{who} would like to team up with you.";
-                break;
-            case MenuRow.Cards:
-                yield return $"You have {Words.Count(journey.Deck.All.Count, "card")}, and can have {Deck.Most}.";
-                if (journey.Pack.Counts.Where(i => i.Key.AsSealed is not null).Sum(i => i.Value) is > 0 and var sealedOnes) yield return $"You carry {Words.Count(sealedOnes, "sealed card")} too.";
-                break;
-            case MenuRow.Leave: yield return "Back to the title. Everything is saved, here and wherever the world is."; break;
-        }
-    }
-
     private static bool IsDone((Quest Quest, int Slain) taken, Journey journey) => QuestLog.Progress(taken.Quest, taken.Slain, journey.Pack) >= taken.Quest.Count;
 
     private void DrawJobs(Journey journey, QuestLog quests, int x, int y, int wide)
     {
-        if (quests.Taken.Count == 0) y = Paragraph("You have none. In the town, Marrow has beasts for you to hunt and Tansy has things for you to bring. Each job you do makes your land wider.", x, y, wide, Pen.Ink);
+        if (quests.Taken.Count == 0) y = Paragraph("None. Marrow and Tansy have some, in the town. Each makes your land wider.", x, y, wide, Pen.Ink);
         foreach (var taken in quests.Taken)
         {
             var (quest, done) = (taken.Quest, IsDone(taken, journey));
@@ -197,7 +162,7 @@ internal sealed class MenuPanel(Pen pen) : IPanel
             pen.Text(Words.Reward(quest), x + 10, y, Pen.Quiet);
             y += Line + 8;
         }
-        pen.Text($"Jobs done: {quests.Finished}", x, Top + Tall - 26, Pen.Quiet);
+        pen.Text($"Done: {quests.Finished}", x, Top + Tall - 26, Pen.Quiet);
     }
 
     private void DrawLog(IReadOnlyList<(string Who, string Words)> log, int x, int y, int wide)
@@ -232,27 +197,19 @@ internal sealed class MenuPanel(Pen pen) : IPanel
 
     private void DrawKeys(int x, int y)
     {
-        const int step = Line + 4;
+        const int step = 20;
         var half = (KeyList.Length + 1) / 2;
-        for (var n = 0; n < KeyList.Length; n++)
-        {
-            var (left, top) = (x + n / half * 238, y + n % half * step);
-            pen.Text(KeyList[n].Keys, left, top, Pen.Lit);
-            pen.Text(KeyList[n].Does, left + (n < half ? 74 : 34), top, Pen.Ink);
-        }
-        pen.Text("Hold Shift, Ctrl or Alt with 1 to 0 for the rest of your belt.", x, y + half * step, Pen.Quiet);
+        for (var n = 0; n < KeyList.Length; n++) pen.Hint(KeyList[n].Keys, KeyList[n].Does, x + n / half * 226, y + n % half * step, Pen.Ink);
     }
 
-    private void DrawOptions(View view, Shows shows, int x, int y)
+    private void DrawOptions(Glass glass, Shows shows, int x, int y)
     {
         for (var n = 0; n < Shows.All.Count; n++)
         {
-            var (place, isOn) = (OptionPlace(view, n), shows[Shows.All[n]]);
+            var (place, isOn) = (OptionPlace(glass, n), shows[Shows.All[n]]);
             if (_isBeside && n == _option) pen.Box(place.X, place.Y, place.Width, place.Height, Pen.Lit * 0.15f);
-            pen.Box(place.X + 4, place.Y + 3, 11, 11, Pen.Quiet);
-            pen.Box(place.X + 5, place.Y + 4, 9, 9, Pen.Panel);
-            if (isOn) pen.Box(place.X + 7, place.Y + 6, 5, 5, Pen.Good);
-            pen.Text(Shows.NameOf(Shows.All[n]), place.X + 22, place.Y, isOn ? Pen.Ink : Pen.Quiet);
+            pen.Plate(new Rectangle(place.X + 4, place.Y + 2, 14, 14), isOn ? "green" : "brown", isOn ? Color.White : new Color(120, 116, 116));
+            pen.Text(Shows.NameOf(Shows.All[n]), place.X + 26, place.Y + 1, isOn ? Pen.Ink : Pen.Quiet);
         }
     }
 
@@ -267,9 +224,9 @@ internal sealed class MenuPanel(Pen pen) : IPanel
         return y;
     }
 
-    private static int Left(View view) => (view.Size.X - Wide) / 2;
+    private static int Left(Glass glass) => (glass.Size.X - Wide) / 2;
 
-    private static Rectangle RowPlace(View view, MenuRow row) => new(Left(view) + 6, Top + 10 + (int)row * RowTall + (row == MenuRow.Leave ? 22 : 0), Side - 12, RowTall);
+    private static Rectangle RowPlace(Glass glass, MenuRow row) => new(Left(glass) + 6, Top + 10 + (int)row * RowTall + (row == MenuRow.Leave ? 10 : 0), Side - 12, RowTall - 1);
 
-    private static Rectangle OptionPlace(View view, int n) => new(Left(view) + Side + Edge, Top + 8 + n * 17, Wide - Side - 2 * Edge, 17);
+    private static Rectangle OptionPlace(Glass glass, int n) => new(Left(glass) + Side + Edge, Top + 10 + n * 19, Wide - Side - 2 * Edge, 19);
 }

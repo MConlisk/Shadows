@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Shadows.Core.Generation;
 using Shadows.Core.Play;
@@ -12,7 +13,7 @@ namespace Shadows.Game.Screens;
 /// <summary>Walking about in a world, wherever it is hosted.</summary>
 internal sealed class PlayScreen : IScreen
 {
-    private const double MessageTime = 4.5, SaidTime = 12;
+    private const double MessageTime = 4.5, SaidTime = 12, GainTime = 3.5;
     /// <summary>Seconds a new card takes from the screen to the deck.</summary>
     private const double FlyTime = 1.1;
     /// <summary>Lines of what was said and what happened that can still be read in the menu.</summary>
@@ -27,6 +28,8 @@ internal sealed class PlayScreen : IScreen
     private readonly List<(string Who, string Words)> _log = [];
     private Intent _want;
     private string? _message, _draft, _felledBy;
+    /// <summary>Where you were a tick ago.</summary>
+    private Stance? _before;
     private double _messageLeft, _time, _hurtAt = -1, _healthBefore, _frameTime = Journey.Tick;
     private float _swingWay;
     private bool _begun, _hintedWeapon, _isNew, _isLeaving;
@@ -40,12 +43,16 @@ internal sealed class PlayScreen : IScreen
     private (Rounds Rounds, double At)? _turned;
     private int _round;
     private int _lore;
+    private readonly Lessons _lessons = new();
+    /// <summary>What came into their hands, to be shown for a moment.</summary>
+    private readonly List<(Item What, int Count, double At)> _gains = [];
     /// <summary>A card is to be made of whatever is drawn next, and how many there were before it.</summary>
     private bool _isSnapping;
     private int _cardsBefore;
     /// <summary>The picture for it, on its way from the screen to the deck.</summary>
     private (Microsoft.Xna.Framework.Graphics.Texture2D Picture, Microsoft.Xna.Framework.Rectangle From, double At)? _snapped;
     private bool _isGiven = true;
+    private readonly HashSet<Item> _explained = [];
 
     private PlayScreen(Shell shell, Sitting sitting) => (_shell, _sitting, _controls) = (shell, sitting, new Controls(shell.Input));
 
@@ -70,6 +77,7 @@ internal sealed class PlayScreen : IScreen
         if (_sitting.Guest is not { Journey: { } journey, Lands: { } lands } guest)
             return _shell.Input.Tapped(Keys.Escape) ? new TitleScreen(_shell, _sitting.Leave()) : this;
         if (!_begun) Begin(guest);
+        _before = Stance.Of(journey.Body);
         Stage.PackPanel.Know(guest.Belt);
         Stage.DeckPanel.Know(c => NameOf(guest, journey, c), guest.Sealed);
         Stage.Menu.Know(new Reading { Quests = guest.Quests, Log = _log, World = AboutWorld(guest, journey), Shows = _shell.Profile.Shows, Waiting = Waiting(guest, journey) });
@@ -146,43 +154,37 @@ internal sealed class PlayScreen : IScreen
     private void TryMend(Guest guest, Journey journey)
     {
         if (Stage.MendPanel.IsOpen || journey.AtStone is not null) Turn(guest, journey, Stage.MendPanel);
-        else Say(Home(guest) is null ? "You have no claim stone standing. What is built on its land can be mended there." : "Go to your claim stone. What is built on its land can be mended there.");
+        else Say(Home(guest) is null ? "You have no claim stone standing." : "Go to your claim stone to mend what you built.");
     }
 
     /// <summary>The end of every step: does what the keys say, and hears what came of it.</summary>
     private PlayScreen Finish(Guest guest, Journey journey)
     {
-        // They have found it, so there is nothing more to be said.
-        if (Panel is MenuPanel) _messageLeft = 0;
         var mind = _controls.Dial;
         _want = _controls.Read(Stage.View, _draft is not null ? Busy.Typing : Panel is MenuPanel or { IsWhole: true } ? Busy.Away : _talking is not null ? Busy.Talking : Panel is DeckPanel or VendorPanel ? Busy.Flipping : Panel is not null || journey.Opened is not null ? Busy.Choosing : Busy.No, journey, guest.Belt);
         if (_controls.Dial != mind || _want.Turning is not null) _mindAt = _time;
         guest.Act(_want);
         Notice(guest, journey);
-        if (_isNew && !Stage.Creator.IsOpen)
-        {
-            _isNew = false;
-            Say("Esc opens the menu. The keys are in it, and everything there is to read.");
-        }
+        if (_isNew && !Stage.Creator.IsOpen) _lessons.Learn(_want, isInMenu: Panel is MenuPanel);
         if ((_messageLeft -= Journey.Tick) <= 0) _message = null;
         return this;
     }
 
-    public void Draw(double dt)
+    public void Draw(double dt, double share)
     {
-        var (view, pen) = (Stage.View, Stage.Pen);
+        var (view, glass, pen) = (Stage.View, Stage.Glass, Stage.Pen);
         if (_sitting.Guest is not { Journey: { } journey, Lands: { } lands } guest)
         {
-            pen.Batch.GraphicsDevice.SetRenderTarget(Stage.Frame);
-            pen.Batch.GraphicsDevice.Clear(Pen.Panel);
-            pen.Batch.Begin(samplerState: Microsoft.Xna.Framework.Graphics.SamplerState.PointClamp);
-            pen.Centred(_sitting.Doing, view.Size.X / 2, view.Size.Y / 2 - 8, Pen.Ink);
+            Stage.Clear(Pen.Panel);
+            glass.Begin();
+            pen.Centred(_sitting.Doing, glass.Size.X / 2, glass.Size.Y / 2 - 8, Pen.Ink);
             pen.Batch.End();
             return;
         }
 
         _frameTime += (dt - _frameTime) * 0.05;
-        view.Follow(journey.Body, dt);
+        var you = (_before ?? Stance.Of(journey.Body)).To(Stance.Of(journey.Body), share);
+        view.Follow(you, dt);
         Stage.Pictures.Develop(lands, guest.Claims, _time);
         var aim = _controls.Aim is { } a && Near(journey, a) && !_controls.Held.Fights && !_isSnapping ? _controls.Aim : null;
         // Before a claim stone is set down, what it would do can be seen.
@@ -192,22 +194,27 @@ internal sealed class PlayScreen : IScreen
             _talking is null && journey.Fallen <= 0 ? lands.Town.Beside(journey.Here, journey.Body.X, journey.Body.Feet)?.Trade : null, _time - _hurtAt < 0.14, _time, claim?.Land,
             aim is { } on && !_want.Down && journey.WouldRide(on, _want.Holding), Seen: _sitting.Seen, Heart: guest.Heart,
             Vendor: Stage.VendorPanel.IsOpen || _talking is not null ? null : VendorNear(guest, journey)?.Id, HasNames: _shell.Profile.Shows[Shown.Names], HasKeys: _shell.Profile.Shows[Shown.Keys],
-            Flights: [.. guest.Flights], Snares: guest.Snares));
+            Flights: [.. guest.Flights], Snares: guest.Snares, You: you));
         if (_isSnapping) Photograph(journey);
+        Stage.Show();
+        Stage.Scene.DrawTags(glass, pen, view);
 
         var card = journey.Deck[_controls.Card];
-        Stage.Hud.Draw(journey, view, new HudState
+        Stage.Hud.Draw(journey, glass, new HudState
         {
             Shows = _shell.Profile.Shows, Mind = (_controls.Dial, (float)Math.Clamp((MindTime - (_time - _mindAt)) / 0.5, 0, 1)), Belt = guest.Belt, Row = _controls.Row, Held = _controls.Held, Place = _controls.PlaceInHand(guest.Belt), Mode = guest.Mode, Panel = Panel, Chest = journey.Opened is null ? null : Stage.ChestPanel, Quests = guest.Quests,
             Card = card, HasArrived = card is { } to && journey.Curtain.IsWhole && journey.Here == to.Dimension, Heart = guest.Heart,
-            Flying = _snapped is var (picture, from, at) && (_time - at) / FlyTime is < 1 and var share ? (picture, from, (float)share) : null,
+            Flying = _snapped is var (picture, from, at) && (_time - at) / FlyTime is < 1 and var flown ? (picture, glass.Over(view, from), (float)flown) : null,
+            Over = glass.Over(view, new Vector2((float)(you.X * Sheet.Unit), (float)((you.Feet - Build.Person.Height) * Sheet.Unit)) - view.From),
             Talk = _talking is { } trade ? Conversation(trade, guest, lands.Town) : null,
             Said = [.. _said.TakeLast(12).Select(s => (s.Who, s.Words, _draft is not null ? 1f : (float)Math.Clamp(SaidTime - (_time - s.At), 0, 1))).Where(s => s.Item3 > 0)],
-            Draft = _draft, Waiting = Waiting(guest, journey), CanMend = journey.AtStone is { } mine && Mend.IsAnyOn(mine, lands), FelledBy = _felledBy, HasHome = Home(guest) is not null, Where = WhereIs(guest, journey),
+            Draft = _draft, Waiting = Waiting(guest, journey), CanMend = journey.AtStone is { } mine && Mend.IsAnyOn(mine, lands), FelledBy = _felledBy, Where = WhereIs(guest, journey),
             Message = claim is var (outcome, land) ? (Words.Foreseen(outcome, land, guest.Named), 1) : _message is { } words ? (words, (float)Math.Clamp(_messageLeft / 0.6, 0, 1)) : AboutWire(journey, aim) is { } wire ? (wire, 1) : null,
+            Gains = [.. _gains.TakeLast(8).Select(g => (g.What, g.Count, (float)Math.Clamp((GainTime - (_time - g.At)) / 0.6, 0, 1))).Where(g => g.Item3 > 0)],
+            Lessons = _isNew && !Stage.Creator.IsOpen ? _lessons.Left : [],
             Speed = $"{1 / _frameTime:0} frames a second. Column {journey.Body.Column}, row {journey.Body.Feet:0}. Put right {guest.Corrections} times.",
         }, Stage.Scene.PaletteAt(journey.Body.Column), dt);
-        if (_turned is var (rounds, since) && !Finale.IsDone(_time - since)) Stage.Finale.Draw(view, rounds, _time - since);
+        if (_turned is var (rounds, since) && !Finale.IsDone(_time - since)) Stage.Finale.Draw(glass, rounds, _time - since);
     }
 
     public void Dispose() => _sitting.Dispose();
@@ -221,11 +228,9 @@ internal sealed class PlayScreen : IScreen
         foreach (var panel in Stage.Panels) panel.Close();
         Stage.Pictures.Open(_sitting.CardsPath);
         Stage.DeckPanel.Show(0);
-        if (guest.Journey.Character.Class == CharacterClass.None)
-        {
-            if (_shell.Profile.Looks is { } usual) guest.Dress(usual);
-            if (_sitting.IsKept) Stage.Creator.Open(guest.Journey, _shell.Profile.Looks);
-        }
+        var isNobodyYet = guest.Journey.Character.Class == CharacterClass.None;
+        if ((_isNew || isNobodyYet || !_sitting.IsKept) && _shell.Profile.Looks is { } usual) guest.Dress(usual);
+        if (isNobodyYet && _sitting.IsKept) Stage.Creator.Open(guest.Journey, _shell.Profile.Looks);
     }
 
     /// <summary>All there is to say of the world they are in.</summary>
@@ -235,14 +240,14 @@ internal sealed class PlayScreen : IScreen
         List<(string, string)> about =
         [
             (mode, $"{char.ToUpperInvariant(words[0])}{words[1..]}"),
-            ("Seed", $"{guest.Lands!.Seed}. A world begun from the same number has the same land."),
+            ("Seed", $"{guest.Lands!.Seed}"),
             ("Here", $"{WhereIs(guest, journey)}."),
             ("Darkness", $"{Words.Dread(guest.Lands.Blight)} {Words.Past(guest.Rounds)}"),
         ];
         if (_sitting.Port is not { } port) return about;
         var ending = port == Door.UsualPort ? "" : $":{port}";
         _addresses ??= [.. Door.LocalAddresses().Take(2).Select(a => $"{a}{ending}").DefaultIfEmpty("no network found")];
-        about.Add(("Others", $"On this network they can join you at {string.Join(" or ", _addresses)}. From anywhere else, your router has to pass port {port} on to this computer."));
+        about.Add(("Others", $"They can join you at {string.Join(" or ", _addresses)}. From outside your network, your router has to pass on port {port}."));
         return about;
     }
 
@@ -278,7 +283,6 @@ internal sealed class PlayScreen : IScreen
     {
         var part = Pictures.Frame(Stage.View, journey.Body);
         (_snapped, _isSnapping, _isGiven) = ((Stage.Pictures.Take(Stage.Frame, part), part, _time), false, false);
-        Stage.Pen.Batch.GraphicsDevice.SetRenderTarget(Stage.Frame);
     }
 
     /// <summary>Whatever is open over the land goes, so that something else can.</summary>
@@ -291,7 +295,7 @@ internal sealed class PlayScreen : IScreen
 
     private void Store(Guest guest, Journey journey, Chest chest)
     {
-        if (Stage.ChestPanel.Step(_shell.Input, Stage.View, journey, chest) is not var (item, count, isOut)) return;
+        if (Stage.ChestPanel.Step(_shell.Input, Stage.Glass, journey, chest) is not var (item, count, isOut)) return;
         if (isOut) guest.TakeOut(item, count);
         else guest.PutIn(item, count);
     }
@@ -312,7 +316,7 @@ internal sealed class PlayScreen : IScreen
         else if (part.IsGenerator()) Say(Running(journey, spot, part));
         else if (part != Part.Button && !part.IsDetector()) return;
         else if (land is not null && !journey.IsTheirs(land)) Say(Words.Unanswered(land));
-        else if (part.IsDetector() && !journey.Character.IsBuilder) Say("Only a builder can change what a detector looks for.");
+        else if (part.IsDetector() && !journey.Character.IsBuilder) Say("Only a builder can change that.");
     }
 
     /// <summary>Why what is in hand didn't go where it was just put, if it is for a building that works and that isn't plain to see.</summary>
@@ -339,7 +343,7 @@ internal sealed class PlayScreen : IScreen
     {
         if (panel is MenuPanel menu)
         {
-            var (go, shows) = menu.Step(_shell.Input, Stage.View);
+            var (go, shows) = menu.Step(_shell.Input, Stage.Glass);
             if (shows is { } wanted) _shell.Profile.Remember(wanted);
             if (go is { } row) Go(guest, journey, row);
             return;
@@ -351,13 +355,13 @@ internal sealed class PlayScreen : IScreen
         }
         if (panel is VendorPanel vendor)
         {
-            var (deal, seal) = vendor.Step(_shell.Input, Stage.View, journey);
+            var (deal, seal) = vendor.Step(_shell.Input, Stage.Glass, journey);
             if (deal is { } bought) guest.Barter(bought);
             if (seal is { } card) guest.Seal(card);
         }
         else if (panel is Workshop workshop)
         {
-            var order = workshop.Step(_shell.Input, Stage.View, journey);
+            var order = workshop.Step(_shell.Input, Stage.Glass, journey);
             if (order.Upgrade is { } station) guest.Upgrade(station);
             if (order.Make is { } recipe) for (var n = 0; n < order.Times; n++) guest.Make(recipe);
         }
@@ -369,17 +373,17 @@ internal sealed class PlayScreen : IScreen
                 return;
             }
             mending.Know(Mend.On(land, guest.Lands!));
-            if (mending.Step(_shell.Input, Stage.View) is { } mend) guest.Mend(mend.At);
+            if (mending.Step(_shell.Input, Stage.Glass) is { } mend) guest.Mend(mend.At);
         }
         else if (panel is TeamPanel team)
         {
-            var (with, without) = team.Step(_shell.Input, Stage.View);
+            var (with, without) = team.Step(_shell.Input, Stage.Glass);
             if (with is not null) guest.TeamUp(with);
             if (without is not null) guest.PartWith(without);
         }
         else if (panel is DeckPanel deck)
         {
-            var choice = deck.Step(_shell.Input, Stage.View, journey);
+            var choice = deck.Step(_shell.Input, Stage.Glass, journey);
             if (choice.Discard is { } gone && journey.Deck[gone] is { } card)
             {
                 guest.Discard(gone);
@@ -394,13 +398,13 @@ internal sealed class PlayScreen : IScreen
         }
         else if (panel is PackPanel pack)
         {
-            var (item, count, belt) = pack.Step(_shell.Input, Stage.View, journey);
+            var (item, count, belt) = pack.Step(_shell.Input, Stage.Glass, journey);
             if (belt is not null) guest.Arrange(belt);
             if (count > 0) guest.Drop(item, count);
         }
         else if (panel is CharacterPanel character)
         {
-            var decision = character.Step(_shell.Input, Stage.View, journey);
+            var decision = character.Step(_shell.Input, Stage.Glass, journey);
             if (decision.Raise is { } kind) guest.Raise(kind);
             if (!decision.Dress) return;
             panel.Close();
@@ -425,7 +429,7 @@ internal sealed class PlayScreen : IScreen
     /// <summary>Waits for someone to settle on who they are. It hides the world, so anything that hurts them ends it.</summary>
     private void Create(Guest guest, Journey journey)
     {
-        var made = Stage.Creator.Step(_shell.Input, Stage.View);
+        var made = Stage.Creator.Step(_shell.Input, Stage.Glass);
         if (made is { } creation)
         {
             if (creation.Be is { } who) guest.Choose(who);
@@ -526,6 +530,14 @@ internal sealed class PlayScreen : IScreen
         while (guest.TryGetNotice(out var notice))
         {
             var words = Words.Of(notice, guest.Named);
+            if (notice.Kind is NoticeKind.Spoils or NoticeKind.Traded or NoticeKind.Made && Item.TryRead((ushort)notice.A, out var gained))
+            {
+                Gain(gained, notice.B);
+                Remember("", words);
+                // How to use a thing is worth saying, but only once.
+                if (notice.Kind == NoticeKind.Made && Words.HowTo(gained) is { } how && _explained.Add(gained)) told.Add(how);
+                continue;
+            }
             if (notice.Kind == NoticeKind.Fell) _felledBy = words;
             // That is worth more than a line at the bottom, but it can be read again with the rest.
             else if (notice.Kind is NoticeKind.TownTaken or NoticeKind.HeartBeaten) Remember("", words);
@@ -541,22 +553,35 @@ internal sealed class PlayScreen : IScreen
             if (!_hintedWeapon && journey.CanDig(at) && journey.Swung == _controls.Aim && guest.Heart is null && !guest.Others.Any(o => Math.Abs(o.X - journey.Body.X) < 12))
             {
                 _hintedWeapon = true;
-                Say("That is for fighting. Press X to put it away and dig.");
+                Say("That is for fighting. X puts it away.");
             }
         }
         if (_shell.Input.RightClicked && _want.Holding == Tile.ClaimStone && _want.Place is { } set && journey.Has(Tile.ClaimStone) > 0 && Near(journey, set)
-            && guest.Claims.MayBuild(guest.Named, journey.Curtain.At(set.X), set.X) && !journey.TileAt(set.X, set.Row).IsChest() && !journey.CanPlace(set, Tile.ClaimStone)) Say("Set your claim stone in an open space, on the ground or against a wall.");
+            && guest.Claims.MayBuild(guest.Named, journey.Curtain.At(set.X), set.X) && !journey.TileAt(set.X, set.Row).IsChest() && !journey.CanPlace(set, Tile.ClaimStone)) Say("It needs an open space, on the ground or against a wall.");
         if ((_controls.Held.Item == Item.Cutter ? _shell.Input.LeftClicked : _shell.Input.RightClicked) && _want.Place is { } put && Near(journey, put) && journey.Fallen <= 0
             && guest.Claims.MayBuild(guest.Named, journey.Curtain.At(put.X), put.X) && !journey.CanPlace(put, _want.Holding, _want.Down) && WhyNot(journey, put, _want.Holding) is { } why) Say(why);
-        if (_want.Dig is { } hard && journey.Lacks(hard) is var (tool, least)) Say($"That is too hard. It takes {Words.Some(new Item(tool, least), 1)} or better{(journey.Pack.Best(tool) >= least ? $", and {least.Asks()} skill to use one" : "")}.");
-        if (_shell.Input.LeftClicked && _want.Dig is { } old && Near(journey, old) && journey.TileAt(old.X, old.Row) == Tile.OldStone) Say("That is the wall of a ruin. There is nothing that will break it.");
+        if (_want.Dig is { } hard && journey.Lacks(hard) is var (tool, least)) Say($"Too hard. It takes {Words.Some(new Item(tool, least), 1)} or better{(journey.Pack.Best(tool) >= least ? $", and {least.Asks()} skill to use one" : "")}.");
+        if (_shell.Input.LeftClicked && _want.Dig is { } old && Near(journey, old) && journey.TileAt(old.X, old.Row) == Tile.OldStone) Say("Nothing will break that.");
         if (_want.Dig is { } dig && journey.Digging is not null && guest.Claims.At(journey.Curtain.At(dig.X), dig.X) is { } theirs && !journey.IsTheirs(theirs))
-            Say($"This is {Words.Whose(theirs)} land. You can break in, but it is slow, and you can't build here.");
+            Say($"This is {Words.Whose(theirs)} land. Breaking in is slow.");
         else if (_shell.Input.LeftClicked && _want.Dig is { } stone && Near(journey, stone) && journey.TeammatesStone(stone) is { } mate) Say($"That is {mate.Holder}'s claim stone. Only they can take it up.");
         else if (_shell.Input.LeftClicked && _want.Dig is { } tried && Near(journey, tried) && journey.TileAt(tried.X, tried.Row).DigTime() is not null && guest.Claims.At(journey.Curtain.At(tried.X), tried.X) is { } held && !journey.IsTheirs(held))
-            Say(held.IsCommon ? "Nobody may dig up the town." : $"This is {Words.Whose(held)} land, and {(held.Claims.Count == 1 ? "their claim stone protects" : "their claim stones protect")} it.{(IsShutIn(guest, journey) ? " Press G to be let out." : "")}");
+            Say(held.IsCommon ? "Nobody may dig up the town." : $"This is {Words.Whose(held)} land.{(IsShutIn(guest, journey) ? " G lets you out." : "")}");
         if (journey.Curtain.HeldByClaim) Say(guest.Lands!.Town.IsNear(journey.Body.Column, Curtain.Reach + 1) && journey.Here == Town.Dimension
-            ? "The town holds together. Shadow opens again past its gates." : "A claim holds the land ahead in one piece. Shadow opens again on its far side.");
+            ? "The town holds together. Shadow opens again past its gates." : "Somebody's land is ahead. Shadow opens again on its far side.");
+    }
+
+    private void Gain(Item what, int count)
+    {
+        // More of the same goes with the rest, while that can still be seen.
+        var last = _gains.FindIndex(g => g.What == what && _time - g.At < GainTime);
+        if (last >= 0)
+        {
+            count += _gains[last].Count;
+            _gains.RemoveAt(last);
+        }
+        _gains.Add((what, count, _time));
+        _gains.RemoveAll(g => _time - g.At > GainTime);
     }
 
     private static Trade[] Ready(QuestLog quests, Journey journey) =>

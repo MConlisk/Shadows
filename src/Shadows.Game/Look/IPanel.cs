@@ -10,5 +10,5 @@ internal interface IPanel
     bool IsWhole => false;
     void Open(Journey journey);
     void Close();
-    void Draw(Journey journey, View view, in Palette p);
+    void Draw(Journey journey, Glass glass, in Palette p);
 }

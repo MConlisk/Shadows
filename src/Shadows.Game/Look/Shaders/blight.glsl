@@ -3,7 +3,7 @@
 // Land: everything there is, each in its own colours. Light: how bright it is, a texel to a square.
 // Map: also a texel to a square. r: how far gone whatever is there is. g: how black that can go, which for open air is not at all.
 //      b: how much black light falls on it. a: how near the ground it is, from 1 on it down to 0 a few squares over it.
-// Size: the picture, in pixels, and where its corner is in the world.
+// Size: the picture, in units of two pixels, and where its corner is in the world.
 // Grid: the first two take a pixel to a place on Light and Map, by adding and then dividing by the last two.
 // When: x: seconds.
 
@@ -16,7 +16,7 @@ void main()
     vec3 light = texture2D(Light, square).rgb;
     vec4 map = texture2D(Map, square);
     // Ground ends where its squares do. All the rest of it runs from one into the next.
-    float solid = texture2D(Map, (floor((pixel + Grid.xy) / 8.0) + 0.5) * 8.0 / Grid.zw).g;
+    float solid = texture2D(Map, (floor((floor(uv * Size.xy * 2.0) * 0.5 + 0.25 + Grid.xy) / 8.0) + 0.5) * 8.0 / Grid.zw).g;
 
     // The edge of it is ragged, and crawls.
     float gone = smoothstep(0.02, 0.4, map.r * 1.25 - 0.45 * noise(at / 11.0 + vec2(0.0, When.x * 0.35)) * (1.0 - map.r));

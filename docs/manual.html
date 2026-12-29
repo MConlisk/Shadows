@@ -17,7 +17,7 @@ header { position: relative; overflow: hidden; height: 100vh; background: var(--
 header img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 header div { position: absolute; left: 0; right: 0; }
 header .name { top: 17%; }
-header .about { bottom: 5%; }
+header .about { bottom: 0; padding: 9rem 0 5vh; background: linear-gradient(rgba(16, 16, 26, 0), rgba(16, 16, 26, .92) 62%); }
 header h1 { margin: 0; font-size: 8.5rem; line-height: 1; letter-spacing: .06em; color: #fff; text-shadow: 0 .05em 0 #3b3450, 0 0 .5em rgba(59, 52, 80, .45); }
 header .name p { margin: .2rem 0 0; font: 2.2rem/1.2 "VT323", ui-monospace, monospace; color: #fff; text-shadow: 0 .08em 0 #3b3450; }
 header .about p { margin: 0 auto; max-width: 30rem; font-size: 1.15rem; line-height: 1.5; }
@@ -66,7 +66,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 </head>
 <body>
 <header>
-  <img src="cover.png" width="1506" height="1950" alt="Somebody walking with a card held up, out of a purple dawn and into the light of day" />
+  <img src="cover.png" width="1392" height="1800" alt="Somebody walking with a card held up past a giant mushroom, out of a purple dawn and into the light of day" />
   <div class="name"><h1>SHADOWS</h1><p>the manual</p></div>
   <div class="about"><p>How to live out there, find a place worth keeping, and hold on to it.</p><p id="version"></p></div>
 </header>
@@ -104,22 +104,23 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 
 <section id="start">
 <h2>Starting the game</h2>
-<p>Open <b>Shadows</b> in the game’s folder. On Windows it is <code>Shadows.exe</code>. On the title screen, move with the mouse or the arrow keys, and choose with a click or <kbd>Enter</kbd>.</p>
+<p>Open <b>Shadows</b> in the game’s folder. On Windows it is <code>Shadows.exe</code>. It fills the whole screen, and <kbd>F11</kbd> puts it in a window. On the title screen, move with the mouse or the arrow keys, and choose with a click or <kbd>Enter</kbd>.</p>
 <ul>
-  <li><b>Your name</b> is what other people see.</li>
-  <li><b>Your world</b> changes between normal and hardcore. You have one world of each, and can go back and forth. In a normal world you keep your things when you fall. In a hardcore one you drop them. <a href="#modes">More about the two</a>.</li>
-  <li><b>Play alone</b> goes straight in.</li>
-  <li><b>Play, and let others join you</b> and <b>Join someone</b> are for <a href="#together">playing together</a>.</li>
+  <li><b>Play</b> goes straight in.</li>
+  <li><b>Let others in</b> and <b>Join somebody</b> are for <a href="#together">playing together</a>.</li>
+  <li><b>Name</b> is what other people see. Choose it and type.</li>
+  <li><b>Normal</b> and <b>Hardcore</b> are your two worlds, and a click goes from one to the other. In a normal world you keep your things when you fall. In a hardcore one you drop them. <a href="#modes">More about the two</a>.</li>
 </ul>
-<figure><img src="title.png" width="1280" height="720" alt="The title screen, with your name, your world, and how to play" /></figure>
+<figure><img src="title.png" width="1280" height="720" alt="The title screen, with the town behind it" /></figure>
 <p>The first time you enter a world you choose what you are and how you look. You choose your class only once, so if you aren’t sure, press <kbd>Esc</kbd> to leave it for later and <kbd>K</kbd> when you are ready. How you look can be changed as often as you like.</p>
 <figure><img src="classes.png" width="1280" height="720" alt="Four classes side by side: fighter, warden, smith and builder, with what each starts with" /><figcaption>What you are. The second page is how you look.</figcaption></figure>
+<figure><img src="creator.png" width="1280" height="720" alt="Choosing hair, a hat, clothes and their colors" /><figcaption>How you look: a man or a woman, skin, ears, hair, hat, clothes and cape, each in any color. <kbd>R</kbd> tries something at random.</figcaption></figure>
 </section>
 
 <section id="first">
 <h2>Your first hour</h2>
-<p>You start in the town with nothing but a claim stone. One way to begin:</p>
-<figure><img src="first.png" width="1520" height="600" alt="Somebody cutting down a tree outside the town, with a bird in the grass close by" /><figcaption>Your first tree. The small white square is what you are cutting.</figcaption></figure>
+<p>You start in the town with nothing but a claim stone. The first few keys you need are shown over your belt, and each goes away once you have used it. One way to begin:</p>
+<figure><img src="first.png" width="1520" height="600" alt="Somebody beside a flowering tree outside the town, with a white square round the foot of its trunk" /><figcaption>Your first tree. The small white square is what you are cutting.</figcaption></figure>
 <ol>
   <li><b>Talk to people.</b> Stand beside someone and press <kbd>V</kbd>. Wick explains how things work. Marrow and Tansy have jobs, and each one you finish widens the land you can claim. Take up to three.</li>
   <li><b>Walk out of town</b> and hold the left mouse button on a tree trunk to cut it down. Your bare hands will do.</li>
@@ -174,18 +175,19 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 
 <section id="screen">
 <h2>What the screen shows</h2>
-<p>Very little. There is your belt along the bottom, and a line now and then about what just happened. Your health shows when you are hurt, and goes away again once you are well. Everything else is in the menu.</p>
+<p>Very little. Your belt is along the bottom. In the corner is your health, as a globe that empties when you are hurt. Beside it the yellow bar is how close you are to your next level, and the blue one is how much you carry. The number is your level.</p>
+<p>Whatever you pick up or make shows for a moment as a picture at the right. A key over somebody’s head, or over a thing, is the key to press there.</p>
 <figure><img src="together.png" width="1280" height="720" alt="The game: a house, three people and a beast, with the belt along the bottom" /><figcaption>Rowan’s house. You are here with Sorrel, and a tusker is after you. Rowan is somewhere close by, so you can see through them.</figcaption></figure>
 <h3>The menu</h3>
-<p>Press <kbd>Esc</kbd>. Choose with the mouse, or with the arrow keys and <kbd>Enter</kbd>. The world goes on while it is open.</p>
+<p>Press <kbd>Esc</kbd>. Choose with the mouse, or with the arrow keys and <kbd>Enter</kbd>. The key beside a row opens it without the menu. The world goes on while it is open.</p>
 <ul>
   <li><b>Jobs</b> and <b>Messages</b> are there to read, and so is <b>Keys</b>. The wheel goes back to older messages.</li>
-  <li><b>What you carry, Make things, You, Team</b> and <b>Cards</b> open the same panels as their keys do. A green one has something new for you. <kbd>Esc</kbd> brings you back to the menu.</li>
-  <li><b>This world</b> says what kind of world it is, where you are and whose land that is, how the darkness is doing, and the address for others to join you at.</li>
-  <li><b>On the screen</b> is where you choose what shows while you play. There is a box to tick for each thing.</li>
-  <li><b>Save and leave</b> goes back to the title.</li>
+  <li><b>Pack, Make, You, Team</b> and <b>Cards</b> open the same panels as their keys do. A green one has something new for you. <kbd>Esc</kbd> brings you back to the menu.</li>
+  <li><b>World</b> says what kind of world it is, where you are and whose land that is, how the darkness is doing, and the address for others to join you at.</li>
+  <li><b>Screen</b> is where you choose what shows while you play. What is green shows.</li>
+  <li><b>Leave</b> saves, and goes back to the title.</li>
 </ul>
-<figure><img src="menu.png" width="1280" height="720" alt="The menu, open at the page where you tick what shows on the screen" /><figcaption>Tick what you would like to see. The game remembers it.</figcaption></figure>
+<figure><img src="menu.png" width="1280" height="720" alt="The menu, open at the page where you choose what shows on the screen" /><figcaption>Choose what you would like to see. The game remembers it.</figcaption></figure>
 </section>
 
 <section id="shadow">
@@ -194,7 +196,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <p>People have always walked from one to another. Nobody will tell you how it is done, because finding out is part of the game. It takes nothing but your own two feet, and you can’t break anything by trying. If you get lost, a card brings you back.</p>
 <h3 id="cards">Cards</h3>
 <p>Press <kbd>N</kbd> to snap the place you are in. The picture turns into a card and goes into your deck.</p>
-<figure><img src="cards.png" width="1025" height="470" alt="A fan of cards, each a picture of a place, with giant fungus in front" /></figure>
+<figure><img src="cards.png" width="905" height="385" alt="A fan of cards, each a picture of a place, with a meadow in front" /></figure>
 <p>To go back there:</p>
 <ol>
   <li>Press <kbd>F</kbd> to take out your cards.</li>
@@ -220,7 +222,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <section id="country">
 <h2>Kinds of country</h2>
 <p>There are ten kinds of country. Every land has several of them side by side, and none has them all, so walk on if you don’t find what you want. A land joins up with itself, 4,096 squares round, and you can’t fall off the end.</p>
-<figure><img src="country.png" width="1440" height="1080" alt="Six kinds of country: dunes with cactus, snow and pines, giant fungus, a marsh, red badlands and crystals" /></figure>
+<figure><img src="country.png" width="1606" height="1362" alt="Six kinds of country: dunes with cactus, snow and pines, giant fungus, a marsh, red badlands and crystals" /></figure>
 <div class="wide"><table>
 <thead><tr><th>Country</th><th>What it is like</th></tr></thead>
 <tbody>
@@ -232,20 +234,20 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>frost</td><td>snow on everything, and pines</td></tr>
 <tr><td>fungus woods</td><td>fungus as tall as trees</td></tr>
 <tr><td>burnt land</td><td>ash and bare trees. You won’t see any near the town</td></tr>
-<tr><td>crystal fields</td><td>crystal where trees would be, and the richest rock</td></tr>
+<tr><td>crystal woods</td><td>crystal where trees would be, and the richest rock</td></tr>
 <tr><td>badlands</td><td>red clay in steps, and rich in metal. Two clay make as many bricks as three stone</td></tr>
 </tbody></table></div>
 <h3>Seeds</h3>
-<p>Every world begins from a number, its seed. The land, the townspeople’s jobs, the vendors and all else that is left to chance follow from it, so no two worlds are alike unless they have the same seed. <b>This world</b>, in the menu, says what yours is.</p>
+<p>Every world begins from a number, its seed. The land, the townspeople’s jobs, the vendors and all else that is left to chance follow from it, so no two worlds are alike unless they have the same seed. <b>World</b>, in the menu, says what yours is.</p>
 </section>
 
 <section id="sight">
 <h2>What you can see</h2>
-<p>If your character can’t see it, neither can you. Earth, walls, floors and shut doors hide what is behind them, people and beasts too. Glass, water, trees, ladders and furniture don’t.</p>
-<figure><img src="sight.png" width="1296" height="348" alt="The same yard, seen by somebody indoors and by somebody outside" /><figcaption>The same yard, from indoors and from outside.</figcaption></figure>
+<p>If your character can’t see it, neither can you. Earth, walls, floors and shut doors hide what is behind them, people and beasts too. Glass, water, trees, ladders and furniture don’t. You can still make out the shape of hills and houses, dimly, but never who is in them.</p>
+<figure><img src="sight.png" width="1606" height="470" alt="The same yard, seen by somebody indoors and by somebody outside" /><figcaption>The same yard, from indoors and from outside.</figcaption></figure>
 <p>What you have seen stays in the fog as a blurred picture of how it was. It doesn’t change until you look again, so a wall that somebody has broken still looks whole. People and beasts are never in it. It is yours alone, and is kept for the next time you play.</p>
 <p>Dark is another matter: a cave can be in plain view and still too dark to make out. You carry a little light with you. Hang lamps for the rest.</p>
-<figure><img src="fog.png" width="1280" height="440" alt="Somebody on the way down into a cave, with the trees outside blurred" /><figcaption>On the way down into a cave. The trees are remembered, not seen.</figcaption></figure>
+<figure><img src="fog.png" width="1280" height="480" alt="Somebody on the way down into an old mine, with the room above them blurred and grey" /><figcaption>On the way down into an old mine. The far end of the room above is remembered, not seen.</figcaption></figure>
 </section>
 
 <section id="build">
@@ -292,7 +294,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <h3>Making a bench better</h3>
 <p>At level 1 the work bench makes wooden tools, the advanced work bench copper ones, the weapon bench weapons of wood, stone and enhanced stone, and the armor bench armor of hide and enhanced hide.</p>
 <p>To upgrade one, press <kbd>U</kbd> with its panel open. A bench keeps its level when you dig it up and move it.</p>
-<figure><img src="making.png" width="1000" height="475" alt="The panel of an advanced work bench, with tools in twelve grades, what an umbrite axe takes, and the cost of the next level" /><figcaption>An advanced work bench, one level short of umbrite.</figcaption></figure>
+<figure><img src="making.png" width="980" height="405" alt="The panel of an advanced work bench, with tools in twelve grades, what an enhanced copper pick takes, and the cost of the next level" /><figcaption>An advanced work bench at its fourth level. What it can’t make yet is dark.</figcaption></figure>
 <div class="wide"><table id="upgrades">
 <thead><tr><th>Bench</th><th>To level</th><th>Takes</th><th>Then it makes</th></tr></thead>
 <tbody>
@@ -355,7 +357,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>enhanced umbrite</td><td>×7.6</td><td>62</td><td>82%</td><td>15</td></tr>
 </tbody></table></div>
 <p>Digging is against a wooden tool. <b>Asks for</b> is how much skill it takes to make, and how much of the attribute in the table before it takes to use. A spear hits a tenth less than a sword and is slower, but reaches further. Armor takes its share off every blow.</p>
-<figure><img src="armed.png" width="1560" height="660" alt="Somebody in a green helm and mail with a long green sword, facing a skeleton with a rusty one" /><figcaption>A helm, mail and sword of umbrite. It was skeletons like that one who left the bone for it.</figcaption></figure>
+<figure><img src="armed.png" width="1680" height="750" alt="Somebody in a green helm and mail swinging a long green sword at a skeleton with a rusty one" /><figcaption>A helm, mail and sword of umbrite. It was skeletons like that one who left the bone for it.</figcaption></figure>
 <p><b>Enhanced metal is a master’s work.</b> Only a smith can enhance metal tools, a fighter metal weapons and a warden metal armor. Anyone who is good enough can use them, so make a friend.</p>
 <h3>The builder’s bench</h3>
 <div class="wide"><table id="made-builder">
@@ -411,7 +413,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>skill</td><td>you can make better things</td><td>picks, axes and shovels</td></tr>
 </tbody></table></div>
 <p>You learn from every beast you help bring down and from every job you finish. Each level brings two points, and the last level is 15. Press <kbd>K</kbd> to spend them. You can’t take them back.</p>
-<figure><img src="character.png" width="1045" height="450" alt="A smith’s attributes, with points to spend" /></figure>
+<figure><img src="character.png" width="1030" height="405" alt="A smith’s attributes, with points to spend" /></figure>
 </section>
 
 <section id="carry">
@@ -426,16 +428,16 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
   <li>A place stays with its kind of thing. When you run out it fades, and is there again when you have more.</li>
   <li><kbd>Shift</kbd> makes you run as well, so its row shows whenever you run.</li>
 </ul>
-<figure><img src="rows.png" width="975" height="455" alt="What somebody carries, sorted into rows for Shift, Ctrl and Alt" /></figure>
+<figure><img src="rows.png" width="960" height="425" alt="What somebody carries, sorted into rows for Shift, Ctrl and Alt" /></figure>
 <h3>Chests</h3>
 <p>A chest has 20 places for piles of up to 100. Set two side by side and they become one with 40. Right click to open one, or press <kbd>V</kbd> beside it. Click a thing to move a pile across, right click to move one, or hold <kbd>Shift</kbd> and click to move it all.</p>
 <p>On your land a chest opens only to you and your team. On wild land it opens to anyone.</p>
-<figure><img src="storage.png" width="975" height="455" alt="A double chest, open, with what is in it above and what somebody carries below" /></figure>
+<figure><img src="storage.png" width="960" height="470" alt="A double chest, open, with what is in it above and what somebody carries below" /></figure>
 </section>
 
 <section id="town">
 <h2>The town and its jobs</h2>
-<figure><img src="town.png" width="1280" height="500" alt="The town, with Marrow, Wick and Tansy" /></figure>
+<figure><img src="town.png" width="1280" height="510" alt="The town, with Marrow, Wick and Tansy" /></figure>
 <ul>
   <li><b>Marrow</b>, the huntmaster, wants beasts hunted.</li>
   <li><b>Tansy</b>, the quartermaster, wants things gathered.</li>
@@ -443,13 +445,13 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 </ul>
 <p>Press <kbd>V</kbd> beside one, and a number to take a job. You can have three at once, and give one up the same way. Each job says where to look. <kbd>J</kbd> shows how far along you are. When it is done, go back and talk to whoever gave it to you.</p>
 <p>A job brings more land for your claim, some lamps and experience. The more you have done, the more is asked and the more it brings. Hunts count from when you take the job, and later ones only far enough from town. Things to gather can be ones you have already.</p>
-<p>Nobody can dig, build, claim or fight in town, and beasts stay out of it.</p>
+<p>Nobody can dig, build, claim or fight in town, and beasts keep away from it. The land just outside is as safe, so fill your pack there first.</p>
 </section>
 
 <section id="vendors">
 <h2>Vendors, and trading cards</h2>
 <p>Vendors wander from place to place with things to trade. One passes through the town now and then, and is gone again in minutes. But if you have a room for them, they will come and stay with you.</p>
-<figure><img src="vendor.png" width="1000" height="460" alt="A tinker, with four things to trade and what they want for each" /></figure>
+<figure><img src="vendor.png" width="1030" height="440" alt="A tinker, with four things to trade and what they want for each" /></figure>
 <h3>A room for a vendor</h3>
 <p>Build it on your own land:</p>
 <ul>
@@ -477,20 +479,21 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
   <li>The sealed one is in your pack. Hand it over by laying it down: press <kbd>F</kbd>, flip to it and press <kbd>Delete</kbd>. Or leave it in a chest.</li>
 </ol>
 <p>Whoever picks it up sees it at the end of their own cards, with a red seal on it. <kbd>Enter</kbd> breaks the seal and puts the card in their deck, if there is room for it.</p>
-<figure><img src="sealed.png" width="1070" height="460" alt="A fan of cards with a sealed one in front, from Sorrel" /></figure>
+<figure><img src="sealed.png" width="1040" height="385" alt="A fan of cards with a sealed one in front, from Sorrel" /></figure>
 </section>
 
 <section id="beasts">
 <h2>Beasts and fighting</h2>
-<figure><img src="beasts.png" width="1560" height="570" alt="A tusker, a skitter, a lampmoth, a gloamhound and a husk, with somebody in the middle of them" /><figcaption>From the left: a tusker, a skitter, a lampmoth in the air, a gloamhound and a husk.</figcaption></figure>
+<figure><img src="beasts.png" width="1560" height="500" alt="A tusker, a snail, a wisp, a gloamhound, a husk and a slime, with somebody in the middle of them" /><figcaption>From the left: a tusker, a snail, a wisp in the air, a gloamhound, a husk and a slime.</figcaption></figure>
 <div class="wide"><table id="beast-table">
 <thead><tr><th>Beast</th><th>Where</th><th>Leaves</th><th>Health</th><th>Hits for</th></tr></thead>
 <tbody>
 <tr><td>tusker</td><td>In open country and mountains, where the sun is up.</td><td>3 hide</td><td>44</td><td>13</td></tr>
-<tr><td>skitter</td><td>In caves, anywhere, and in hot sand.</td><td>1 shell</td><td>20</td><td>8</td></tr>
-<tr><td>lampmoth</td><td>In woods and marshes, and where fungus grows like trees.</td><td>2 glow dust</td><td>18</td><td>7</td></tr>
+<tr><td>snail</td><td>In caves, anywhere, and in hot sand.</td><td>1 shell</td><td>20</td><td>8</td></tr>
+<tr><td>wisp</td><td>In woods and marshes, and where fungus grows like trees.</td><td>2 glow dust</td><td>18</td><td>7</td></tr>
 <tr><td>gloamhound</td><td>Out in the open, where the sun is down.</td><td>2 hide</td><td>30</td><td>11</td></tr>
 <tr><td>husk</td><td>In burnt land, among crystals, or far below ground.</td><td>4 shell</td><td>80</td><td>20</td></tr>
+<tr><td>slime</td><td>In marshes, among giant fungus, and in any cave.</td><td>1 glow dust</td><td>24</td><td>7</td></tr>
 <tr><td>rabbit</td><td>Anywhere, all day and all night.</td><td>1 hide</td><td>6</td><td>3</td></tr>
 <tr><td>mouse</td><td>Anywhere, all day and all night.</td><td>1 plant fiber</td><td>3</td><td>2</td></tr>
 <tr><td>bird</td><td>Anywhere, all day and all night.</td><td>1 plant fiber</td><td>5</td><td>3</td></tr>
@@ -500,7 +503,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 </tbody></table></div>
 <p>Those numbers are for near the town. The further from it you go, the stronger beasts are.</p>
 <ul>
-  <li>A tusker charges in a straight line, so step aside. A gloamhound is fast, and leaps. A lampmoth flies. A husk is slow, and hard to stop.</li>
+  <li>A tusker charges in a straight line, so step aside. A snail pulls in its head and rolls. A slime hops. A gloamhound is fast, and leaps. A wisp flies. A husk is slow, and hard to stop.</li>
   <li>Press <kbd>X</kbd> to take out a weapon, and left click to swing. With none, you have your fists.</li>
   <li>A sword is quicker. A spear reaches further, and keeps trouble at a distance.</li>
   <li>You wear the best armor that you carry and are able to use. There is nothing to put on.</li>
@@ -511,14 +514,14 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <p>If you fall you wake at your claim stone, at your team’s if yours isn’t standing, or in town.</p>
 <h3 id="small">Rabbits, mice, birds and butterflies</h3>
 <p>There are some wherever you go, in every land and on your own doorstep. Birds, mice and butterflies live underground too. <b>They never start a fight.</b> But hurt one and it comes for you, and only you, so finish what you start.</p>
-<figure><img src="animals.png" width="1320" height="822" alt="Above, rabbits, mice, birds and butterflies round somebody in a meadow. Below, the same ones in the same meadow, black and spiked, with violet edges and green cracks" /><figcaption>The same meadow, before and after the darkness.</figcaption></figure>
+<figure><img src="animals.png" width="1320" height="1048" alt="Above, rabbits, mice, birds and butterflies round somebody in a meadow. Below, the same ones in the same meadow, black and spiked, with violet edges and green cracks" /><figcaption>The same meadow, before and after the darkness.</figcaption></figure>
 <p><b>Where the darkness does you harm, it has got into them as well.</b> Those are black, with thorns and green eyes, and they come for anyone they see. They take four times as much to bring down, and hit two and a half times as hard. A detector that looks for beasts takes no notice of a small animal, unless it is one of these or somebody has hurt it.</p>
 </section>
 
 <section id="ruins">
 <h2>Ruins</h2>
 <p>People lived out there once, and built things, and left things behind. Most lands have something of theirs in them, and the further from the town you go the more there is to find.</p>
-<figure><img src="fortress.png" width="895" height="300" alt="Somebody in a hall deep in a fortress, with a chest in front of them and fire coming out of the floor behind them" /></figure>
+<figure><img src="fortress.png" width="1080" height="300" alt="Somebody in a hall deep in a fortress, with a chest beside them and fire coming out of the floor" /></figure>
 <div class="wide"><table id="ruin-table">
 <thead><tr><th>What it is</th><th>What to expect</th></tr></thead>
 <tbody>
@@ -531,13 +534,13 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <ul>
   <li><b>Nothing breaks old stone.</b> There is one way into a ruin, and that is the door. What is inside, like crumbling old brick, can be dug.</li>
   <li><b>Shadow never opens inside one.</b> However you come to it, you come to the outside.</li>
-  <li><b>Bring lamps.</b> It is dark in there, and skitters and husks don’t mind that.</li>
+  <li><b>Bring lamps.</b> It is dark in there, and snails and husks don’t mind that.</li>
   <li><b>What is in a chest is there once,</b> for whoever opens it first. The deeper the chest, the better it is, and in some there is a sealed card of another ruin.</li>
   <li>Nobody can claim a ruin.</li>
 </ul>
 <h3 id="dead">When the darkness has got to one</h3>
 <p>Its stones are black, with green running through them. And whoever died in there gets up again, to guard what is left.</p>
-<figure><img src="haunted.png" width="1620" height="630" alt="A hall in a ruin with black along its ceiling, a ghast in the air, and a skeleton swinging a sword at somebody beside a jet of fire" /></figure>
+<figure><img src="haunted.png" width="1620" height="630" alt="A hall in a ruin with black along its ceiling, a ghast in the air, and two skeletons with swords after somebody beside a row of spikes" /></figure>
 <ul>
   <li><b>Skeletons</b> go for whoever comes near, on foot, with old swords.</li>
   <li><b>Ghasts</b> go through walls as if there were none. They keep off, throw cold fire, and now and then come straight at you. The fire doesn’t go through walls, so get behind one.</li>
@@ -558,13 +561,13 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <p>With a pick you can take a trap to pieces, if you can stand to be near it for that long.</p>
 <h3>Riding a mine cart</h3>
 <p>The cart waits in the shed at the top, with coal in it. Stand on it and press the button on the wall behind you, with a right click or <kbd>V</kbd>. It goes to the next stop, and there is a button there too. If it has gone without you, the button calls it back.</p>
-<figure><img src="mine.png" width="1160" height="620" alt="Somebody riding a cart down a steep track into an old mine" /></figure>
+<figure><img src="mine.png" width="1160" height="580" alt="Somebody riding a cart down a steep track into an old mine" /></figure>
 </section>
 
 <section id="bandits">
 <h2>Bandits</h2>
 <p>There are none near the town. Further out there are parts of shadow that belong to them, and parts where you may never see one.</p>
-<figure><img src="hold.png" width="1280" height="450" alt="A bandit running out of the gate of a hold, at somebody with a sword" /></figure>
+<figure><img src="hold.png" width="1280" height="430" alt="Somebody among the bandits of a hold and their chief, with an archer behind and another on the ladder of the watchtower" /></figure>
 <div class="wide"><table id="bandit-table">
 <thead><tr><th>Who</th><th>Health</th><th>Hits for</th></tr></thead>
 <tbody>
@@ -578,7 +581,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <h3 id="raids">Raids</h3>
 <p>Bandits raid only strongholds that are close to them in shadow. If there are any near yours, you are told so when you set your stone down, and then it is up to you: move, build good walls, or go and find their hold.</p>
 <p><b>Those the darkness has got into come from much further off.</b> So a place that was safe when you settled there may not stay that way. If that happens you are told.</p>
-<figure><img src="raid.png" width="1280" height="440" alt="Three bandits running up a hill at somebody in the gate of their stronghold, with an arrow in the air" /></figure>
+<figure><img src="raid.png" width="1280" height="540" alt="Two bandits running into somebody’s stronghold, with an archer on the hill behind them" /></figure>
 <ul>
   <li>They come only while somebody is at home. You have at least ten minutes there before the first raid, and twenty before each one after that.</li>
   <li>You are told that they are coming, and from which side.</li>
@@ -588,7 +591,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
   <li>Bring down whoever is running and you have it back. If they get away, <b>it is in the chests of their hold</b>.</li>
   <li>Their leader has a card of the way to their hold.</li>
 </ul>
-<figure><img src="tainted.png" width="1280" height="380" alt="Five black, thorny bandits with green cracks in them running into somebody’s stronghold" /><figcaption>Bandits that the darkness has got into, at the door.</figcaption></figure>
+<figure><img src="tainted.png" width="1280" height="520" alt="Three black, thorny bandits with green cracks in them running into somebody’s stronghold, and an archer behind them" /><figcaption>Bandits that the darkness has got into, at the door.</figcaption></figure>
 </section>
 
 <section id="darkness">
@@ -602,9 +605,9 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
   <li><b>It gets into whatever lives there:</b> <a href="#small">small animals</a>, <a href="#bandits">bandits</a>, and <a href="#dead">whoever died in a ruin</a>.</li>
   <li><b>A lamp keeps it off for 7 squares</b> around, and you can see how far that goes, so bring plenty.</li>
   <li><b>Once it has half of a land,</b> nobody can claim any of that. Land that is claimed already goes black like any other. In a normal world it does no harm to anybody who is on claimed land. In a hardcore one it does.</li>
-  <li><b>It only spreads while somebody is playing.</b> The menu says how it is doing, under <b>This world</b>.</li>
+  <li><b>It only spreads while somebody is playing.</b> The menu says how it is doing, under <b>World</b>.</li>
 </ul>
-<figure><img src="taken.png" width="1280" height="480" alt="The town with its sky and its grass gone black, and green lightning in the ground" /><figcaption>The town, when it has begun to go.</figcaption></figure>
+<figure><img src="taken.png" width="1280" height="540" alt="The town with its sky and its grass gone black, and green lightning in the ground" /><figcaption>The town, when it has begun to go.</figcaption></figure>
 <h3 id="falls">When it has the town</h3>
 <ul>
   <li><b>Everybody falls, wherever they are,</b> and wakes at home. It is like any other fall: in a normal world you keep what you carry, and in a hardcore one it lies where you were.</li>
@@ -612,10 +615,10 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
   <li><b>Everything people have built is still there,</b> but it is the worse for it. You can <a href="#mending">mend</a> it.</li>
   <li>The darkness draws back within seconds, and starts again from the beginning. It takes another 24 hours to get to the town.</li>
 </ul>
-<figure><img src="waste.png" width="1280" height="528" alt="The same meadow twice: bare earth with a few tufts of grass, and green all over" /><figcaption>A meadow just after the town has fallen, and once it has grown back.</figcaption></figure>
+<figure><img src="waste.png" width="1130" height="648" alt="The same meadow twice: bare earth with a few tufts of grass, and green all over" /><figcaption>A meadow just after the town has fallen, and once it has grown back.</figcaption></figure>
 <h3 id="umbrite">What it does to ore</h3>
 <p>Once it has the ore of a land, coal, copper, iron, silver, gold and crystal all turn into the same thing: <b>umbrite</b>, which is black and green. Nothing is better than what is made of umbrite. You have to dig it, or find it in the chests of a ruin that the darkness has got to.</p>
-<figure><img src="umbrite.png" width="1616" height="560" alt="Somebody beside a vein of iron in a cave, and beside the same vein once it has turned black and green" /><figcaption>The same vein of iron, before and after.</figcaption></figure>
+<figure><img src="umbrite.png" width="1616" height="560" alt="Somebody beside a vein of iron in a cave, and beside the same vein once it has turned green" /><figcaption>The same vein of iron, before and after.</figcaption></figure>
 <ul>
   <li>You need a crystal pick to break it, and bone from skeletons to make tools and weapons of it.</li>
   <li>What you have in a chest, and any ore that somebody has set down as a block, stays what it is.</li>
@@ -670,10 +673,10 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
   <li>Mines last, and so does anything too small to be a building.</li>
 </ul>
 <p>So only what nobody ever comes back to is lost. If you have been away, you are told what has become of your home as soon as you are back.</p>
-<figure><img src="mending.png" width="1120" height="708" alt="Above, somebody in a cave with timbers, choosing what to mend. Below, the house that it was, whole again" /><figcaption>What two rounds of the darkness have left of a stronghold, and the same place a moment later.</figcaption></figure>
+<figure><img src="mending.png" width="1072" height="1048" alt="Above, somebody in a cave with timbers, choosing what to mend. Below, the house that it was, whole again" /><figcaption>What two rounds of the darkness have left of a stronghold, and the same place a moment later.</figcaption></figure>
 <h3>Echoes</h3>
 <p>Whatever is built leaves an echo in the lands closest to it. Beside it there is the same house again. A little further off it is a cave with some of its timbers, then a smaller cave, then only a hill, and then nothing. There is nothing worth taking in an echo, but it does mean that somebody lives close by.</p>
-<figure><img src="echoes.png" width="1944" height="896" alt="A stronghold, then a cave with timbers, a smaller cave, a hill, and flat land" /><figcaption>A stronghold, and then its echoes from the nearest to the furthest, cut open to show the inside.</figcaption></figure>
+<figure><img src="echoes.png" width="2416" height="1088" alt="A stronghold, then a cave with timbers, a smaller cave, a hill, and flat land" /><figcaption>A stronghold, and then its echoes from the nearest to the furthest, cut open to show the inside.</figcaption></figure>
 </section>
 
 <section id="teams">
@@ -686,7 +689,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 </ul>
 <p><b>Claim stones that touch become one stronghold.</b> Corners count. Set yours to the east of the others and all its land is added on the east, or to the west and it is added there. Above, below or between them, it adds to both sides. A stronghold can be at most half as wide as the land it is in.</p>
 <p>If one stone is broken, only the land that it added is lost.</p>
-<figure><img src="team.png" width="1045" height="390" alt="A team of four, and what each of their claim stones adds" /></figure>
+<figure><img src="team.png" width="1030" height="410" alt="A team of four, and what each of their claim stones adds" /></figure>
 </section>
 
 <section id="machines">
@@ -699,7 +702,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
   <li>Wire that touches wire is all one wire. Keep wires that do different things a square apart.</li>
   <li>It needs a wall behind it, or something for it to run through. Indoors and underground there is always a wall. Out of doors, put up <b>back wall</b> first.</li>
 </ul>
-<figure><img src="works.png" width="860" height="360" alt="A drawbridge on its way up, a windmill, an elevator, and the wire that joins it all" /></figure>
+<figure><img src="works.png" width="960" height="440" alt="A drawbridge on its way up, a windmill with a grinder, and the wire that joins them" /></figure>
 <p>A <b>button</b> sets off its wire when it is pressed. A <b>detector</b> does it by itself while somebody is within five squares. A builder can right click a detector to change what it looks for: anybody, friends, strangers or beasts.</p>
 <p>When a block would join something that moves, its outline is gold. Hold <kbd>S</kbd> to build there without joining. One machine carries up to 80 blocks.</p>
 <h3>An elevator</h3>
@@ -751,7 +754,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <section id="power">
 <h2>Power</h2>
 <p>Lamps on a wire and elevators need power. Drawbridges, gates and windmills don’t, and carts run on coal. A lamp with no wire burns by itself.</p>
-<figure><img src="power.png" width="1280" height="680" alt="An elevator setting off, with a coal burner alight beside it" /></figure>
+<figure><img src="power.png" width="1150" height="600" alt="Somebody on an elevator at the bottom of its shaft, with a coal burner alight beside it" /></figure>
 <div class="wide"><table id="generators">
 <thead><tr><th>What makes it</th><th>How much</th><th>Where it works</th></tr></thead>
 <tbody>
@@ -789,9 +792,9 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <p>There is no central server and no account to make. Somebody hosts a world, and others join it. Everyone needs the same version of the game.</p>
 <h3>Hosting on your own computer</h3>
 <ol>
-  <li>Choose <b>Play, and let others join you</b>, and a password if you want one.</li>
-  <li>Choose <b>Open the door</b>. <b>This world</b>, in the menu, shows an address, such as <code>192.168.1.5</code>. Give it to your friends.</li>
-  <li>They choose <b>Join someone</b> and type it in.</li>
+  <li>Choose <b>Let others in</b>, and a password if you want one.</li>
+  <li>Choose <b>Open the door</b>. <b>World</b>, in the menu, shows an address, such as <code>192.168.1.5</code>. Give it to your friends.</li>
+  <li>They choose <b>Join somebody</b> and type it in.</li>
 </ol>
 <p>People in the same house can join straight away. If they can’t, let Shadows through your computer’s firewall.</p>
 <p>For anyone further off, there are two ways:</p>
@@ -844,7 +847,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <h3>I am lost</h3>
 <p>Press <kbd>F</kbd>, hold up your card of the town, and walk. Either way will do.</p>
 <h3>Where did everything on the screen go?</h3>
-<p>Into the menu. Press <kbd>Esc</kbd>, and under <b>On the screen</b> tick whatever you would like to have back.</p>
+<p>Into the menu. Press <kbd>Esc</kbd>, and under <b>Screen</b> choose whatever you would like to have back.</p>
 <h3>No vendor comes</h3>
 <p>It can take the better part of an hour. If it takes longer, look for a gap in the walls, and see that the room has a door, a lamp and <a href="#vendors">space enough</a>, all of it on your own land.</p>
 <h3>I am losing health and nothing is hitting me</h3>

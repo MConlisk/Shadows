@@ -11,27 +11,27 @@ internal static class Words
     /// <param name="you">The name of whoever is being told.</param>
     public static string Of(Notice n, string you) => n.Kind switch
     {
-        NoticeKind.Claimed => $"This land is yours, {n.A} squares of it. Shadow can't cross it now.",
-        NoticeKind.StoneInUse => "Your claim stone is already standing. Dig it up to move it.",
+        NoticeKind.Claimed => $"This land is yours: {n.A} squares.",
+        NoticeKind.StoneInUse => "Your claim stone is standing already. Dig it up to move it.",
         NoticeKind.TooClose => "Someone else's land is here, or too near.",
-        NoticeKind.SetBeside => "This is your team's land already. Set your stone so that it touches one of theirs, and it adds to it.",
-        NoticeKind.Widest => "Your team's stronghold is as wide as one can be: half of the dimension.",
-        NoticeKind.Combined => $"{(n.Who.Length > 0 ? $"{n.Who} has set a claim stone with your team's. It" : "Your claim stone stands with your team's, and")} adds {n.B} squares. Together you hold {n.A}.",
-        NoticeKind.TeamStoneGone => $"{n.Who}'s claim stone has been {(n.B == 1 ? "broken!" : "taken up.")} The {n.A} squares it held are wild again.",
-        NoticeKind.TeamAsked => $"{n.Who} {(n.A == 1 ? "would like you in their team" : "wants to team up with you")}. Press P to say yes.",
-        NoticeKind.TeamJoined when n.A == 1 => $"You are in a team with {n.Who} now. What any of you claims, you can all build on.",
-        NoticeKind.TeamJoined => $"{n.Who} is in your team now. What any of you claims, you can all build on.",
+        NoticeKind.SetBeside => "Set your stone so that it touches your team's.",
+        NoticeKind.Widest => "Your team's stronghold is as wide as one can be.",
+        NoticeKind.Combined => $"{(n.Who.Length > 0 ? $"{n.Who}'s stone" : "Your stone")} adds {n.B} squares. Together you hold {n.A}.",
+        NoticeKind.TeamStoneGone => $"{n.Who}'s claim stone has been {(n.B == 1 ? "broken!" : "taken up.")} Its {n.A} squares are wild again.",
+        NoticeKind.TeamAsked => $"{n.Who} {(n.A == 1 ? "would like you in their team" : "wants to team up")}. Press P.",
+        NoticeKind.TeamJoined when n.A == 1 => $"You are in a team with {n.Who} now.",
+        NoticeKind.TeamJoined => $"{n.Who} is in your team now.",
         NoticeKind.TeamLeft => $"{n.Who} {(n.A == 1 ? "has been sent away from" : "has left")} your team.",
         NoticeKind.TeamOver => n.Who.Length > 0 ? $"{n.Who} has sent you away from the team." : "You have left the team.",
-        NoticeKind.TeamFull => $"There are {TeamBook.Most} in that team already, and that is all it can have.",
-        NoticeKind.TeamElsewhere => $"{n.Who} is in another team. One of you would have to leave yours first.",
-        NoticeKind.InShadow => "You are between dimensions. Walk on until you have arrived, then claim.",
-        NoticeKind.StoneBack when n.Who.Length > 0 => $"{n.Who} has broken your claim stone! It is back in your hands, and the land it held is wild.",
-        NoticeKind.StoneBack => "Your claim stone is back in your hands, and the land it held is wild again.",
-        NoticeKind.Echo => "That was only an echo of something built in a dimension nearby. There is nothing in it to keep.",
-        NoticeKind.QuestTaken => "Taken. It is on your list until you bring it back done.",
-        NoticeKind.LogFull => $"You have {QuestLog.Most} jobs already. Finish one, or give one up.",
-        NoticeKind.QuestDone => $"Well done! Your claim stone holds {2 * n.A} squares more from now on, and here {(n.B == 1 ? "is a lamp" : $"are {n.B} lamps")}.",
+        NoticeKind.TeamFull => $"That team is full: {TeamBook.Most} is all it can have.",
+        NoticeKind.TeamElsewhere => $"{n.Who} is in another team.",
+        NoticeKind.InShadow => "You are between dimensions. Walk on before you claim.",
+        NoticeKind.StoneBack when n.Who.Length > 0 => $"{n.Who} has broken your claim stone! You have it back.",
+        NoticeKind.StoneBack => "You have your claim stone back. The land it held is wild.",
+        NoticeKind.Echo => "Only an echo of something built nearby.",
+        NoticeKind.QuestTaken => "Taken.",
+        NoticeKind.LogFull => $"You have {QuestLog.Most} jobs already.",
+        NoticeKind.QuestDone => $"Well done! Your land is {2 * n.A} squares wider, and here {(n.B == 1 ? "is a lamp" : $"are {n.B} lamps")}.",
         NoticeKind.Fell when n.Who.Length > 0 => $"{n.Who} brought you down.",
         NoticeKind.Fell when n.B > 0 => (Tile)n.B switch
         {
@@ -45,76 +45,76 @@ internal static class Words
         NoticeKind.Felled => $"You brought down {n.Who}.",
         NoticeKind.Spoils => $"You take {Some(ItemOf(n.A), n.B)} from it.",
         NoticeKind.Traded => $"That is {Some(ItemOf(n.A), n.B)} for you.",
-        NoticeKind.Made when ItemOf(n.A) == Tile.Chest => "Made a chest. Right click with it in hand to set it down, then right click the chest to open it. Two side by side become one.",
+        NoticeKind.Made when ItemOf(n.A) == Tile.Chest => "Made a chest. Two side by side become one.",
         NoticeKind.Made when HowTo(ItemOf(n.A)) is { } how => $"Made {Some(ItemOf(n.A), n.B)}. {how}",
-        NoticeKind.Made when ItemOf(n.A).AsTile?.IsBench() == true => $"Made {Some(ItemOf(n.A), n.B)}. Choose it on your belt and right click to set it down.",
+        NoticeKind.Made when ItemOf(n.A).AsTile?.IsBench() == true => $"Made {Some(ItemOf(n.A), n.B)}.",
         NoticeKind.Made => $"Made {Some(ItemOf(n.A), n.B)}.",
         NoticeKind.Upgraded => $"Your {Of((Station)n.A)} is now level {n.B}.",
-        NoticeKind.Dropped => "All you carried is lying where you fell. Anyone can take it.",
-        NoticeKind.Found when n.A == 2 => "You can't carry any more. Put something down, or be stronger.",
+        NoticeKind.Dropped => "All you carried is lying where you fell.",
+        NoticeKind.Found when n.A == 2 => "You can't carry any more.",
         NoticeKind.Found => $"You pick up {(n.A == 1 ? "some of " : "")}{(n.Who == you ? "your" : $"{n.Who}'s")} things{(n.A == 1 ? ", all that you can carry" : "")}.",
-        NoticeKind.Spilled => "You can't carry it all. The rest is at your feet: Z picks things up, I shows what you carry.",
-        NoticeKind.Levelled => $"You are level {n.A} now, with points to spend. Press K.",
-        NoticeKind.Emptied => n.A == 1 ? "You have what the half that is left has no room for." : "You have what was in it.",
-        NoticeKind.Robbed => $"{n.Who} has broken open something of yours, and taken what was in it!",
-        NoticeKind.Unwired => n.A == 1 ? "The wire from that button doesn't run to anything it could set off." : "That button isn't wired to anything. A builder can lay wire, with a wire cutter in hand.",
+        NoticeKind.Spilled => "You can't carry it all. The rest is at your feet.",
+        NoticeKind.Levelled => $"You are level {n.A} now! Press K.",
+        NoticeKind.Emptied => n.A == 1 ? "You have what the other half has no room for." : "You have what was in it.",
+        NoticeKind.Robbed => $"{n.Who} has broken into something of yours!",
+        NoticeKind.Unwired => n.A == 1 ? "The wire from that button leads to nothing it could set off." : "That button isn't wired to anything.",
         NoticeKind.NoRoom => (MachineKind)n.A switch
         {
-            MachineKind.Wheel => "There isn't room for what is on that wire to go round. All of its circle has to be clear.",
-            MachineKind.Vane => "There isn't room for what is on that wire to go round. It needs as much on the other side.",
-            _ => "There isn't room for what is on that wire to swing, up or down.",
+            MachineKind.Wheel => "There isn't room for it to go round.",
+            MachineKind.Vane => "There isn't room for it to go round, on both sides.",
+            _ => "There isn't room for it to swing, up or down.",
         },
         NoticeKind.NoPower => n.A switch
         {
-            0 => $"There is no power for it. A generator has to touch its wire: a {Of(Part.Burner)}, {Of(Part.WindGenerator)}, {Of(Part.SolarPanel)} or {Of(Part.WaterWheel)}.",
-            1 => "There is no power for it. Nothing that is wired to it can run: a burner needs coal, and the others need wind, sun or water.",
-            _ => $"There isn't power enough. All that is wired to it can make {n.B}, a lamp takes 1, and an elevator needs {Upkeep.Lift} to spare.",
+            0 => "No power. A generator has to touch its wire.",
+            1 => "No power. Its generators need coal, wind, sun or water.",
+            _ => $"Not enough power: {n.B}. A lamp takes 1, an elevator {Upkeep.Lift}.",
         },
-        NoticeKind.Snapped => "That is a card now, and in your deck. F takes out your cards.",
-        NoticeKind.DeckFull => $"You have {Deck.Most} cards, and that is all you can have. Throw one away to make another.",
+        NoticeKind.Snapped => "A new card. F takes out your cards.",
+        NoticeKind.DeckFull => $"Your deck is full: {Deck.Most} cards.",
         NoticeKind.Unclaimable => TooBlack,
-        NoticeKind.Blighted => "It is bad to be here. It takes the life out of you, unless you are in the light of a lamp.",
+        NoticeKind.Blighted => "This land takes the life out of you. Stay in the light of a lamp.",
         NoticeKind.Blackened => $"The {Piece((Dial)n.A)} here {(IsMany((Dial)n.A) ? "are" : "is")} going black.",
         NoticeKind.Spreading => n.A switch
         {
             0 => "The darkness has begun to spread again.",
-            1 => "The darkness is spreading. It is on more and more of what there is.",
+            1 => "The darkness is spreading.",
             2 => "The darkness has half of all there is.",
-            _ => "There is hardly anywhere left that the darkness hasn't touched.",
+            _ => "The darkness is nearly everywhere.",
         },
         NoticeKind.TownLosing => $"In the town, the {Piece((Dial)n.A)} {(IsMany((Dial)n.A) ? "have" : "has")} gone black.{(n.B <= 4 ? " There isn't much left of it." : "")}",
-        NoticeKind.HomeCard => "You have a card of your home now. F takes out your cards.",
-        NoticeKind.Sealed => "The sealed one is in your pack, and anyone can use it. You still have your own.",
+        NoticeKind.HomeCard => "You have a card of your home now.",
+        NoticeKind.Sealed => "The sealed card is in your pack. Anyone can use it.",
         NoticeKind.Unsealed => $"{(n.Who == you ? "Your own" : $"{n.Who}'s")} card is in your deck now.",
         NoticeKind.Ruined => TooOld,
         NoticeKind.Lawless => TheirLand,
-        NoticeKind.BanditsNear when n.A == 1 => "The darkness has got into bandits not far off in shadow. They go further than any others do, and sooner or later they will come for what you have here.",
-        NoticeKind.BanditsNear => "There are bandits living close by in shadow. Sooner or later they will come for what you have here.",
+        NoticeKind.BanditsNear when n.A == 1 => "The darkness has got into bandits nearby. They will come for what you have here.",
+        NoticeKind.BanditsNear => "There are bandits close by. They will come for what you have here.",
         NoticeKind.RaidComing => $"Bandits are coming from the {(n.A < 0 ? "west" : "east")}!{(n.B == 1 ? " The darkness has got into them." : "")}",
-        NoticeKind.Plundered => "The bandits have been at a chest of yours, and are making off with what was in it!",
+        NoticeKind.Plundered => "The bandits are making off with things of yours!",
         NoticeKind.RaidOver => n.A switch
         {
-            0 => "That was the last of the bandits. There will be more of them some day, unless somebody sees to their chief.",
-            1 => "The bandits have got away with things of yours. They will be in a chest in their hold.",
-            _ => "The bandits have had enough, and are gone.",
+            0 => "That was the last of them, until their chief sends more.",
+            1 => "The bandits got away with things of yours. Look in their hold.",
+            _ => "The bandits have had enough.",
         },
-        NoticeKind.RuinQuiet => "That was the last of the dead in here. They won't get up again.",
+        NoticeKind.RuinQuiet => "That was the last of the dead in here.",
         NoticeKind.TownTaken => "The darkness took the town, and nobody lived through it. It is drawing back now, to begin again.",
         NoticeKind.HeartBeaten => $"{(n.Who.Length > 0 ? n.Who : "Somebody")} beat the heart of the darkness. It is drawing back everywhere.",
-        NoticeKind.HomeOvertaken => "The darkness has got to your stronghold. What is built there will be the worse for it when this is over, but it can be mended.",
-        NoticeKind.HomeWorn => $"{(n.B == 1 ? "The darkness has worn what you built, though it still stands." : "Some of what you built no longer stands.")} Go to your claim stone and press B to mend it.",
-        NoticeKind.Mended => n.Who.Length > 0 ? $"{n.Who} has mended something on your team's land." : "There it is, as it was built.",
-        NoticeKind.MendLacks => $"That takes {(n.A > 0 ? $"{n.A} more wood" : "")}{(n.A > 0 && n.B > 0 ? " and " : "")}{(n.B > 0 ? $"{n.B} more stone" : "")}. You can carry it, or have it in a chest on this land.",
-        NoticeKind.HoldFallen => "Their chief is dead, and the hold has fallen. Nobody will come raiding from here again.",
-        NoticeKind.NoFuel => $"The cart hasn't the coal to come. It needs {n.A} more: right click the cart to put it in.",
+        NoticeKind.HomeOvertaken => "The darkness has got to your stronghold. It will wear what you built, but that can be mended.",
+        NoticeKind.HomeWorn => $"{(n.B == 1 ? "The darkness has worn what you built." : "Some of what you built is gone.")} B at your claim stone mends it.",
+        NoticeKind.Mended => n.Who.Length > 0 ? $"{n.Who} has mended something on your team's land." : "As good as new.",
+        NoticeKind.MendLacks => $"That takes {(n.A > 0 ? $"{n.A} more wood" : "")}{(n.A > 0 && n.B > 0 ? " and " : "")}{(n.B > 0 ? $"{n.B} more stone" : "")}.",
+        NoticeKind.HoldFallen => "Their chief is dead. Nobody will raid from here again.",
+        NoticeKind.NoFuel => $"The cart needs {n.A} more coal. Right click puts it in.",
         NoticeKind.Noticing => (Part)n.A switch
         {
-            Part.FriendDetector => "It looks for you and your team now, and nobody else.",
-            Part.StrangerDetector => "It looks for strangers now: anyone who may not build here.",
+            Part.FriendDetector => "It looks for you and your team now.",
+            Part.StrangerDetector => "It looks for strangers now.",
             Part.BeastDetector => "It looks for beasts now.",
             _ => "It looks for anybody now.",
         },
-        NoticeKind.Counted => n.A >= n.B ? $"That's all {n.B}. Marrow will want to hear of it." : $"{n.A} of {n.B}.",
+        NoticeKind.Counted => n.A >= n.B ? $"That's all {n.B}. Tell Marrow." : $"{n.A} of {n.B}.",
         _ => "",
     };
 
@@ -218,16 +218,6 @@ internal static class Words
     public static string Of(CharacterClass who) => who == CharacterClass.None ? "no class yet" : who.ToString().ToLowerInvariant();
 
     public static string Of(AttributeKind kind) => kind.ToString().ToLowerInvariant();
-
-    public static string Of(Feature feature) => feature switch
-    {
-        Feature.HairColour => "hair color",
-        Feature.Headwear => "on your head",
-        Feature.ClothesColour => "their color",
-        Feature.TrimColour => "their trim",
-        Feature.LegsColour => "legs",
-        _ => feature.ToString().ToLowerInvariant(),
-    };
 
     /// <summary>What someone is, and how far on.</summary>
     public static string Standing(Character you) => $"{Of(you.Class)}, level {you.Level}";
@@ -353,26 +343,26 @@ internal static class Words
     }
 
     /// <summary>What to do with something, for things that nobody could be expected to guess.</summary>
-    private static string? HowTo(Item item) => item switch
+    public static string? HowTo(Item item) => item switch
     {
-        _ when item == Item.Cutter => "Wire can be seen while it is in your hand: left click lays it, and right click takes it up.",
-        { AsPart: Part.Wire } => "With a wire cutter in hand, left click lays it over a wall and right click takes it up.",
-        { AsPart: Part.BackWall } => "It goes behind you, for things that have to hang on a wall.",
-        { AsPart: Part.WallTrack } => "It goes on a wall, up and down or along. Set a platform on it, and wire it wherever that should stop.",
-        { AsPart: Part.GroundTrack } => "It goes over the ground, steps and all. Set a cart on it, and wire it wherever that should stop.",
-        { AsTile: Tile.Platform } => "Right click wall track with it. More beside it makes it wider, and what you build on it goes along. Hold S to build past it.",
-        { AsTile: Tile.Cart } => "Right click ground track with it, and then the cart to put coal in. What you build on it goes along. Hold S to build past it.",
-        { AsPart: Part.Burner } => "Stand it against a wire and right click it to put coal in. It powers the lamps and elevators on every wire that touches it.",
-        { AsPart: Part.WindGenerator } => $"It wants open sky over it, and to be {Upkeep.Windy} squares off the ground. On a roof is best. It powers every wire that touches it.",
-        { AsPart: Part.SolarPanel } => "It wants the sun, with nothing over it but glass. It powers every wire that touches it.",
-        { AsPart: Part.WaterWheel } => "It goes in water or beside it. It powers every wire that touches it.",
-        { AsPart: Part.Grinder } => "Run a wire from it to a windmill: a wall spinner in the open, with sails built on it. Then right click it to put stone in.",
-        { AsPart: Part.WallRotator } => "On a wall, it swings what you build on it a quarter round, and back. Hold S to build past it.",
-        { AsPart: Part.FloorRotator } => "It goes on a floor or a ceiling. What you build on it turns like a door, and beside it like a hatch.",
-        { AsPart: Part.WallSpinner } => $"On a wall, what you build on it goes round while its wire is on. Keep the whole circle clear, {Machine.WheelReach} squares out at most.",
-        { AsPart: Part.FloorSpinner } => "On a floor or a ceiling, what you build on it goes round while its wire is on, and lets anyone through until it stops.",
-        { AsPart: Part.Button } => "Put it on a wall and wire it to whatever it should set off. Right click presses it.",
-        { AsPart: Part.Detector } => "Put it on a wall and wire it to whatever it should set off. Right click changes what it looks for.",
+        _ when item == Item.Cutter => "Left click lays wire, right click takes it up.",
+        { AsPart: Part.Wire } => "A wire cutter lays it, over a wall.",
+        { AsPart: Part.BackWall } => "It goes behind you. Other things hang on it.",
+        { AsPart: Part.WallTrack } => "It goes on a wall. A platform rides it, and stops wherever it is wired.",
+        { AsPart: Part.GroundTrack } => "It goes over the ground. A cart rides it, and stops wherever it is wired.",
+        { AsTile: Tile.Platform } => "It goes on wall track. What you build on it goes along. Hold S to build past it.",
+        { AsTile: Tile.Cart } => "It goes on ground track, and runs on coal. What you build on it goes along. Hold S to build past it.",
+        { AsPart: Part.Burner } => "Stand it against a wire, and right click it to put coal in.",
+        { AsPart: Part.WindGenerator } => $"It wants open sky, {Upkeep.Windy} squares off the ground, and a wire that touches it.",
+        { AsPart: Part.SolarPanel } => "It wants the sun, and a wire that touches it.",
+        { AsPart: Part.WaterWheel } => "It goes in water or beside it, against a wire.",
+        { AsPart: Part.Grinder } => "Wire it to a windmill: a wall spinner in the open, with sails on it.",
+        { AsPart: Part.WallRotator } => "On a wall, it swings what you build on it, and back. Hold S to build past it.",
+        { AsPart: Part.FloorRotator } => "On a floor or a ceiling, what you build on it turns like a door.",
+        { AsPart: Part.WallSpinner } => $"On a wall, what you build on it goes round, {Machine.WheelReach} squares out at most.",
+        { AsPart: Part.FloorSpinner } => "On a floor or a ceiling, what you build on it goes round, and lets anyone through.",
+        { AsPart: Part.Button } => "On a wall, wired to whatever it should set off.",
+        { AsPart: Part.Detector } => "On a wall, wired to whatever it should set off. Right click changes what it looks for.",
         _ => null,
     };
 
@@ -380,7 +370,7 @@ internal static class Words
     /// <param name="isHeld">There is a wall there for it, or whatever else it wants to be on. For a wire cutter, that there is wire to lay.</param>
     public static string? WhyNot(Item item, bool isHeld) => item switch
     {
-        _ when item == Item.Cutter => isHeld ? "Wire needs a wall behind it, or something for it to run through." : "You have no wire. It is made at a builder's bench, from copper and plant fiber.",
+        _ when item == Item.Cutter => isHeld ? "Wire needs a wall behind it, or something for it to run through." : "You have no wire. A builder's bench makes it.",
         { AsPart: Part.BackWall } => isHeld ? null : "A back wall has to go on from something solid, or from more back wall.",
         { AsPart: Part.WallTrack or Part.GroundTrack } when isHeld => "Track has two ends. It can't fork, or run into itself.",
         { AsPart: Part.GroundTrack } => "Ground track has to lie on something solid.",
@@ -452,15 +442,15 @@ internal static class Words
     public static string Ground(Grinding g) => $"{Some(g.Raw, g.Takes)} makes {Some(g.Makes, g.Count)}";
 
     /// <summary>Why a button does nothing.</summary>
-    public static string Unanswered(Stronghold land) => $"This is {Whose(land)} land, and nothing on it answers to you.";
+    public static string Unanswered(Stronghold land) => $"It answers only to {Holders(land)}.";
 
     /// <summary>Who can get at what is in a chest, or in anything else.</summary>
-    public static string Keeping(Stronghold? land, Mode mode, bool hasTeam) => land is null ? "This is wild land, so anyone can open it."
-        : mode == Mode.Hardcore ? $"It opens only to you{(hasTeam ? " and your team" : "")}, but anyone can break it." : $"Nobody {(hasTeam ? "outside your team" : "else")} can open it or break it.";
+    public static string Keeping(Stronghold? land, Mode mode, bool hasTeam) => land is null ? "Wild land: anyone can open it."
+        : mode == Mode.Hardcore ? $"Only you{(hasTeam ? " and your team" : "")} can open it. Anyone can break it." : $"Only you{(hasTeam ? " and your team" : "")} can open it.";
 
     /// <summary>Why a chest won't open, or anything else that has things in it.</summary>
     public static string Shut(Stronghold land, Mode mode) =>
-        $"This is {Whose(land)} land, and nothing on it opens to anybody else.{(mode == Mode.Hardcore ? " You could break it." : "")}";
+        $"It opens only to {Holders(land)}.{(mode == Mode.Hardcore ? " You could break it." : "")}";
 
     /// <summary>Everyone who has a stone in it, while that is short enough to say.</summary>
     public static string Whose(Stronghold land) => land.Claims.Count switch
@@ -470,16 +460,23 @@ internal static class Words
         _ => $"{land.Claims[0].Holder}'s team's",
     };
 
+    private static string Holders(Stronghold land) => land.Claims.Count switch
+    {
+        1 => land.Claims[0].Holder,
+        2 => $"{land.Claims[0].Holder} and {land.Claims[1].Holder}",
+        _ => $"{land.Claims[0].Holder}'s team",
+    };
+
     /// <summary>How much one stone adds to a stronghold, and on which side.</summary>
     public static string Share(Claim claim) => claim.West == 0 ? $"+{claim.East} east" : claim.East == 0 ? $"+{claim.West} west" : claim.West == claim.East ? $"+{claim.West} each way" : $"+{claim.West} and {claim.East}";
 
     /// <summary>What setting your claim stone down would do.</summary>
     public static string Foreseen(ClaimOutcome outcome, Stronghold? land, string you) => outcome switch
     {
-        ClaimOutcome.Granted when land!.Claims.Count == 1 => $"Set down here, your claim stone would hold {land.Wide} squares.",
-        ClaimOutcome.Granted => $"Set down here, your claim stone would add {land.Of(you) switch { { West: 0 } c => $"{c.East} squares to the east", { East: 0 } c => $"{c.West} squares to the west", { } c => $"{c.West + c.East} squares, on both sides", _ => "nothing" }}. That makes {land.Wide}.",
-        ClaimOutcome.Apart => "This is your team's land. Your stone has to touch one of theirs to add to it.",
-        ClaimOutcome.TooClose => "There is too little room here. Someone else's land is too near.",
+        ClaimOutcome.Granted when land!.Claims.Count == 1 => $"It would hold {land.Wide} squares here.",
+        ClaimOutcome.Granted => $"It would add {land.Of(you) switch { { West: 0 } c => $"{c.East} squares to the east", { East: 0 } c => $"{c.West} squares to the west", { } c => $"{c.West + c.East} squares, on both sides", _ => "nothing" }}. That makes {land.Wide}.",
+        ClaimOutcome.Apart => "Your stone has to touch one of your team's.",
+        ClaimOutcome.TooClose => "Someone else's land is too near.",
         ClaimOutcome.Widest => "Your team's stronghold is as wide as one can be.",
         ClaimOutcome.InShadow => "You are between dimensions here. Walk on before you claim.",
         ClaimOutcome.Blighted => TooBlack,
@@ -489,8 +486,8 @@ internal static class Words
     };
 
     public static string About(Mode mode) => mode == Mode.Hardcore
-        ? "Hardcore: if you fall, all you carry stays where you fell for anyone to take, and your stronghold can be broken into."
-        : "Normal: if you fall you keep all you carry, and nobody else can break what you build on your claim stone's land.";
+        ? "Hardcore: fall, and you drop everything. Strongholds can be broken into."
+        : "Normal: fall, and you keep everything. Nobody can break your stronghold.";
 
     private static Item ItemOf(int code) => Item.TryRead((ushort)code, out var item) ? item : default;
 
@@ -506,9 +503,10 @@ internal static class Words
     {
         BeastKind.Tusker => "In open country and mountains, where the sun is up.",
         BeastKind.Gloamhound => "Out in the open, where the sun is down.",
-        BeastKind.Lampmoth => "In woods and marshes, and where fungus grows like trees.",
+        BeastKind.Wisp => "In woods and marshes, and where fungus grows like trees.",
         BeastKind.Husk => "In burnt land, among crystals, or far below ground.",
-        BeastKind.Skitter => "In caves, anywhere, and in hot sand.",
+        BeastKind.Snail => "In caves, anywhere, and in hot sand.",
+        BeastKind.Slime => "In marshes, among giant fungus, and in any cave.",
         BeastKind.Bandit or BeastKind.BanditArcher or BeastKind.BanditChief => "In holds of their own.",
         BeastKind.Skeleton or BeastKind.Ghast => "In any ruin that the darkness has got to.",
         BeastKind.Rabbit or BeastKind.Mouse or BeastKind.Bird or BeastKind.Butterfly => "Anywhere, all day and all night.",
@@ -578,7 +576,7 @@ internal static class Words
         "A cart goes nowhere on an empty belly. Put coal in it, and it's a hundred squares for every lump.",
         "What you build throws echoes. Close by it's all still there, a little further and it's half a cave, and then there's nothing. Follow an echo and you'll find who built it.",
         "Anyone you can see through isn't quite where you are. The fainter they are, the further off.",
-        "Armor wants hide, and tuskers and hounds have it. Shell comes from skitters and husks. Whatever you carry, you're wearing the best of it you're able to.",
+        "Armor wants hide, and tuskers and hounds have it. Shell comes from snails and husks. Whatever you carry, you're wearing the best of it you're able to.",
         "Beasts can't follow you out of the world they're in. They won't come into town either.",
         "Do a job for Marrow or Tansy and your claim holds more land. Hang the lamps they give you where you dig.",
     ];
@@ -614,8 +612,8 @@ internal static class Words
 
     /// <summary>What happened, in a few words and then in a few more.</summary>
     public static (string Title, string More) Of(Rounds rounds) => rounds.Last == Outcome.Beaten
-        ? ("The heart is beaten", $"{(string.IsNullOrEmpty(rounds.By) ? "Somebody" : rounds.By)} beat the heart of the darkness, and the light is coming back everywhere. What it had already got to is the worse for it, but everything else is as it was. It will be a while before it comes again.")
-        : ("The darkness has the town", "Nobody lived through it, and it has left the worlds in ruins. What people built is still there, though most of it is the worse for it. Now it is drawing back to where it came from, and it will begin again.");
+        ? ("The heart is beaten", $"{(string.IsNullOrEmpty(rounds.By) ? "Somebody" : rounds.By)} beat the heart of the darkness, and the light is coming back everywhere.")
+        : ("The darkness has the town", "Nobody lived through it. What people built is still there, and can be mended.");
 
     /// <summary>What has come of the darkness so far.</summary>
     public static string Past(Rounds rounds) => (rounds.Beaten, rounds.Taken) switch

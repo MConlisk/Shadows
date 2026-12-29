@@ -38,16 +38,16 @@ internal sealed class TeamPanel(Pen pen) : IPanel
     private Person[] OnPage => [.. Others.Skip(_page * Shown).Take(Shown)];
 
     /// <summary>Whoever they would like in their team just now, and whoever is to leave it.</summary>
-    public (string? TeamUp, string? PartWith) Step(Input input, View view)
+    public (string? TeamUp, string? PartWith) Step(Input input, Glass glass)
     {
-        var (team, others, mouse) = (Team, OnPage, view.PixelAt(input.Mouse));
+        var (team, others, mouse) = (Team, OnPage, glass.PixelAt(input.Mouse));
         if (input.Tapped(Keys.D9) && Others.Length > Shown) _page = (_page + 1) % ((Others.Length + Shown - 1) / Shown);
         for (var n = 0; n < others.Length; n++)
-            if (CanAsk(others[n], team) && (input.Tapped(Keys.D1 + n) || (input.LeftClicked && Place(view, n, isTeam: false).Contains(mouse)))) return (others[n].Name, null);
+            if (CanAsk(others[n], team) && (input.Tapped(Keys.D1 + n) || (input.LeftClicked && Place(glass, n, isTeam: false).Contains(mouse)))) return (others[n].Name, null);
         if (team.Length < 2) return default;
 
         var leaving = input.Tapped(Keys.L) ? team.First(p => p.Bond == Bond.You).Name : null;
-        if (input.LeftClicked) leaving = team.Where((p, n) => CanSendAway(p, team) && Place(view, n, isTeam: true).Contains(mouse)).Select(p => p.Name).FirstOrDefault();
+        if (input.LeftClicked) leaving = team.Where((p, n) => CanSendAway(p, team) && Place(glass, n, isTeam: true).Contains(mouse)).Select(p => p.Name).FirstOrDefault();
         else if (leaving is null) return default;
         if (leaving is not null && leaving == _parting)
         {
@@ -58,20 +58,19 @@ internal sealed class TeamPanel(Pen pen) : IPanel
         return default;
     }
 
-    public void Draw(Journey journey, View view, in Palette p)
+    public void Draw(Journey journey, Glass glass, in Palette p)
     {
-        var (team, others, left) = (Team, OnPage, Left(view));
+        var (team, others, left) = (Team, OnPage, Left(glass));
         var foot = First + Math.Max(3, Math.Max(team.Length, others.Length)) * Line + 7;
         var tall = foot - Top + (_home is { } land ? 54 + LegendTall(land) : Line + 6);
-        pen.Box(left, Top, Wide, tall, Pen.Panel * 0.92f);
-        pen.Box(left, Top, Wide, 1, Pen.Lit * 0.6f);
+        pen.Board(new Rectangle(left, Top, Wide, tall));
 
         var isTeam = team.Length > 1;
-        pen.Text(isTeam ? $"Your team, {team.Length} of {TeamBook.Most}" : "You are on your own", left + Edge, Top + 5, Pen.Lit);
-        if (isTeam) pen.Text("L  leave", Place(view, 0, isTeam: true).Right - pen.Width("L  leave"), Top + 5, Pen.Quiet);
+        pen.Text(isTeam ? $"Your team, {team.Length} of {TeamBook.Most}" : "On your own", left + Edge, Top + 5, Pen.Lit);
+        if (isTeam) pen.Hint("L", "leave", Place(glass, 0, isTeam: true).Right - pen.HintWidth("L", "leave"), Top + 6, Pen.Quiet);
         for (var n = 0; n < team.Length; n++)
         {
-            var (who, row) = (team[n], Place(view, n, isTeam: true));
+            var (who, row) = (team[n], Place(glass, n, isTeam: true));
             var canGo = CanSendAway(who, team);
             pen.Text(who.Name, row.X, row.Y, who.IsHere ? Pen.Ink : Pen.Quiet);
             var note = who.Name == _parting && canGo ? "click again: send away" : string.Join(", ", new[] { who.Bond == Bond.You ? "you" : "", isTeam && n == 0 ? "leads" : "", who.IsHere ? "" : "away" }.Where(w => w.Length > 0));
@@ -80,20 +79,18 @@ internal sealed class TeamPanel(Pen pen) : IPanel
         }
         if (!isTeam)
         {
-            pen.Text("A team shares its land: all of", left + Edge, First + Line, Pen.Quiet);
-            pen.Text("you can build, dig and open there.", left + Edge, First + 2 * Line, Pen.Quiet);
+            pen.Text("A team shares its land.", left + Edge, First + Line, Pen.Quiet);
         }
 
-        var right = Place(view, 0, isTeam: false);
+        var right = Place(glass, 0, isTeam: false);
         pen.Text(Others.Length > Shown ? $"Others here, {Others.Length}      9  more" : "Others here", right.X, Top + 5, Pen.Lit);
         if (others.Length == 0)
         {
-            pen.Text("Nobody just now. Anyone who joins", right.X, First, Pen.Quiet);
-            pen.Text("this world will be listed.", right.X, First + Line, Pen.Quiet);
+            pen.Text("Nobody just now.", right.X, First, Pen.Quiet);
         }
         for (var n = 0; n < others.Length; n++)
         {
-            var (who, row, can) = (others[n], Place(view, n, isTeam: false), CanAsk(others[n], team));
+            var (who, row, can) = (others[n], Place(glass, n, isTeam: false), CanAsk(others[n], team));
             if (who.Bond == Bond.AskedYou && can) pen.Box(row.X - 4, row.Y, row.Width + 4, row.Height - 1, Pen.Good * 0.14f);
             pen.Text($"{n + 1}  {who.Name}", row.X, row.Y, can ? Pen.Ink : Pen.Quiet);
             var note = who.Bond switch
@@ -112,8 +109,8 @@ internal sealed class TeamPanel(Pen pen) : IPanel
         foot += 2;
         var isLeaving = isTeam && _parting == journey.Name;
         if (_home is { } home) DrawLand(home, left + Edge, foot, isLeaving);
-        else if (!isLeaving) pen.Text(isTeam ? "Set your claim stones side by side, and they hold their land as one stronghold." : "Claim stones that a team sets side by side hold their land as one stronghold.", left + Edge, foot, Pen.Quiet);
-        if (isLeaving) pen.Text("L again: leave. If your claim stone stands with theirs, you take it with you.", left + Edge, foot, Pen.Bad);
+        else if (!isLeaving) pen.Text("Claim stones side by side hold their land as one.", left + Edge, foot, Pen.Quiet);
+        if (isLeaving) pen.Text("L again to leave. You take your claim stone with you.", left + Edge, foot, Pen.Bad);
     }
 
     /// <summary>Four to a line.</summary>
@@ -170,7 +167,7 @@ internal sealed class TeamPanel(Pen pen) : IPanel
     /// <summary>Whoever leads a team is the first in it, and may send away anyone but themselves.</summary>
     private static bool CanSendAway(Person who, Person[] team) => team.Length > 1 && team[0].Bond == Bond.You && who.Bond == Bond.Teammate;
 
-    private static int Left(View view) => (view.Size.X - Wide) / 2;
+    private static int Left(Glass glass) => (glass.Size.X - Wide) / 2;
 
-    private static Rectangle Place(View view, int n, bool isTeam) => new(Left(view) + (isTeam ? Edge : Wide - Edge - Half), First + n * Line, Half, Line);
+    private static Rectangle Place(Glass glass, int n, bool isTeam) => new(Left(glass) + (isTeam ? Edge : Wide - Edge - Half), First + n * Line, Half, Line);
 }

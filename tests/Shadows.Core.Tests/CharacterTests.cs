@@ -205,11 +205,13 @@ public class CharacterTests
     public void Whoever_hasnt_said_how_they_look_is_the_same_on_every_computer()
     {
         // Worked out from nothing but the name, now and always, or two screens would show different people.
-        Assert.Equal((0x96E010727UL, 0xA7E010A28UL), (Looks.Of("ash").Code, Looks.Of("birch").Code));
+        Assert.Equal((0x43233702E001UL, 0x54193406E020UL), (Looks.Of("ash").Code, Looks.Of("birch").Code));
         Assert.All(new[] { "", "a", "Walker 217", "\u00c9lodie" }, name =>
         {
             Assert.True(Looks.TryRead(Looks.Of(name).Code, out var looks));
-            Assert.Equal(((int)Headwear.Hood, (int)Clothes.Cloak), (looks[Feature.Headwear], looks[Feature.Clothes]));
+            // Nobody is given a hat they didn't ask for, long ears, or a skin that nobody is born with.
+            Assert.Equal(((int)Hat.None, 0), (looks[Feature.Hat], looks[Feature.Ears]));
+            Assert.True(looks[Feature.Skin] < Looks.BornWith);
         });
     }
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Shadows.Core.Dimensions;
@@ -12,10 +13,10 @@ namespace Shadows.Game.Screens;
 /// <summary>Where the game opens: who you are, and whose world to walk in. Behind it, someone is already walking.</summary>
 internal sealed class TitleScreen : IScreen
 {
-    private const int RowTall = 20, Wide = 300;
+    private const int RowTall = 27, Wide = 260;
 
     /// <summary>One line of a page: something to press, or something to fill in.</summary>
-    private sealed record Row(string Label, Func<IScreen?>? Press = null, Field? Field = null);
+    private sealed record Row(string Label, Func<IScreen?>? Press = null, Field? Field = null, string About = "");
 
     private sealed class Field(string text, int most, bool secret = false)
     {
@@ -28,9 +29,9 @@ internal sealed class TitleScreen : IScreen
     private readonly Field _name, _address, _password = new("", 60, secret: true), _port = new($"{Door.UsualPort}", 5), _newPassword = new("", 60, secret: true);
     private readonly Realm _behind = new(Realm.NewSeed());
     private readonly Traveller _walker;
+    private Stance? _before;
     private readonly Random _dice = new();
     private Row[] _page;
-    private string _about = "";
     private bool _isFront = true;
     private Mode _mode;
     private string? _message;
@@ -46,7 +47,7 @@ internal sealed class TitleScreen : IScreen
         _walker = walker!;
         _behind.Dress(_walker, shell.Profile.Looks ?? Looks.Of(shell.Profile.Name));
         _mode = shell.Profile.Mode;
-        (_page, _about, _at) = (Front(), Words.About(_mode), Play);
+        (_page, _at) = (Front(), Play);
     }
 
     public IScreen? Step()
@@ -75,75 +76,90 @@ internal sealed class TitleScreen : IScreen
         return this;
     }
 
-    public void Draw(double dt)
+    public void Draw(double dt, double share)
     {
         var stage = _shell.Stage;
-        var (view, pen) = (stage.View, stage.Pen);
-        view.Follow(_walker.Journey.Body, dt);
-        stage.Scene.Draw(stage.Frame, view, new Sights(_walker.Journey, _behind.Claims, _behind.Lands, [], null, null, [], null, false, _time, IsPicture: true));
+        var (view, glass, pen) = (stage.View, stage.Glass, stage.Pen);
+        var body = Stance.Of(_walker.Journey.Body);
+        var you = (_before ?? body).To(body, share);
+        view.Follow(you, dt);
+        stage.Scene.Draw(stage.Frame, view, new Sights(_walker.Journey, _behind.Claims, _behind.Lands, [], null, null, [], null, false, _time, IsPicture: true, You: you));
+        stage.Show();
 
-        pen.Batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
-        var middle = view.Size.X / 2;
-        pen.Box(0, 0, view.Size.X, view.Size.Y, Pen.Panel * 0.35f);
-        pen.Centred("SHADOWS", middle, 34, Pen.Ink, Pen.Plain * 4);
+        glass.Begin();
+        var middle = glass.Size.X / 2;
+        DrawName(pen, middle);
         var y = Top;
-        var about = _about.Length == 0 ? [] : pen.Wrap(_about, 420).ToArray();
-        pen.Box(middle - 230, y - 14, 460, _page.Length * RowTall + 24 + about.Length * 15, Pen.Panel * 0.78f);
         for (var n = 0; n < _page.Length; n++, y += RowTall)
         {
-            var (row, ink) = (_page[n], n == _at ? Pen.Lit : Pen.Ink);
+            var (row, isAt) = (_page[n], n == _at);
+            pen.Plate(new Rectangle(middle - Wide / 2, y, Wide, RowTall - 4), isAt ? "gold" : "brown", isAt ? new Color(176, 156, 140) : new Color(168, 160, 156));
             if (row.Field is not { } field)
             {
-                pen.Centred(row.Label, middle, y, ink);
+                pen.Centred(row.Label, middle, y + 4, isAt ? Color.White : Pen.Ink);
                 continue;
             }
-            pen.Text(row.Label, middle - Wide / 2, y, n == _at ? Pen.Lit : Pen.Quiet);
-            pen.Box(middle - 40, y - 1, Wide / 2 + 40, 17, new Microsoft.Xna.Framework.Color(30, 30, 46));
-            var shown = field.Shown + (n == _at && _time % 1 < 0.6 ? "_" : "");
-            while (pen.Width(shown) > Wide / 2 + 32) shown = shown[1..];
-            pen.Text(shown, middle - 36, y, ink);
+            pen.Text(row.Label, middle - Wide / 2 + 10, y + 4, isAt ? Color.White : Pen.Quiet);
+            pen.Box(middle - 40, y + 3, Wide / 2 + 34, 17, Pen.Panel * 0.7f);
+            var shown = field.Shown + (isAt && _time % 1 < 0.6 ? "_" : "");
+            while (pen.Width(shown) > Wide / 2 + 28) shown = shown[1..];
+            pen.Text(shown, middle - 36, y + 4, isAt ? Pen.Lit : Pen.Ink);
         }
-        for (var n = 0; n < about.Length; n++) pen.Centred(about[n], middle, y + 4 + n * 15, Pen.Quiet);
+        if (_page[_at].About is { Length: > 0 } about) pen.Centred(about, middle, y + 4, Pen.Ink);
         if (_message is { } words)
         {
-            var lines = pen.Wrap(words, view.Size.X - 60).ToArray();
-            pen.Box(0, view.Size.Y - 20 - lines.Length * 16, view.Size.X, lines.Length * 16 + 12, Pen.Panel * 0.85f);
-            for (var n = 0; n < lines.Length; n++) pen.Centred(lines[n], middle, view.Size.Y - 14 - (lines.Length - n) * 16, Pen.Lit);
+            var lines = pen.Wrap(words, glass.Size.X - 60).ToArray();
+            pen.Box(0, glass.Size.Y - 20 - lines.Length * 16, glass.Size.X, lines.Length * 16 + 12, Pen.Panel * 0.85f);
+            for (var n = 0; n < lines.Length; n++) pen.Centred(lines[n], middle, glass.Size.Y - 14 - (lines.Length - n) * 16, Pen.Lit);
         }
         pen.Batch.End();
+    }
+
+    /// <summary>The name of the game, and the shadows of it.</summary>
+    private void DrawName(Pen pen, int middle)
+    {
+        const string name = "SHADOWS";
+        const int size = Pen.Plain * 6, top = 24;
+        for (var n = 5; n > 0; n--)
+        {
+            var drift = (float)Math.Sin(_time * 0.5 + n * 0.7) * n;
+            pen.Print(name, middle + (int)(n * 5 + drift), top + n * 2, new Color(44, 18, 66) * (0.5f / n), size);
+        }
+        for (var n = 0; n < 4; n++) pen.Print(name, middle + (n % 2 * 2 - 1) * 2, top + (n / 2 * 2 - 1) * 2, new Color(24, 14, 32), size);
+        pen.Print(name, middle, top, new Color(244, 232, 206), size);
     }
 
     public void Dispose() { }
 
     /// <summary>Where the front page's likeliest choice is.</summary>
-    private const int Play = 2;
-    private const int Top = 132;
+    private const int Play = 0;
+    private const int Top = 134;
 
     private int? Under()
     {
-        var view = _shell.Stage.View;
-        var (x, y) = ((_shell.Input.Mouse.X - view.Inset.X) / view.Scale - view.Size.X / 2, (_shell.Input.Mouse.Y - view.Inset.Y) / view.Scale - Top + 2);
+        var (at, wide) = (_shell.Stage.Glass.PixelAt(_shell.Input.Mouse), _shell.Stage.Glass.Size.X);
+        var (x, y) = (at.X - wide / 2, at.Y - Top);
         return Math.Abs(x) < Wide / 2 && y >= 0 && y < _page.Length * RowTall ? y / RowTall : null;
     }
 
     private Row[] Front() =>
     [
-        new("Your name", Field: _name),
-        new($"Your world: {_mode.ToString().ToLowerInvariant()}", () =>
+        new("Play", () => Sit(() => Sitting.Here(Mine(), _shell.Profile))),
+        new("Let others in", () => Turn(Hosting())),
+        new("Join somebody", () => Turn(Joining())),
+        new("Name", Field: _name),
+        new(_mode.ToString(), () =>
         {
             _mode = _mode == Mode.Normal ? Mode.Hardcore : Mode.Normal;
-            (_page, _about) = (Front(), Words.About(_mode));
+            _page = Front();
             return this;
-        }),
-        new("Play alone", () => Sit(() => Sitting.Here(Mine(), _shell.Profile))),
-        new("Play, and let others join you", () => Turn(Hosting(), "Your world runs on this computer while you play. Leave the password empty to let in anyone who can reach you.")),
-        new("Join someone", () => Turn(Joining(), "Ask whoever is hosting for the address. It looks like 192.168.1.5, or a name like play.example.com.")),
+        }, About: Words.About(_mode).Split(": ", 2)[^1] is var about ? $"{char.ToUpperInvariant(about[0])}{about[1..]}" : ""),
         new("Quit", () => null),
     ];
 
     private Row[] Hosting() =>
     [
-        new("Password", Field: _newPassword),
+        new("Password", Field: _newPassword, About: "Without one, anybody who can reach you can come in."),
         new("Port", Field: _port),
         new("Open the door", () =>
         {
@@ -155,7 +171,7 @@ internal sealed class TitleScreen : IScreen
 
     private Row[] Joining() =>
     [
-        new("Address", Field: _address),
+        new("Address", Field: _address, About: "Such as 192.168.1.5, or play.example.com."),
         new("Password", Field: _password),
         new("Join", () => Door.TryParse(_address.Text, out var host, out var port) ? Sit(() => Sitting.There(host, port, _shell.Profile, _password.Text)) : Stay("That isn't an address.")),
         new("Back", Return),
@@ -163,15 +179,15 @@ internal sealed class TitleScreen : IScreen
 
     private RealmFile Mine() => new(_shell.Profile.WorldPath(_mode), () => new Realm(Realm.NewSeed(), mode: _mode));
 
-    private IScreen Turn(Row[] page, string about)
+    private IScreen Turn(Row[] page)
     {
-        (_page, _about, _message, _at, _isFront) = (page, about, null, 0, false);
+        (_page, _message, _at, _isFront) = (page, null, 0, false);
         return this;
     }
 
     private IScreen Return()
     {
-        (_page, _about, _message, _at, _isFront) = (Front(), Words.About(_mode), null, Play, true);
+        (_page, _message, _at, _isFront) = (Front(), null, Play, true);
         return this;
     }
 
@@ -192,6 +208,7 @@ internal sealed class TitleScreen : IScreen
     private void Wander()
     {
         var journey = _walker.Journey;
+        _before = Stance.Of(journey.Body);
         if (_dice.Next(400) == 0) _turning = (Dial)_dice.Next(DimensionId.Dials);
         _behind.Act(_walker, new Intent { Walk = 0.55f, Turning = _turning, Jump = _time > 1 && (journey.Body.SpeedX == 0 || journey.Body.SpeedY < 0) });
     }

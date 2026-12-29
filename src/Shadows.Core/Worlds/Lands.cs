@@ -258,7 +258,8 @@ public sealed class Lands
         if (site is null && !Town.Covers(id, x)) foreach (var building in own) if (building.Relic is not null) building.Echo(column, building.Wear, GroundAt);
         // Someone may have dug here before the town was thought of.
         if (!Town.Covers(id, x)) _edits.Restore(column);
-        foreach (var building in own) if (building.Relic is null) building.Shelter(column);
+        // The town says for itself which of it are rooms.
+        if (!Town.Covers(id, x)) foreach (var building in own) if (building.Relic is null) building.Shelter(column);
         foreach (var machine in Machines.In(id)) if (machine.IsShown) Lay(machine, column);
         return column;
     }

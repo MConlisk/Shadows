@@ -25,6 +25,7 @@ using Shadows.Net;
 //   --mode <normal|hardcore>           which of your own worlds; or for a new world file, what it will be
 //   --seed <number>                    what a new world file is made from; the same number makes the same land
 //   --name <name>  --password <words>  --save <world file>
+//   --window                           in a window, and not over the whole screen
 //   --profile <folder>                 be someone else: another key, name and world, so two can play on one computer
 using var profile = new Profile(After("--profile") ?? Profile.UsualFolder);
 if (After("--name") is { } name)
@@ -77,7 +78,7 @@ else if (args.Contains("--host"))
 else if (args.Contains("--alone") || args.Contains("--save")) sit = () => Sitting.Here(Mine(), profile);
 
 using var stop = new StopRequest();
-using var game = new ShadowsGame(profile, stop, shell => sit is null ? new TitleScreen(shell) : PlayScreen.Open(shell, sit));
+using var game = new ShadowsGame(profile, stop, shell => sit is null ? new TitleScreen(shell) : PlayScreen.Open(shell, sit), args.Contains("--window"));
 game.Run();
 return 0;
 

@@ -15,10 +15,10 @@ internal sealed class Finale(SpriteBatch batch, Sheet sheet, Pen pen)
     public static bool IsDone(double since) => since > Whole;
 
     /// <param name="since">Seconds since the round ended.</param>
-    public void Draw(View view, Rounds rounds, double since)
+    public void Draw(Glass glass, Rounds rounds, double since)
     {
-        batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
-        var (wide, tall, isBeaten, fade) = (view.Size.X, view.Size.Y, rounds.Last == Outcome.Beaten, (float)Math.Clamp((Whole - since) / 2, 0, 1));
+        glass.Begin();
+        var (wide, tall, isBeaten, fade) = (glass.Size.X, glass.Size.Y, rounds.Last == Outcome.Beaten, (float)Math.Clamp((Whole - since) / 2, 0, 1));
         if (isBeaten)
         {
             // All the light it ever swallowed, at once, and then morning.
@@ -42,19 +42,19 @@ internal sealed class Finale(SpriteBatch batch, Sheet sheet, Pen pen)
                 if ((Noise.Hash(73, (int)(since * 9), n) & 15) == 0) pen.Box(x + 2, tall - high, 1, high, new Color(80, 255, 96) * (0.5f * closing));
             }
         }
-        if (since > Looking) DrawWords(view, rounds, Math.Min(fade, (float)Math.Clamp((since - Looking) / Coming, 0, 1)), isBeaten ? Pen.Lit : new Color(196, 150, 255));
+        if (since > Looking) DrawWords(glass, rounds, Math.Min(fade, (float)Math.Clamp((since - Looking) / Coming, 0, 1)), isBeaten ? Pen.Lit : new Color(196, 150, 255));
         batch.End();
     }
 
-    private void DrawWords(View view, Rounds rounds, float share, Color ink)
+    private void DrawWords(Glass glass, Rounds rounds, float share, Color ink)
     {
         const int line = 17, top = 34;
         var (title, more) = Words.Of(rounds);
-        var (middle, lines) = (view.Size.X / 2, pen.Wrap(more, 460).ToArray());
-        var tall = 66 + lines.Length * line;
-        pen.Box(0, top, view.Size.X, tall, Pen.Panel * (0.86f * share));
-        pen.Box(0, top, view.Size.X, 1, ink * share);
-        pen.Box(0, top + tall - 1, view.Size.X, 1, ink * share);
+        var (middle, lines) = (glass.Size.X / 2, pen.Wrap(more, 460).ToArray());
+        var tall = 60 + lines.Length * line;
+        pen.Box(0, top, glass.Size.X, tall, Pen.Panel * (0.8f * share));
+        pen.Box(0, top, glass.Size.X, 1, ink * share);
+        pen.Box(0, top + tall - 1, glass.Size.X, 1, ink * share);
         pen.Centred(title, middle, top + 12, ink * share, Pen.Plain * 2);
         for (var n = 0; n < lines.Length; n++) pen.Centred(lines[n], middle, top + 52 + n * line, Pen.Ink * share);
     }

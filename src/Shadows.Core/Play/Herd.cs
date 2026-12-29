@@ -121,7 +121,7 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
         var x = person.Body.Column + (random.Next(2) * 2 - 1) * (Curtain.Reach + random.Next(2, 12));
         var id = person.Curtain.Heading;
         if (_all.Count(b => b.Mind is null && b.Dimension == id && Math.Abs(Land.Between(b.Body.X, person.Body.X)) < Lost / 2.0) >= Crowd) return;
-        if (claims.At(id, x) is not null || lands.Town.Covers(person.Here, person.Body.Column)) return;
+        if (claims.At(id, x) is not null || lands.Town.Keeps(id, x) || lands.Town.Covers(person.Here, person.Body.Column)) return;
 
         var column = lands.At(id, x);
         var depth = (int)person.Body.Feet - lands.At(person.Here, person.Body.Column).Surface;
@@ -199,6 +199,16 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
     /// <summary>Someone who can be reached: in the same dimension, on their feet, and not in the town.</summary>
     public bool IsFair(Journey person, DimensionId from) => person.Here == from && person.Fallen <= 0 && !lands.Town.Covers(person.Here, person.Body.Column);
 
+    /// <summary>
+    /// Whether a beast is about to come closer to the town than it may. None sets foot in it, and those that are nothing but
+    /// beasts keep well away from it.
+    /// </summary>
+    private bool IsTooClose(Beast beast)
+    {
+        var (town, next) = (lands.Town, beast.Body.Column + beast.Way * 3);
+        return town.Covers(beast.Dimension, next) || beast.Mind is null && town.Keeps(beast.Dimension, next) && beast.Way == Math.Sign(Land.Between(next, town.Middle));
+    }
+
     private void Prowl(Beast beast, Func<int, int, Tile> tileAt, IReadOnlyList<Box> moving, bool hunting, double dx, double dy, double dt)
     {
         var body = beast.Body;
@@ -213,13 +223,13 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
         }
         else if (beast.Mood <= 0) (beast.Way, beast.Mood) = (random.Next(-1, 2), 1 + 3 * random.NextDouble());
 
-        // No beast sets foot in the town.
-        if (lands.Town.Covers(beast.Dimension, body.Column + beast.Way * 3)) beast.Way = -beast.Way;
+        if (IsTooClose(beast)) beast.Way = -beast.Way;
         var blocked = beast.Pushing && beast.Way != 0 && body.SpeedX == 0;
-        // A rabbit has no other way of getting about.
+        // A rabbit has no other way of getting about, and nor has a slime.
+        var hops = beast.Kind == BeastKind.Slime && beast.Way != 0;
         var leap = beast.Kind == BeastKind.Rabbit || beast.Kind == BeastKind.Gloamhound && Math.Abs(dx) is > 3 and < 8 && random.NextDouble() < 3 * dt;
         var climb = dy < -3 && Math.Abs(dx) < 7 && random.NextDouble() < 2 * dt;
-        body.Step(tileAt, moving, beast.Way * (hunting ? 1 : 0.5f), hunting, blocked || (hunting && (leap || climb)) || body.SpeedY < 0 || body.Swimming, dt);
+        body.Step(tileAt, moving, beast.Way * (hunting ? 1 : 0.5f), hunting, blocked || hops || (hunting && (leap || climb)) || body.SpeedY < 0 || body.Swimming, dt);
         beast.Pushing = beast.Way != 0;
     }
 
@@ -227,7 +237,7 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
     {
         if (beast.Mood <= 0) (beast.Way, beast.Mood) = (random.Next(2) * 2 - 1, 0.5 + random.NextDouble());
         var speed = hunting ? beast.Nature.Build.Run : beast.Nature.Build.Walk;
-        if (lands.Town.Covers(beast.Dimension, beast.Body.Column + beast.Way * 3)) (hunting, beast.Way) = (false, -beast.Way);
+        if (IsTooClose(beast)) (hunting, beast.Way) = (false, -beast.Way);
         var far = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
         // Never quite straight at you.
         if (hunting) beast.Body.Fly(tileAt, moving, dx / far * speed, dy / far * speed + beast.Way * 4, dt);

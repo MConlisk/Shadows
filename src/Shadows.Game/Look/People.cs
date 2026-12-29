@@ -4,147 +4,153 @@ using Shadows.Core.Play;
 
 namespace Shadows.Game.Look;
 
-/// <summary>Draws people. Each way of looking and dressing is painted once, the first time anyone does, and kept.</summary>
-internal sealed class People(GraphicsDevice device, SpriteBatch batch, Sheet sheet) : IDisposable
+/// <summary>What somebody is doing. Each has a row of pictures of its own.</summary>
+internal enum Act : byte
+{
+    Stand,
+    Walk,
+    Run,
+    Leap,
+    /// <summary>Falling a long way, or going up a ladder.</summary>
+    Fall,
+    Strike,
+    Die,
+}
+
+/// <summary>Draws people. Each way of looking and dressing is put together once, the first time anyone does, and kept.</summary>
+internal sealed class People(GraphicsDevice device, SpriteBatch batch, Sheet sheet, Wardrobe wardrobe) : IDisposable
 {
     /// <summary>Pictures kept. Trying on every hat there is makes a lot of them.</summary>
-    private const int Most = 400;
+    private const int Most = 72;
+    /// <summary>From the middle of somebody's feet to the top left of one of their pictures.</summary>
+    private static readonly Vector2 Foot = new(Wardrobe.Wide / 2, Wardrobe.Tall);
+    private static readonly int[] Many = [5, 8, 8, 4, 4, 6, 10];
 
-    private static readonly Rectangle WholeFigure = new(0, 0, Figure.Wide, Figure.Tall);
-    /// <summary>Room round somebody that the corruption has got into, for all that has grown out of them.</summary>
-    private const int Side = 5, Over = 6, TaintedWide = Figure.Wide + 2 * Side, TaintedTall = Figure.Tall + Over;
-    /// <summary>Horns, and thorns down the back and on the shoulders.</summary>
+    /// <summary>Horns, and thorns down the back and on the shoulders, from the top of the head.</summary>
     private static readonly Taint.Thorn[] Thorns =
     [
-        new(7, 4, -0.55f, -1, 5), new(10, 4, 0.35f, -1, 4), new(5, 10, -1, -0.9f, 5), new(5, 13, -1, -0.45f, 5), new(5, 16, -1, -0.2f, 3), new(10, 10, 0.9f, -0.8f, 4),
+        new(-3, 3, -0.5f, -1, 9), new(3, 3, 0.45f, -1, 9), new(5, 16, 1, -0.9f, 9), new(5, 21, 1, -0.45f, 9), new(4, 27, 1, -0.2f, 6), new(-5, 16, -0.9f, -0.8f, 7),
     ];
-    private static readonly Rectangle EyesAt = new(Side + 9, Over + 5, 2, 2);
 
-    private readonly Dictionary<(Looks Looks, Outfit Worn), Texture2D> _painted = [];
-    private readonly Dictionary<(Looks Looks, Outfit Worn), (Texture2D Black, Texture2D Shine)> _tainted = [];
+    private readonly Dictionary<(Guise Guise, Color? Metal), Texture2D> _dressed = [];
+    private readonly Dictionary<Guise, (Texture2D Black, Texture2D Shine)> _tainted = [];
+    /// <summary>Only the first picture of somebody. Those take no time to make.</summary>
+    private readonly Dictionary<Guise, Texture2D> _still = [];
+
+    public Wardrobe Wardrobe => wardrobe;
+
+    /// <summary>How many pictures there are of somebody doing something.</summary>
+    public static int CountOf(Act act) => Many[(int)act];
 
     /// <summary>Makes room for more. Only between one frame and the next: nothing about to be drawn can be thrown away.</summary>
     public void Tidy()
     {
-        if (_painted.Count + _tainted.Count > Most) Dispose();
+        if (_dressed.Count + 2 * _tainted.Count + _still.Count / 16 > Most) Dispose();
     }
 
-    /// <param name="where">The top left of the picture, or of the part of it that is drawn.</param>
-    public void Draw(Looks looks, Outfit outfit, int frame, Vector2 where, int facing, Color ink, int scale = 1, Rectangle? part = null) =>
-        batch.Draw(Picture(looks, outfit), where, From(frame, part ?? WholeFigure), ink, 0, Vector2.Zero, scale, facing < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+    /// <param name="foot">The middle of their feet.</param>
+    /// <param name="within">Nothing of them is drawn outside this, if there is one. A sword goes a long way round.</param>
+    public void Draw(in Guise guise, Act act, int frame, Vector2 foot, int facing, Color ink, float scale = Art.Scale, Color? metal = null, Rectangle? within = null) =>
+        Draw(Picture(guise, metal), act, frame, foot, facing, ink, scale, within);
 
     /// <summary>Somebody that the corruption has got into, or only what shines of them.</summary>
-    /// <param name="where">The top left of their picture, had they still been as they were.</param>
-    public void DrawTainted(Looks looks, Outfit outfit, int frame, Vector2 where, int facing, Color ink, bool shines = false)
+    public void DrawTainted(in Guise guise, Act act, int frame, Vector2 foot, int facing, Color ink, bool shines = false)
     {
-        var (black, shine) = Tainted(looks, outfit);
-        batch.Draw(shines ? shine : black, where - new Vector2(Side, Over), new Rectangle(frame * TaintedWide, 0, TaintedWide, TaintedTall), ink, 0, Vector2.Zero, 1, facing < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        var (black, shine) = Tainted(guise);
+        Draw(shines ? shine : black, act, frame, foot, facing, ink, Art.Scale);
     }
 
-    /// <summary>Lying on their back, around a point.</summary>
-    public void DrawFallen(Looks looks, Outfit outfit, Vector2 middle, int facing, Color ink) =>
-        batch.Draw(Picture(looks, outfit), middle, From(0, WholeFigure), ink, -MathF.PI / 2 * facing, new Vector2(Figure.Wide / 2f, Figure.Tall / 2f), 1, facing < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
-
-    /// <summary>A sword or a spear held out some way from a hand, or if it is neither, a fist.</summary>
-    /// <param name="metal">What its blade looks like, if that isn't like whatever it is made of.</param>
-    public void DrawWeapon(Item held, Color skin, Vector2 hand, float way, float alpha, int scale = 1, Color? metal = null)
+    /// <summary>A part of somebody standing still, to choose from.</summary>
+    /// <param name="part">Of their first picture, in which they face west.</param>
+    public void DrawPart(in Guise guise, Rectangle part, Vector2 where, Color ink, float scale = 1)
     {
-        if (held.AsGear is not (Gear.Sword or Gear.Spear, _) || held.AsGear is not var (gear, grade))
-        {
-            batch.Draw(sheet.Texture, hand, Sheet.White, skin * alpha, way, new Vector2(-1.2f, 1), new Vector2(3.4f, 1.5f) * scale, SpriteEffects.None, 0);
-            return;
-        }
-        var spear = gear == Gear.Spear;
-        // A spear is held partway along, and a sword by its end.
-        var grip = new Vector2(spear ? 6 : -3, 2.5f);
-        batch.Draw(sheet.Texture, hand, Sheet.Blade(spear, false), Color.White * alpha, way, grip, 1.15f * scale, SpriteEffects.None, 0);
-        batch.Draw(sheet.Texture, hand, Sheet.Blade(spear, true), (metal ?? Sheet.ColourOf(grade)) * alpha, way, grip, 1.15f * scale, SpriteEffects.None, 0);
-    }
-
-    /// <summary>A weapon carried over the shoulder. Drawn before whoever carries it, so that it is behind them.</summary>
-    /// <param name="where">The top left of their picture.</param>
-    public void DrawShouldered(Item held, Vector2 where, int facing, float alpha, int scale = 1, Color? metal = null)
-    {
-        if (Weapon.Is(held)) DrawWeapon(held, default, where + new Vector2(Figure.Wide / 2 + facing * 2, 16) * scale, facing < 0 ? -0.5f : MathF.PI + 0.5f, alpha, scale, metal);
+        if (!_still.TryGetValue(guise, out var picture)) _still[guise] = picture = Made(wardrobe.Dress(guise, isOne: true), Wardrobe.Wide, Wardrobe.Tall);
+        batch.Draw(picture, where, part, ink, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
     }
 
     /// <summary>A card held up in front of them, and the arm that holds it.</summary>
-    /// <param name="where">The top left of their picture.</param>
-    /// <param name="lift">How far they have risen in the middle of a step.</param>
-    public void DrawCard(Looks looks, Vector2 where, int facing, int lift, float alpha)
+    /// <param name="foot">The middle of their feet.</param>
+    public void DrawCard(Looks looks, Vector2 foot, int facing, float alpha)
     {
-        var (x, y) = ((int)where.X + Figure.Wide / 2, (int)where.Y - lift);
-        Box(3, 11, 5, 2, Figure.ColourOf(Feature.ClothesColour, looks[Feature.ClothesColour])!.Value);
-        Box(7, 9, 2, 3, Figure.SkinOf(looks));
-        Box(5, 1, 8, 9, new Color(238, 230, 208));
-        Box(6, 2, 6, 4, new Color(110, 168, 214));
-        Box(6, 5, 6, 2, new Color(92, 158, 84));
+        Box(1, 14.5f, 4, 2, Wardrobe.SleeveOf(looks));
+        Box(4.5f, 16, 1.5f, 2, wardrobe.SkinOf(looks));
+        Box(4, 23.5f, 6, 8, new Color(30, 24, 32));
+        Box(4.5f, 23, 5, 7, new Color(238, 230, 208));
+        Box(5, 22.5f, 4, 3, new Color(110, 168, 214));
+        Box(5, 20, 4, 1.5f, new Color(92, 158, 84));
 
-        void Box(int from, int down, int wide, int tall, Color ink) => batch.Draw(sheet.Texture, new Rectangle(facing < 0 ? x - from - wide : x + from, y + down, wide, tall), Sheet.White, ink * alpha);
+        void Box(float from, float up, float wide, float tall, Color ink) =>
+            batch.Draw(sheet.Texture, new Vector2(facing < 0 ? foot.X - from - wide : foot.X + from, foot.Y - up), Sheet.White, ink * alpha, 0, Vector2.Zero, new Vector2(wide, tall) / 2, SpriteEffects.None, 0);
     }
 
-    /// <summary>A bow held out in front, and an arrow on the string of it but for the moment after it was let go.</summary>
-    /// <param name="where">The top of their head, in the middle.</param>
-    /// <param name="swing">How long ago that was, 1 being long enough.</param>
-    /// <param name="isTainted">The corruption has got into whoever holds it.</param>
-    public void DrawBow(Looks looks, Vector2 where, int facing, float swing, float alpha, bool isTainted = false)
+    /// <summary>Two sparks where the eyes of somebody are.</summary>
+    public void DrawEyes(Looks looks, Act act, int frame, Vector2 foot, int facing, Color ink)
     {
-        var (x, y, isDrawn) = ((int)where.X, (int)where.Y, swing >= 1);
-        Box(4, 13, 5, 2, isTainted ? Taint.Edge : Figure.ColourOf(Feature.ClothesColour, looks[Feature.ClothesColour])!.Value);
-        Box(8, 13, 2, 2, isTainted ? Taint.Edge : Figure.SkinOf(looks));
-        var wood = isTainted ? new Color(64, 40, 92) : new Color(166, 116, 68);
-        Box(7, 6, 1, 2, wood);
-        Box(8, 8, 1, 3, wood);
-        Box(9, 11, 1, 6, wood);
-        Box(8, 17, 1, 3, wood);
-        Box(7, 20, 1, 2, wood);
-        Box(isDrawn ? 5 : 7, 8, 1, 12, (isTainted ? Taint.Lightning : new Color(226, 222, 210)) * 0.7f);
-        if (isDrawn) Box(4, 13, 8, 1, new Color(206, 212, 224));
-
-        void Box(int from, int down, int wide, int tall, Color ink) => batch.Draw(sheet.Texture, new Rectangle(facing < 0 ? x - from - wide : x + from, y + down, wide, tall), Sheet.White, ink * alpha);
+        var many = Many[(int)act];
+        var head = wardrobe.HeadOf(looks, (int)act, (frame % many + many) % many);
+        foreach (var from in new[] { -3, 0 })
+        {
+            var across = (head.X + from - Foot.X) * Art.Scale;
+            batch.Draw(sheet.Texture, foot + new Vector2(facing < 0 ? across : -across - 0.5f, (head.Y + 5 - Foot.Y) * Art.Scale), Sheet.White, ink, 0, Vector2.Zero, new Vector2(0.5f, 1) / 2, SpriteEffects.None, 0);
+        }
     }
 
     public void Dispose()
     {
-        foreach (var picture in _painted.Values.Concat(_tainted.Values.SelectMany(t => new[] { t.Black, t.Shine }))) picture.Dispose();
-        _painted.Clear();
+        foreach (var picture in _dressed.Values.Concat(_still.Values).Concat(_tainted.Values.SelectMany(t => new[] { t.Black, t.Shine }))) picture.Dispose();
+        _dressed.Clear();
         _tainted.Clear();
+        _still.Clear();
     }
 
-    private static Rectangle From(int frame, Rectangle part) => part with { X = part.X + frame * Figure.Wide };
-
-    private Texture2D Picture(Looks looks, Outfit outfit)
+    /// <summary>They were all drawn facing west.</summary>
+    private void Draw(Texture2D picture, Act act, int frame, Vector2 foot, int facing, Color ink, float scale, Rectangle? within = null)
     {
-        // What is in their hand is drawn apart from them.
-        var key = (looks, outfit with { Held = default, IsHoldingCard = false });
-        if (_painted.TryGetValue(key, out var picture)) return picture;
-        picture = new Texture2D(device, Figure.Wide * Figure.Frames, Figure.Tall);
-        picture.SetData(Figure.Paint(looks, outfit));
-        return _painted[key] = picture;
+        var many = Many[(int)act];
+        var (x, y) = ((frame % many + many) % many * Wardrobe.Wide, (int)act * Wardrobe.Tall);
+        var part = new Rectangle(0, 0, Wardrobe.Wide, Wardrobe.Tall);
+        if (within is { } edges)
+        {
+            var corner = foot - Foot * scale;
+            var (left, top) = ((int)MathF.Ceiling((edges.Left - corner.X) / scale), (int)MathF.Ceiling((edges.Top - corner.Y) / scale));
+            part = Rectangle.Intersect(part, new Rectangle(left, top, (int)((edges.Right - corner.X) / scale) - left, (int)((edges.Bottom - corner.Y) / scale) - top));
+            if (part.IsEmpty) return;
+        }
+        var from = new Rectangle(x + (facing < 0 ? part.X : Wardrobe.Wide - part.Right), y + part.Y, part.Width, part.Height);
+        batch.Draw(picture, foot, from, ink, 0, Foot - part.Location.ToVector2(), scale, facing < 0 ? SpriteEffects.None : SpriteEffects.FlipHorizontally, 0);
     }
 
-    private (Texture2D Black, Texture2D Shine) Tainted(Looks looks, Outfit outfit)
+    private Texture2D Picture(in Guise guise, Color? metal)
     {
-        var key = (looks, outfit with { Held = default, IsHoldingCard = false });
-        if (_tainted.TryGetValue(key, out var pictures)) return pictures;
-        var (plain, all, bright) = (Figure.Paint(looks, outfit), new Color[TaintedWide * Figure.Frames * TaintedTall], new Color[TaintedWide * Figure.Frames * TaintedTall]);
-        for (var frame = 0; frame < Figure.Frames; frame++)
-        {
-            var one = new Color[TaintedWide * TaintedTall];
-            for (var y = 0; y < Figure.Tall; y++) for (var x = 0; x < Figure.Wide; x++) one[(y + Over) * TaintedWide + x + Side] = plain[y * Figure.Wide * Figure.Frames + frame * Figure.Wide + x];
-            var lift = frame is 2 or 4 ? 1 : 0;
-            var (black, shine) = Taint.Of(one, TaintedWide, (uint)looks.GetHashCode() % 97, 4, [.. Thorns.Select(t => t with { X = t.X + Side, Y = t.Y + Over - lift })], EyesAt with { Y = EyesAt.Y - lift });
-            for (var n = 0; n < one.Length; n++) (all[At(n)], bright[At(n)]) = (black[n], shine[n]);
+        var key = (guise with { Worn = guise.Worn with { IsHoldingCard = false } }, metal);
+        if (_dressed.TryGetValue(key, out var picture)) return picture;
+        return _dressed[key] = Made(wardrobe.Dress(guise, metal));
+    }
 
-            int At(int n) => n / TaintedWide * TaintedWide * Figure.Frames + frame * TaintedWide + n % TaintedWide;
-        }
-        return _tainted[key] = (Made(all), Made(bright));
+    private (Texture2D Black, Texture2D Shine) Tainted(in Guise guise)
+    {
+        if (_tainted.TryGetValue(guise, out var pictures)) return pictures;
+        const int wide = Wardrobe.Wide, tall = Wardrobe.Tall;
+        var plain = wardrobe.Dress(guise);
+        var (all, bright, looks) = (new Color[plain.Length], new Color[plain.Length], guise.Looks);
+        for (var row = 0; row < Wardrobe.Down; row++)
+            for (var column = 0; column < Many[row]; column++)
+            {
+                var (one, corner) = (new Color[wide * tall], row * tall * Wardrobe.SheetWide + column * wide);
+                for (var n = 0; n < one.Length; n++) one[n] = plain[corner + n / wide * Wardrobe.SheetWide + n % wide];
+                var head = wardrobe.HeadOf(looks, row, column);
+                // Nothing grows out of anybody who is going down.
+                var isUp = row != (int)Act.Die || column < 2;
+                var (black, shine) = Taint.Of(one, wide, (uint)looks.Code.GetHashCode() % 97, 6, isUp ? [.. Thorns.Select(t => t with { X = t.X + head.X, Y = t.Y + head.Y })] : [], isUp ? new Rectangle(head.X - 3, head.Y + 5, 4, 2) : default);
+                for (var n = 0; n < one.Length; n++) (all[corner + n / wide * Wardrobe.SheetWide + n % wide], bright[corner + n / wide * Wardrobe.SheetWide + n % wide]) = (black[n], shine[n]);
+            }
+        return _tainted[guise] = (Made(all), Made(bright));
+    }
 
-        Texture2D Made(Color[] ink)
-        {
-            var picture = new Texture2D(device, TaintedWide * Figure.Frames, TaintedTall);
-            picture.SetData(ink);
-            return picture;
-        }
+    private Texture2D Made(Color[] ink, int wide = Wardrobe.SheetWide, int tall = Wardrobe.SheetTall)
+    {
+        var picture = new Texture2D(device, wide, tall);
+        picture.SetData(ink);
+        return picture;
     }
 }

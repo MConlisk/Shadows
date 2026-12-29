@@ -9,7 +9,7 @@ internal static class Grid
 {
     public const int Cell = 22;
 
-    private static readonly Color Dull = new(60, 62, 82), Inside = new(18, 18, 30);
+    private static readonly Color Dull = new(196, 180, 176), Inside = new(18, 14, 18);
 
     /// <summary>Which way the arrow keys were just pressed.</summary>
     public static (int Across, int Down) Arrows(Input input) =>
@@ -27,8 +27,18 @@ internal static class Grid
 
     public static void DrawCell(Pen pen, Rectangle place, Color? rim = null)
     {
-        pen.Box(place.X, place.Y, place.Width, place.Height, rim ?? Dull);
-        pen.Box(place.X + 1, place.Y + 1, place.Width - 2, place.Height - 2, Inside);
+        pen.Cell(place, Dull);
+        pen.Box(place.X + 2, place.Y + 2, place.Width - 4, place.Height - 4, Inside * 0.45f);
+        if (rim is { } ink) DrawRim(pen, place, ink);
+    }
+
+    /// <summary>A line round something chosen.</summary>
+    public static void DrawRim(Pen pen, Rectangle place, Color ink)
+    {
+        pen.Box(place.X + 1, place.Y, place.Width - 2, 1, ink);
+        pen.Box(place.X + 1, place.Bottom - 1, place.Width - 2, 1, ink);
+        pen.Box(place.X, place.Y + 1, 1, place.Height - 2, ink);
+        pen.Box(place.Right - 1, place.Y + 1, 1, place.Height - 2, ink);
     }
 
     /// <summary>The number that reaches a place on the belt, faint in the corner of it.</summary>

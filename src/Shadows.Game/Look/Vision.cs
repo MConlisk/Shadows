@@ -28,13 +28,19 @@ internal sealed class Vision(GraphicsDevice device) : IDisposable
     private const float Haste = 13;
     /// <summary>After this long with nothing drawn, or this far away, there is nothing to ease from.</summary>
     private const double Lately = 0.3;
-    /// <summary>How much shows of the rock behind the face of it, one square in and two.</summary>
-    private static readonly float[] Rims = [0.42f, 0.14f];
+    /// <summary>How much shows of the rock behind the face of it, one square in and on from there.</summary>
+    private static readonly float[] Rims = [0.95f, 0.88f, 0.78f, 0.66f, 0.53f, 0.4f, 0.28f, 0.18f, 0.1f, 0.04f];
+    /// <summary>Squares down from the sky that the shape of the land can be made out for, if nothing else of it can.</summary>
+    public const int Skin = 8;
+    /// <summary>How much shows of the land against the sky whoever can see it, from the face of it down. Its shape is no secret, only who is there.</summary>
+    private static readonly float[] Outlines = [0.7f, 0.6f, 0.48f, 0.36f, 0.26f, 0.18f, 0.11f, 0.05f];
+    /// <summary>How much shows of the wall at the back of a room over the ground, but not of what stands in front of it.</summary>
+    private const float Within = 0.4f;
     private static readonly (int X, int Row)[] Sides = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 
     private readonly Eyeshot _eyes = new();
     private readonly HashSet<Spot> _passing = [], _sails = [];
-    private float[] _seen = [], _last = [], _rim = [];
+    private float[] _seen = [], _last = [], _rim = [], _outline = [];
     private bool[] _dark = [];
     private Showing[] _showing = [];
     private Tile[] _behind = [];
@@ -78,7 +84,7 @@ internal sealed class Vision(GraphicsDevice device) : IDisposable
         (_seen, _last) = (_last, _seen);
         (_was, _at) = (_at, at);
         if (_seen.Length != size) _seen = new float[size];
-        if (_rim.Length != size) (_rim, _dark, _showing, _behind, _texels) = (new float[size], new bool[size], new Showing[size], new Tile[size], new Color[size]);
+        if (_rim.Length != size) (_rim, _outline, _dark, _showing, _behind, _texels) = (new float[size], new float[size], new bool[size], new Showing[size], new Tile[size], new Color[size]);
         _passing.Clear();
         _passing.UnionWith(passing);
         _sails.Clear();
@@ -86,10 +92,20 @@ internal sealed class Vision(GraphicsDevice device) : IDisposable
         for (var cx = 0; cx < at.Width; cx++)
         {
             var column = journey.ColumnAt(at.X + cx);
+            // The first solid thing under the open sky, whether that is the ground or a roof.
+            var deep = -1;
+            for (var row = at.Y - 40; row < at.Y; row++) Sink(row);
             for (var cy = 0; cy < at.Height; cy++)
             {
                 var (tile, spot) = (column[at.Y + cy], new Spot(at.X + cx, at.Y + cy));
+                Sink(spot.Row);
+                _outline[cy * at.Width + cx] = deep < 0 ? Outlines[0] : column.IsIndoors(spot.Row) && spot.Row < column.Surface ? Within : deep < Outlines.Length ? Outlines[deep] : 0;
                 _dark[cy * at.Width + cx] = (tile.IsDark() && !(tile == Tile.Door && isAjar(spot)) && !_sails.Contains(spot)) || _passing.Contains(spot);
+            }
+
+            void Sink(int row)
+            {
+                if (deep >= 0 || column[row].IsSolid() || column.IsIndoors(row) || column.FittingAt(row).HasWall || row >= column.Surface) deep++;
             }
         }
         _eyes.Look(journey.Body.X, journey.Body.Eyes, at.X, at.Y, at.Width, at.Height, _dark);
@@ -113,7 +129,7 @@ internal sealed class Vision(GraphicsDevice device) : IDisposable
                 // The first goes on from what can be seen, and the next from the first.
                 var isFrom = deep == 0 ? _dark[n] && _seen[n] > 0 : _rim[n] > 0 && _seen[n] <= 0 && _rim[n] > Rims[deep];
                 if (!isFrom || (deep == 0 ? Plain(journey.ColumnAt(at.X + n % at.Width)[at.Y + n / at.Width]) : _behind[n]) is not { } plain) continue;
-                var share = deep == 0 ? _seen[n] * Rims[0] : _rim[n] * Rims[1] / Rims[0];
+                var share = deep == 0 ? _seen[n] * Rims[0] : Rims[deep] / Rims[deep - 1] * _rim[n];
                 foreach (var (dx, dy) in Sides)
                 {
                     var (cx, cy) = (n % at.Width + dx, n / at.Width + dy);
@@ -129,7 +145,7 @@ internal sealed class Vision(GraphicsDevice device) : IDisposable
             _picture?.Dispose();
             _picture = new Texture2D(device, at.Width, at.Height);
         }
-        for (var n = 0; n < size; n++) _texels[n] = veil * (1 - Math.Max(_seen[n], _rim[n]));
+        for (var n = 0; n < size; n++) _texels[n] = veil * (1 - Math.Max(_seen[n], Math.Max(_rim[n], _outline[n])));
         _picture.SetData(_texels);
     }
 
@@ -150,7 +166,7 @@ internal sealed class Vision(GraphicsDevice device) : IDisposable
     public void Dispose() => _picture?.Dispose();
 
     /// <summary>What rock or earth is more of. Behind anything that somebody built there is no telling.</summary>
-    private static Tile? Plain(Tile face) => face switch
+    public static Tile? Plain(Tile face) => face switch
     {
         Tile.Turf or Tile.Dirt or Tile.Snow or Tile.Ash => Tile.Dirt,
         Tile.Sand or Tile.Clay or Tile.Stone or Tile.Deepstone or Tile.Bedrock => face,

@@ -8,14 +8,16 @@ public enum BeastKind : byte
 {
     /// <summary>Heavy, short-sighted, and runs straight at you. Open country and mountains, by day.</summary>
     Tusker,
-    /// <summary>Small, quick, and lives in caves, and in hot sand and clay.</summary>
-    Skitter,
-    /// <summary>Flies. Drawn to the light you carry through woods, marshes and fungus.</summary>
-    Lampmoth,
+    /// <summary>Draws in and rolls at whoever comes near. Lives in caves, and in hot sand and clay.</summary>
+    Snail,
+    /// <summary>A small cold flame. Drawn to the light you carry through woods, marshes and fungus.</summary>
+    Wisp,
     /// <summary>Fast, and leaps. Comes out where the sun is down.</summary>
     Gloamhound,
     /// <summary>Slow, and very hard to stop. In deep rock, in burnt land and among crystal, and wherever haze hides the ground.</summary>
     Husk,
+    /// <summary>Goes everywhere in hops. Wherever it is wet, and in caves.</summary>
+    Slime,
     /// <summary>Somebody who lives by taking what others have. Never far from a hold of theirs, and so not to be met just anywhere.</summary>
     Bandit,
     /// <summary>One with a bow. They stay where they can see from.</summary>
@@ -54,11 +56,12 @@ public static class Bestiary
 
     public static Nature Of(BeastKind kind) => kind switch
     {
-        BeastKind.Tusker => new(new(1.3, 1.9, 5, 14, 19), 44, 13, false, (Good.Hide, 3)),
-        BeastKind.Skitter => new(new(0.7, 0.9, 7, 11, 19), 20, 8, false, (Good.Shell, 1)),
-        BeastKind.Lampmoth => new(new(0.7, 1.2, 5, 9, 0), 18, 7, true, (Good.Dust, 2)),
-        BeastKind.Gloamhound => new(new(1.1, 1.6, 7, 15, 22), 30, 11, false, (Good.Hide, 2)),
-        BeastKind.Husk => new(new(0.9, 3.0, 3, 5, 19), 80, 20, false, (Good.Shell, 4)),
+        BeastKind.Tusker => new(new(1.25, 1.7, 5, 14, 19), 44, 13, false, (Good.Hide, 3)),
+        BeastKind.Snail => new(new(0.65, 1.1, 5, 11, 19), 20, 8, false, (Good.Shell, 1)),
+        BeastKind.Wisp => new(new(0.6, 1.3, 5, 9, 0), 18, 7, true, (Good.Dust, 2)),
+        BeastKind.Gloamhound => new(new(0.95, 1.3, 7, 15, 22), 30, 11, false, (Good.Hide, 2)),
+        BeastKind.Husk => new(new(0.8, 2.8, 3, 5, 19), 80, 20, false, (Good.Shell, 4)),
+        BeastKind.Slime => new(new(0.7, 0.9, 6, 9, 16), 24, 7, false, (Good.Dust, 1)),
         BeastKind.Bandit => new(Build.Person with { Walk = 7, Run = 12 }, 42, 12, false, default),
         BeastKind.BanditArcher => new(Build.Person with { Walk = 7, Run = 11 }, 30, 10, false, default),
         BeastKind.BanditChief => new(Build.Person with { Walk = 7, Run = 11 }, 150, 19, false, default, IsSteady: true),
@@ -67,7 +70,7 @@ public static class Bestiary
         BeastKind.Bird => new(new(0.45, 0.7, 7, 11, 0), 5, 3, true, (Good.Fiber, 1)),
         BeastKind.Butterfly => new(new(0.35, 0.6, 3, 7, 0), 2, 2, true, (Good.Dust, 1)),
         BeastKind.Skeleton => new(Build.Person with { Walk = 6, Run = 10.5 }, 48, 14, false, (Good.Bone, 2)),
-        BeastKind.Ghast => new(new(0.9, 2.4, 4, 9, 0), 36, 12, true, (Good.Dust, 3), IsGhostly: true),
+        BeastKind.Ghast => new(new(0.8, 2.6, 4, 9, 0), 36, 12, true, (Good.Dust, 3), IsGhostly: true),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -106,14 +109,16 @@ public static class Bestiary
     {
         if (depth >= Below)
         {
-            yield return BeastKind.Skitter;
+            yield return BeastKind.Snail;
+            yield return BeastKind.Slime;
             if (depth >= Deep) yield return BeastKind.Husk;
             yield break;
         }
         if (!Sun.IsUp(id)) yield return BeastKind.Gloamhound;
         else if (biome is Biome.Meadow or Biome.Woods or Biome.Highlands or Biome.Frost or Biome.Badlands) yield return BeastKind.Tusker;
-        if (biome is Biome.Woods or Biome.Marsh or Biome.Glowcaps) yield return BeastKind.Lampmoth;
-        if (biome is Biome.Dunes or Biome.Badlands) yield return BeastKind.Skitter;
+        if (biome is Biome.Woods or Biome.Marsh or Biome.Glowcaps) yield return BeastKind.Wisp;
+        if (biome is Biome.Marsh or Biome.Glowcaps) yield return BeastKind.Slime;
+        if (biome is Biome.Dunes or Biome.Badlands) yield return BeastKind.Snail;
         // And in the thickest of the haze, whatever is under it.
         if (biome is Biome.Ashes or Biome.Shards || id.Nearness(Dial.Air, 9) >= 0.75f) yield return BeastKind.Husk;
     }

@@ -152,7 +152,7 @@ internal sealed class Works(SpriteBatch batch, Sheet sheet, Blocks blocks, Visio
             var y = machine.RunsOnTrack ? Math.Round((piece.Middle.Row - 0.5) * U) + U / 2 : piece.Middle.Row * U;
             var middle = new Vector2((float)(x - view.Corner.X), (float)(y - view.Corner.Y));
             var pose = tile == Tile.Door ? piece.Pose with { IsOther = isAjar(new Spot((int)Math.Floor(piece.Middle.X), (int)Math.Floor(piece.Middle.Row))) } : piece.Pose;
-            blocks.Draw(tile, Noise.Hash(9, dx, dy + 512), dx, paletteAt(piece.Square.X), middle, pose);
+            blocks.Draw(tile, dx, dy + 512, paletteAt(piece.Square.X), middle, pose with { IsLaid = true });
             if (!tile.IsSolid() || pose.IsOther) continue;
             foreach (var side in Sides)
                 if (!(machine.Pieces.TryGetValue((dx + side.X, dy + side.Y), out var next) && next.IsSolid()))

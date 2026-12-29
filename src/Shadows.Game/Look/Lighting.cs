@@ -14,7 +14,7 @@ internal sealed class Lighting(GraphicsDevice device) : IDisposable
 {
     /// <summary>Squares past the edge of the picture that are lit too, so light arrives from outside it.</summary>
     private const int Margin = 14;
-    private const float ThroughAir = 0.915f, ThroughWater = 0.86f, ThroughRock = 0.77f;
+    private const float ThroughAir = 0.915f, ThroughWater = 0.86f, ThroughRock = 0.86f;
     private static readonly Light Lantern = new(1.05f, 0.84f, 0.56f);
 
     private Light[] _light = [];

@@ -25,7 +25,8 @@ internal sealed class Profile : IDisposable
         Address = said.GetValueOrDefault("address") ?? "";
         Mode = Enum.TryParse<Mode>(said.GetValueOrDefault("mode"), ignoreCase: true, out var mode) && Enum.IsDefined(mode) ? mode : Mode.Normal;
         Looks = ulong.TryParse(said.GetValueOrDefault("looks"), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code) && Core.Play.Looks.TryRead(code, out var looks) ? looks : null;
-        Shows = Shows.Read(said.GetValueOrDefault("shows"));
+        Shows = Shows.Read(said.GetValueOrDefault("screen"));
+        IsWindowed = said.GetValueOrDefault("windowed") == "yes";
     }
 
     public static string UsualFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shadows");
@@ -49,6 +50,15 @@ internal sealed class Profile : IDisposable
 
     /// <summary>What you have on the screen over the world.</summary>
     public Shows Shows { get; private set; }
+
+    /// <summary>Whether the game is in a window. To begin with it has the whole screen.</summary>
+    public bool IsWindowed { get; private set; }
+
+    public void RememberWindow(bool isWindowed)
+    {
+        IsWindowed = isWindowed;
+        Write();
+    }
 
     public void Remember(Shows shows)
     {
@@ -101,7 +111,7 @@ internal sealed class Profile : IDisposable
 
     private void Write()
     {
-        try { File.WriteAllLines(_settings, [$"name={Name}", $"address={Address}", $"mode={Mode}", $"shows={Shows}", .. Looks is { } looks ? new[] { $"looks={looks.Code:X}" } : []]); }
+        try { File.WriteAllLines(_settings, [$"name={Name}", $"address={Address}", $"mode={Mode}", $"screen={Shows}", $"windowed={(IsWindowed ? "yes" : "no")}", .. Looks is { } looks ? new[] { $"looks={looks.Code:X}" } : []]); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Only a convenience.
     }
 

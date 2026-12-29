@@ -11,11 +11,12 @@ namespace Shadows.Game.Look;
 /// </summary>
 internal readonly record struct Palette(
     Color SkyTop, Color SkyLow, Color Daylight, Color Haze, float HazeDepth, float Stars,
-    Color Grass, Color Earth, Color Rock, Color DeepRock, Color Water)
+    Color Grass, Color Earth, Color Rock, Color DeepRock, Color Water, float Woods)
 {
     /// <summary>Which way a kind of country leans the colours of whatever dimension it is in, and how far.</summary>
     /// <param name="Haze">How much there is in the air whatever the dimension, 0 to 1.</param>
-    private readonly record struct Lean(Color Sky, float OfSky, Color Grass, float OfGrass, float Haze = 0);
+    /// <param name="Woods">How much of what is far off is trees, 0 to 1.</param>
+    private readonly record struct Lean(Color Sky, float OfSky, Color Grass, float OfGrass, float Haze = 0, float Woods = 1);
 
     // From noon by way of sunset to no light at all, and by way of sunrise back to noon.
     private static readonly Color[] SkyTops = Ramp("4e9ad8 4a86cc 4c4c92 221e4e 04050c 0c1534 3e5a9e 5a9cd8");
@@ -28,14 +29,14 @@ internal readonly record struct Palette(
     [
         new(default, 0, default, 0),
         new(new Color(96, 132, 104), 0.12f, new Color(44, 82, 40), 0.24f),
-        new(new Color(244, 196, 130), 0.38f, new Color(190, 176, 92), 0.55f, 0.16f),
+        new(new Color(244, 196, 130), 0.38f, new Color(190, 176, 92), 0.55f, 0.16f, 0),
         new(new Color(120, 136, 104), 0.34f, new Color(104, 104, 48), 0.38f, 0.34f),
         new(new Color(196, 214, 232), 0.18f, new Color(132, 150, 118), 0.26f),
         new(new Color(222, 234, 246), 0.42f, new Color(196, 214, 224), 0.55f, 0.2f),
         new(new Color(120, 84, 160), 0.32f, new Color(92, 62, 128), 0.42f, 0.18f),
-        new(new Color(108, 62, 54), 0.46f, new Color(70, 60, 58), 0.6f, 0.3f),
-        new(new Color(140, 214, 232), 0.24f, new Color(84, 164, 172), 0.38f),
-        new(new Color(224, 140, 98), 0.34f, new Color(168, 122, 62), 0.45f, 0.1f),
+        new(new Color(108, 62, 54), 0.46f, new Color(70, 60, 58), 0.6f, 0.3f, 0.5f),
+        new(new Color(140, 214, 232), 0.24f, new Color(84, 164, 172), 0.38f, 0, 0.4f),
+        new(new Color(224, 140, 98), 0.34f, new Color(168, 122, 62), 0.45f, 0.1f, 0),
     ];
 
     public static Palette Of(DimensionId id, Biome biome)
@@ -55,7 +56,7 @@ internal readonly record struct Palette(
             grass,
             Color.Lerp(new Color(134, 94, 62), rock, 0.18f + 0.25f * (1 - id.Nearness(Dial.Soil, 2))),
             rock, Color.Lerp(rock, new Color(34, 32, 56), 0.5f),
-            Color.Lerp(new Color(52, 116, 180), grass, biome == Biome.Marsh ? 0.5f : 0.22f));
+            Color.Lerp(new Color(52, 116, 180), grass, biome == Biome.Marsh ? 0.5f : 0.22f), lean.Woods);
     }
 
     /// <summary>What one of the <see cref="Trees"/> has for leaves.</summary>
@@ -90,7 +91,7 @@ internal readonly record struct Palette(
         Color.Lerp(a.SkyTop, b.SkyTop, t), Color.Lerp(a.SkyLow, b.SkyLow, t), Color.Lerp(a.Daylight, b.Daylight, t),
         Color.Lerp(a.Haze, b.Haze, t), MathHelper.Lerp(a.HazeDepth, b.HazeDepth, t), MathHelper.Lerp(a.Stars, b.Stars, t),
         Color.Lerp(a.Grass, b.Grass, t), Color.Lerp(a.Earth, b.Earth, t),
-        Color.Lerp(a.Rock, b.Rock, t), Color.Lerp(a.DeepRock, b.DeepRock, t), Color.Lerp(a.Water, b.Water, t));
+        Color.Lerp(a.Rock, b.Rock, t), Color.Lerp(a.DeepRock, b.DeepRock, t), Color.Lerp(a.Water, b.Water, t), MathHelper.Lerp(a.Woods, b.Woods, t));
 
     private static Color On(Color[] ramp, DimensionId id, Dial dial)
     {

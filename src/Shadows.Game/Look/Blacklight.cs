@@ -12,7 +12,7 @@ namespace Shadows.Game.Look;
 /// heart, and the lightning it throws. Nearly all of it is done by shaders. On a computer that can't run them it is drawn plainly, so that whatever can
 /// hurt anyone can always be seen.
 /// </summary>
-internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet sheet) : IDisposable
+internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet sheet, Art art) : IDisposable
 {
     private const int U = Sheet.Unit;
     /// <summary>Rock no further than this from the open air is part of the cliffs, and not of what lies under them.</summary>
@@ -59,7 +59,8 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
     /// <param name="clarity">How plainly the heart can be seen from the dimension they are in.</param>
     /// <param name="living">Where everyone is who can be seen, beasts too.</param>
     /// <param name="hasSiteGone">Whether a column is part of a ruin or a hold that the corruption has.</param>
-    public void Look(Journey journey, Blight blight, Heart? heart, float clarity, Rectangle at, double time, IReadOnlyList<double> living, Func<int, bool> hasSiteGone)
+    /// <param name="isSeen">Whether what is really in a square is drawn there.</param>
+    public void Look(Journey journey, Blight blight, Heart? heart, float clarity, Rectangle at, double time, IReadOnlyList<double> living, Func<int, bool> hasSiteGone, Func<int, int, bool> isSeen)
     {
         Follow(heart, time);
         _at = at;
@@ -81,6 +82,8 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
             {
                 var (row, n) = (at.Y + cy, cy * at.Width + cx);
                 var (tile, isLeaf) = (column[row], _leaves.Contains(new Spot(at.X + cx, row)));
+                // An ore, a trap or a cave that can't be seen doesn't shine through the rock, or that would tell where it is.
+                if (row >= column.Surface && !column.IsIndoors(row) && !isSeen(at.X + cx, row)) tile = Vision.Plain(tile) ?? Tile.Stone;
                 var isSolid = tile.IsSolid();
                 over = isSolid ? 0 : over + 1;
                 _glow[n] = LightAt(at.X + cx + 0.5, row + 0.5, clarity, time);
@@ -159,16 +162,24 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
     /// <summary>Marks every square with any of the leaves of a tree in it.</summary>
     private void FindLeaves(Journey journey, Rectangle at)
     {
-        const int half = Sheet.CrownWide / U / 2, tall = Sheet.CrownTall / U;
+        const int half = Scene.Leaves;
         _leaves.Clear();
         for (var x = at.X - half; x < at.Right + half; x++)
         {
             var column = journey.ColumnAt(x);
             for (var row = column.Surface - 1; column[row] == Tile.Trunk; row--)
                 if (column.HasCrownAt(row))
-                    for (var dx = -half; dx <= half; dx++) for (var up = -1; up < tall; up++) if (up >= 0 || dx != 0) _leaves.Add(new Spot(x + dx, row - up));
+                {
+                    // Every one of them is rounder than its picture, and starts some way up the trunk.
+                    var tree = art.Tree(column.TreeKind, column.Surface - row, Noise.Hash(10, Land.Around(x), 0));
+                    var (wide, tall, foot) = (tree.Wide / U / 2, tree.Tall / U, column.Surface - tree.Tall / U * 0.3f);
+                    for (var dx = -half; dx <= half; dx++)
+                        for (var up = (int)(tall * 0.72f); up >= 0; up--)
+                            if (Math.Pow(dx / wide, 2) + Math.Pow((up - tall * 0.35f) / (tall * 0.4f), 2) <= 1) _leaves.Add(new Spot(x + dx, (int)foot - up));
+                }
         }
-        _leaves.RemoveWhere(s => journey.ColumnAt(s.X) is var column && (column[s.Row] != Tile.Air || s.Row >= column.Surface));
+        // A trunk goes with the leaves for as far as they hide it.
+        _leaves.RemoveWhere(s => journey.ColumnAt(s.X) is var column && (column[s.Row] is not (Tile.Air or Tile.Trunk) || s.Row >= column.Surface));
     }
 
     /// <summary>Every lamp that is lit and shines on some of what is in view.</summary>
@@ -214,7 +225,7 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
         Set(_sky!, view, time);
         _sky!.Show("Map", _map!);
         device.SamplerStates[1] = SamplerState.LinearClamp;
-        Draw(_sky!, _blank, new Rectangle(0, 0, view.Size.X, view.Size.Y), Color.White);
+        Draw(_sky!, _blank, new Rectangle(0, 0, view.Size.X, view.Size.Y), Color.White, View.Flat);
     }
 
     /// <summary>The land, lit.</summary>
@@ -224,7 +235,7 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
         _blight!.Show("Light", light);
         _blight.Show("Map", _map!);
         device.SamplerStates[1] = device.SamplerStates[2] = SamplerState.LinearClamp;
-        Draw(_blight, land, new Rectangle(0, 0, view.Size.X, view.Size.Y), Color.White);
+        Draw(_blight, land, new Rectangle(0, 0, view.Size.X, view.Size.Y), Color.White, View.Flat);
     }
 
     /// <summary>The heart, and its lightning.</summary>
@@ -248,11 +259,11 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
         {
             _heart!["Ball"] = new Vector4(HeartSize, HeartSize, (float)Heart.Radius * U, heart.Health);
             _heart["State"] = new Vector4((float)(time % 4096), temper, isOpen, hurt);
-            Draw(_heart, _blank, new Rectangle((int)x - HeartSize / 2, (int)y - HeartSize / 2, HeartSize, HeartSize), Color.White * clarity);
+            Draw(_heart, _blank, new Rectangle((int)x - HeartSize / 2, (int)y - HeartSize / 2, HeartSize, HeartSize), Color.White * clarity, view.Lens);
         }
         else
         {
-            batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
+            batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, transformMatrix: view.Lens);
             Disc(Heart.Radius * 1.5, new Color(96, 24, 190) * (0.45f * clarity));
             Disc(Heart.Radius, (hurt > 0 ? Color.White : isOpen > 0 ? new Color(70, 20, 120) : new Color(8, 2, 14)) * clarity);
             for (var n = 0; n < 5; n++)
@@ -277,10 +288,10 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
             {
                 _bolt!["Bolt"] = new Vector4(place.Width, place.Height, (float)(time % 4096), Land.Around(mark) % 97);
                 _bolt["Stage"] = new Vector4(isWarning ? 0 : 1, share, 0, 0);
-                Draw(_bolt, _blank, place, Color.White * clarity);
+                Draw(_bolt, _blank, place, Color.White * clarity, view.Lens);
                 return;
             }
-            batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
+            batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, transformMatrix: view.Lens);
             if (isWarning) Box(middle - 8, end - 3, 16, 3, new Color(150, 60, 255) * (0.4f + 0.6f * share));
             else Box(middle - 2, top, 4, end - top, new Color(140, 255, 150) * (1 - share));
             batch.End();
@@ -322,14 +333,14 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
 
     private void Set(Shader shader, View view, double time)
     {
-        shader["Size"] = new Vector4(view.Size.X, view.Size.Y, view.Corner.X, view.Corner.Y);
-        shader["Grid"] = new Vector4(view.Corner.X - _at.X * U, view.Corner.Y - _at.Y * U, _at.Width * U, _at.Height * U);
+        shader["Size"] = new Vector4(view.Size.X, view.Size.Y, view.From.X, view.From.Y);
+        shader["Grid"] = new Vector4(view.From.X - _at.X * U, view.From.Y - _at.Y * U, _at.Width * U, _at.Height * U);
         shader["When"] = new Vector4((float)(time % 4096), 0, 0, 0);
     }
 
-    private void Draw(Shader shader, Texture2D what, Rectangle where, Color ink)
+    private void Draw(Shader shader, Texture2D what, Rectangle where, Color ink, Matrix lens)
     {
-        batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, effect: shader);
+        batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, effect: shader, transformMatrix: lens);
         batch.Draw(what, where, ink);
         batch.End();
     }
@@ -337,7 +348,7 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
     /// <summary>Corrupted ground, without shaders.</summary>
     private void DrawPlainGround(View view, Func<int, Column> columnAt, double time)
     {
-        batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
+        batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, transformMatrix: view.Lens);
         for (var cx = 0; cx < _at.Width; cx++)
         {
             if (_share[cx] <= 0) continue;
