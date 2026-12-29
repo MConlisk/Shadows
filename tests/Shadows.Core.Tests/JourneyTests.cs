@@ -159,6 +159,22 @@ public class JourneyTests(ITestOutputHelper output)
             }
         }, iter: 60);
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void A_wall_that_comes_up_against_your_shoulder_moves_you_aside_and_not_up(int side)
+    {
+        var (journey, _, claims, lands) = Any.NewJourney();
+        var x = Enumerable.Range(0, Land.Width).First(c => Enumerable.Range(c - 3, 7).All(n => lands.At(Any.Middle, n).Surface == lands.At(Any.Middle, c).Surface));
+        journey = new Journey("ash", lands, claims, Any.Middle, x);
+        Settle(journey);
+        var feet = journey.Body.Feet;
+        for (var row = (int)feet - 5; row < feet; row++) lands.Change(Any.Middle, x + side, row, Tile.Stone);
+        journey.Step(new Intent(), Tick);
+        Assert.Equal(feet, journey.Body.Feet, 3);
+        Assert.Equal(side > 0 ? x + 1 - Build.Person.HalfWidth : x + Build.Person.HalfWidth, journey.Body.X, 3);
+    }
+
     [Fact]
     public void Digging_takes_time_and_puts_the_square_in_your_pack()
     {

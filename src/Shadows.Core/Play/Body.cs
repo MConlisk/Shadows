@@ -119,19 +119,39 @@ public sealed class Body(double x, double feet, Build build)
     public bool Touches(Body other) =>
         Math.Abs(Land.Between(X, other.X)) < Build.HalfWidth + other.Build.HalfWidth && Feet > other.Feet - other.Build.Height && other.Feet > Feet - Build.Height;
 
-    /// <summary>Raises someone who finds themselves inside something until they are clear of it.</summary>
+    /// <summary>Raises someone who finds themselves inside something until they are clear of it. If only a shoulder is in a wall, they step away from that.</summary>
     internal void LiftClear(Func<int, int, Tile> tileAt)
     {
         _half = Build.HalfWidth;
         if (!Hits(tileAt, X, Feet)) return;
-        // Come off a ladder in a narrow shaft, they stay side-on until there is room for their shoulders. If all there is in the way is a step, they are on top of that.
-        if (Build.Climbs && (LadderAt(tileAt, true) is not null || Hits(tileAt, X, Math.Ceiling(Feet - Hair) - 1)))
+        if (Build.Climbs)
         {
-            _half = SideOn;
-            if (!Hits(tileAt, X, Feet)) return;
-            _half = Build.HalfWidth;
+            // If all there is in the way is a step, they are on top of that.
+            var (isByLadder, isByWall) = (LadderAt(tileAt, true) is not null, Hits(tileAt, X, Math.Ceiling(Feet - Hair) - 1));
+            if (!isByLadder && isByWall && TryStepAside(tileAt)) return;
+            // Come off a ladder in a narrow shaft, they stay side-on until there is room for their shoulders.
+            if (isByLadder || isByWall)
+            {
+                _half = SideOn;
+                if (!Hits(tileAt, X, Feet)) return;
+                _half = Build.HalfWidth;
+            }
         }
         while (Feet > 0 && Hits(tileAt, X, Feet)) Feet = Math.Ceiling(Feet - Hair) - 1;
+    }
+
+    /// <summary>Takes a shoulder out of a wall, if there is room for them right beside it.</summary>
+    private bool TryStepAside(Func<int, int, Tile> tileAt)
+    {
+        var (west, east) = (Math.Floor(X + _half) - _half, Math.Ceiling(X - _half) + _half);
+        var (near, far) = X - west < east - X ? (west, east) : (east, west);
+        foreach (var x in (ReadOnlySpan<double>)[near, far])
+        {
+            if (Hits(tileAt, x, Feet)) continue;
+            X = x;
+            return true;
+        }
+        return false;
     }
 
     /// <summary>Whether this is what it is standing on.</summary>
