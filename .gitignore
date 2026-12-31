@@ -1,0 +1,14 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+artifacts/
+*.sav
+*.key
+*.sav.open
+*.sav.*.unread
+
+# The art packs may be used in the game but not handed out, so neither they nor what is made of them goes in here.
+/art/
+src/Shadows.Game/Assets/Art/

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Joins players to a realm: the host, the guest, and the wire between them. No engine and no drawing. -->
+  <ItemGroup>
+    <ProjectReference Include="../Shadows.Core/Shadows.Core.csproj" />
+    <InternalsVisibleTo Include="Shadows.Net.Tests" />
+  </ItemGroup>
+</Project>

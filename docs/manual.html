@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Shadows: the manual</title>
+<style>
+/* This is what docs/manual.pdf is made from, by tools/manual.js. It can be read in a browser as well. */
+@font-face { font-family: "VT323"; src: url("../src/Shadows.Game/Assets/VT323.ttf"); }
+:root { --ink: #24222c; --quiet: #625e6a; --line: #d9d4c8; --shade: #f3f0e8; --link: #7a4a00; --night: #10101a; --lit: #ffd66b; --pale: #ece7d8; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 1rem; }
+body { margin: 0; background: #fff; color: var(--ink); font: 17px/1.55 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--link); }
+h1, h2, h3 { font-family: "VT323", ui-monospace, monospace; font-weight: 400; }
+header { position: relative; overflow: hidden; height: 100vh; background: var(--night); color: var(--pale); text-align: center; }
+header img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+header div { position: absolute; left: 0; right: 0; }
+header .name { top: 17%; }
+header .about { bottom: 0; padding: 9rem 0 5vh; background: linear-gradient(rgba(16, 16, 26, 0), rgba(16, 16, 26, .92) 62%); }
+header h1 { margin: 0; font-size: 8.5rem; line-height: 1; letter-spacing: .06em; color: #fff; text-shadow: 0 .05em 0 #3b3450, 0 0 .5em rgba(59, 52, 80, .45); }
+header .name p { margin: .2rem 0 0; font: 2.2rem/1.2 "VT323", ui-monospace, monospace; color: #fff; text-shadow: 0 .08em 0 #3b3450; }
+header .about p { margin: 0 auto; max-width: 30rem; font-size: 1.15rem; line-height: 1.5; }
+header #version { margin-top: .9rem; color: var(--lit); font-size: 1rem; }
+nav, main { max-width: 47rem; margin: 0 auto; padding: 0 1.25rem; }
+nav { padding-top: 3rem; padding-bottom: 3rem; }
+nav h2 { margin: 0 0 1rem; font-size: 2.4rem; }
+nav ol { margin: 0; padding: 0; list-style: none; counter-reset: part; }
+nav li { margin: 0; }
+nav a { display: flex; align-items: baseline; gap: .5rem; padding: .3rem 0; color: var(--ink); text-decoration: none; }
+nav a::before { counter-increment: part; content: counter(part); width: 1.7rem; color: var(--quiet); font-variant-numeric: tabular-nums; }
+nav a i { flex: 1; border-bottom: 1px dotted #aaa59a; }
+nav a b { min-width: 1.5rem; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+section { margin-bottom: 3.2rem; }
+h2 { margin: 0 0 .7rem; font-size: 2.4rem; line-height: 1.1; }
+h3 { margin: 1.7rem 0 .4rem; font-size: 1.6rem; line-height: 1.15; }
+p, ul, ol { margin: 0 0 .9rem; }
+ul, ol { padding-left: 1.6rem; }
+li { margin-bottom: .3rem; }
+kbd { display: inline-block; padding: 0 .4rem; border: 1px solid #c9c3b4; border-bottom-width: 2px; border-radius: 4px; background: #fff; font: .85em/1.5 "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; white-space: nowrap; }
+figure { margin: 1.3rem 0; }
+figure img { display: block; width: 100%; height: auto; }
+figcaption { margin-top: .45rem; font-size: .88rem; line-height: 1.4; color: var(--quiet); }
+.wide { overflow-x: auto; margin: 0 0 1.2rem; }
+table { width: 100%; border-collapse: collapse; font-size: .92rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+th, td { padding: .38rem .75rem .38rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { font-size: .85rem; color: var(--quiet); font-weight: 600; }
+#beast-table td:nth-child(3), #beast-table th { white-space: nowrap; }
+.note { padding: .8rem 1rem; background: var(--shade); }
+pre { overflow-x: auto; padding: .8rem 1rem; background: var(--shade); font: .9rem/1.5 "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
+code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
+@page { size: letter; margin: .8in .9in .85in; @bottom-center { content: counter(page); font: 9pt Inter, sans-serif; color: #625e6a; } }
+@page cover { margin: 0; @bottom-center { content: none; } }
+@media print {
+  * { print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  header { page: cover; height: 11in; }
+  nav, main { max-width: none; padding: 0; }
+  nav { break-before: page; break-after: page; }
+  h2, h3 { break-after: avoid; }
+  figure, tr, .note, pre, p, li, .wide:not(:has(tr:nth-child(11))) { break-inside: avoid; }
+  p:has(+ ul, + ol, + .wide) { break-after: avoid; }
+  .wide { overflow: visible; }
+}
+</style>
+</head>
+<body>
+<header>
+  <img src="cover.png" width="1392" height="1800" alt="Somebody walking with a card held up past a giant mushroom, out of a purple dawn and into the light of day" />
+  <div class="name"><h1>SHADOWS</h1><p>the manual</p></div>
+  <div class="about"><p>How to live out there, find a place worth keeping, and hold on to it.</p><p id="version"></p></div>
+</header>
+<nav aria-label="Contents">
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#start">Starting the game<i></i><b></b></a></li>
+    <li><a href="#first">Your first hour<i></i><b></b></a></li>
+    <li><a href="#keys">Controls<i></i><b></b></a></li>
+    <li><a href="#screen">What the screen shows<i></i><b></b></a></li>
+    <li><a href="#shadow">Walking through shadow<i></i><b></b></a></li>
+    <li><a href="#country">Kinds of country<i></i><b></b></a></li>
+    <li><a href="#sight">What you can see<i></i><b></b></a></li>
+    <li><a href="#build">Digging and building<i></i><b></b></a></li>
+    <li><a href="#make">Making things<i></i><b></b></a></li>
+    <li><a href="#you">Classes and attributes<i></i><b></b></a></li>
+    <li><a href="#carry">Carrying and storing<i></i><b></b></a></li>
+    <li><a href="#town">The town and its jobs<i></i><b></b></a></li>
+    <li><a href="#vendors">Vendors, and trading cards<i></i><b></b></a></li>
+    <li><a href="#beasts">Beasts and fighting<i></i><b></b></a></li>
+    <li><a href="#ruins">Ruins<i></i><b></b></a></li>
+    <li><a href="#bandits">Bandits<i></i><b></b></a></li>
+    <li><a href="#darkness">The darkness<i></i><b></b></a></li>
+    <li><a href="#claims">Claiming land<i></i><b></b></a></li>
+    <li><a href="#teams">Teams<i></i><b></b></a></li>
+    <li><a href="#machines">Buildings that move<i></i><b></b></a></li>
+    <li><a href="#power">Power<i></i><b></b></a></li>
+    <li><a href="#modes">Normal and hardcore<i></i><b></b></a></li>
+    <li><a href="#together">Playing together<i></i><b></b></a></li>
+    <li><a href="#files">Your worlds and your key<i></i><b></b></a></li>
+    <li><a href="#help">If something doesn’t work<i></i><b></b></a></li>
+  </ol>
+</nav>
+<main>
+
+<section id="start">
+<h2>Starting the game</h2>
+<p>Open <b>Shadows</b> in the game’s folder. On Windows it is <code>Shadows.exe</code>. It fills the whole screen, and <kbd>F11</kbd> puts it in a window. On the title screen, move with the mouse or the arrow keys, and choose with a click or <kbd>Enter</kbd>.</p>
+<ul>
+  <li><b>Play</b> goes straight in.</li>
+  <li><b>Let others in</b> and <b>Join somebody</b> are for <a href="#together">playing together</a>.</li>
+  <li><b>Name</b> is what other people see. Choose it and type.</li>
+  <li><b>Normal</b> and <b>Hardcore</b> are your two worlds, and a click goes from one to the other. In a normal world you keep your things when you fall. In a hardcore one you drop them. <a href="#modes">More about the two</a>.</li>
+</ul>
+<figure><img src="title.png" width="1280" height="720" alt="The title screen, with the town behind it" /></figure>
+<p>The first time you enter a world you choose what you are and how you look. You choose your class only once, so if you aren’t sure, press <kbd>Esc</kbd> to leave it for later and <kbd>K</kbd> when you are ready. How you look can be changed as often as you like.</p>
+<figure><img src="classes.png" width="1280" height="720" alt="Four classes side by side: fighter, warden, smith and builder, with what each starts with" /><figcaption>What you are. The second page is how you look.</figcaption></figure>
+<figure><img src="creator.png" width="1280" height="720" alt="Choosing hair, a hat, clothes and their colors" /><figcaption>How you look: a man or a woman, skin, ears, hair, hat, clothes and cape, each in any color. <kbd>R</kbd> tries something at random.</figcaption></figure>
+</section>
+
+<section id="first">
+<h2>Your first hour</h2>
+<p>You start in the town with nothing but a claim stone. The first few keys you need are shown over your belt, and each goes away once you have used it. One way to begin:</p>
+<figure><img src="first.png" width="1520" height="600" alt="Somebody beside a flowering tree outside the town, with a white square round the foot of its trunk" /><figcaption>Your first tree. The small white square is what you are cutting.</figcaption></figure>
+<ol>
+  <li><b>Talk to people.</b> Stand beside someone and press <kbd>V</kbd>. Wick explains how things work. Marrow and Tansy have jobs, and each one you finish widens the land you can claim. Take up to three.</li>
+  <li><b>Walk out of town</b> and hold the left mouse button on a tree trunk to cut it down. Your bare hands will do.</li>
+  <li><b>Make a work bench.</b> With 12 wood, press <kbd>T</kbd>. Choose the bench on your belt and right click the ground to set it down.</li>
+  <li><b>Make a wooden pick</b> for 9 wood: stand near the bench and press <kbd>T</kbd> again. Then dig some stone. You don’t have to choose tools: the best one you have is used by itself.</li>
+  <li><b>Upgrade the bench.</b> Stand near it, press <kbd>T</kbd> and then <kbd>U</kbd>. For 6 wood and 20 stone it makes stone tools, and a stone pick breaks copper.</li>
+  <li><b>Go looking for somewhere to live.</b> There is more out there than the land you can see from the town. Hold <kbd>R</kbd> as you walk, and see where you come out.</li>
+  <li><b>Make a card of it.</b> Press <kbd>N</kbd>. Now you can come back here from anywhere: press <kbd>F</kbd>, hold the card up and walk.</li>
+  <li><b>Claim it.</b> Press <kbd>C</kbd> to take out your claim stone, and right click where you want it. The green lights show how far your land will reach.</li>
+  <li><b>Build a house</b> around the stone, with a door and a chest. From now on you wake here if you fall.</li>
+</ol>
+<p class="note">You can do these in any order. <kbd>Esc</kbd> opens the menu, and everything there is to read is in it: your jobs, what was said, and which key does what.</p>
+</section>
+
+<section id="keys">
+<h2>Controls</h2>
+<p><kbd>H</kbd> shows a short version of this in the game. It is a page of <a href="#screen">the menu</a>.</p>
+<div class="wide"><table>
+<thead><tr><th>Key</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>walk. The arrow keys work too</td></tr>
+<tr><td><kbd>Space</kbd></td><td>jump. A short press is a small hop</td></tr>
+<tr><td><kbd>Shift</kbd></td><td>run</td></tr>
+<tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>up and down a ladder</td></tr>
+<tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>have something in mind</td></tr>
+<tr><td><kbd>R</kbd></td><td>hold on to it as you walk</td></tr>
+<tr><td><kbd>N</kbd></td><td>snap the place you are in, for a card of it</td></tr>
+<tr><td><kbd>F</kbd></td><td>take out your cards, to hold one up. With one in hand, go back to the others</td></tr>
+<tr><td>Left click</td><td>dig, or swing the weapon in your hand</td></tr>
+<tr><td>Right click</td><td>build with what is in your hand. On a chest, a button or a machine, use it</td></tr>
+<tr><td><kbd>1</kbd> to <kbd>9</kbd>, <kbd>0</kbd>, wheel</td><td>choose what is in your hand. The number of what you hold already puts it away, to dig</td></tr>
+<tr><td><kbd>Shift</kbd> <kbd>Ctrl</kbd> <kbd>Alt</kbd></td><td>hold one, and the same keys choose from your other three rows</td></tr>
+<tr><td><kbd>X</kbd></td><td>take out a weapon, the next one, and then put it away</td></tr>
+<tr><td><kbd>C</kbd></td><td>take out your claim stone, or put it away</td></tr>
+<tr><td><kbd>B</kbd></td><td>by your claim stone, <a href="#mending">mend</a> what the darkness has worn</td></tr>
+<tr><td><kbd>T</kbd></td><td>make things, at whatever benches are near</td></tr>
+<tr><td><kbd>I</kbd></td><td>what you carry, and your four rows</td></tr>
+<tr><td><kbd>K</kbd></td><td>your class, your attributes and how you look</td></tr>
+<tr><td><kbd>P</kbd></td><td>your team, and who else is here</td></tr>
+<tr><td><kbd>J</kbd></td><td>your jobs, and how far along they are</td></tr>
+<tr><td><kbd>M</kbd></td><td>what has happened, and what was said</td></tr>
+<tr><td><kbd>V</kbd></td><td>talk to someone, open what is nearest, or press a button</td></tr>
+<tr><td><kbd>Z</kbd></td><td>pick up what is lying here</td></tr>
+<tr><td><kbd>G</kbd></td><td>in a normal world, be let out of someone else’s land</td></tr>
+<tr><td><kbd>S</kbd>, held</td><td>build beside something that moves without joining it</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>speak to everyone in the world</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>close what is open. With nothing open, the menu</td></tr>
+<tr><td><kbd>H</kbd> <kbd>F3</kbd> <kbd>F11</kbd></td><td>the keys, how fast the game is running, full screen</td></tr>
+</tbody></table></div>
+<p>With a wire cutter in hand the mouse buttons change places: <a href="#wire">left click lays wire and right click takes it up</a>.</p>
+</section>
+
+<section id="screen">
+<h2>What the screen shows</h2>
+<p>Very little. Your belt is along the bottom. In the corner is your health, as a globe that empties when you are hurt. Beside it the yellow bar is how close you are to your next level, and the blue one is how much you carry. The number is your level.</p>
+<p>Whatever you pick up or make shows for a moment as a picture at the right. A key over somebody’s head, or over a thing, is the key to press there.</p>
+<figure><img src="together.png" width="1280" height="720" alt="The game: a house, three people and a beast, with the belt along the bottom" /><figcaption>Rowan’s house. You are here with Sorrel, and a tusker is after you. Rowan is somewhere close by, so you can see through them.</figcaption></figure>
+<h3>The menu</h3>
+<p>Press <kbd>Esc</kbd>. Choose with the mouse, or with the arrow keys and <kbd>Enter</kbd>. The key beside a row opens it without the menu. The world goes on while it is open.</p>
+<ul>
+  <li><b>Jobs</b> and <b>Messages</b> are there to read, and so is <b>Keys</b>. The wheel goes back to older messages.</li>
+  <li><b>Pack, Make, You, Team</b> and <b>Cards</b> open the same panels as their keys do. A green one has something new for you. <kbd>Esc</kbd> brings you back to the menu.</li>
+  <li><b>World</b> says what kind of world it is, where you are and whose land that is, how the darkness is doing, and the address for others to join you at.</li>
+  <li><b>Screen</b> is where you choose what shows while you play. What is green shows.</li>
+  <li><b>Leave</b> saves, and goes back to the title.</li>
+</ul>
+<figure><img src="menu.png" width="1280" height="720" alt="The menu, open at the page where you choose what shows on the screen" /><figcaption>Choose what you would like to see. The game remembers it.</figcaption></figure>
+</section>
+
+<section id="shadow">
+<h2>Walking through shadow</h2>
+<p>The land you start in isn’t the only one. There are others beside it, more than anyone could ever visit, and each is a real place that is the same for everyone who finds it. Some are almost like home. Some are nothing like it.</p>
+<p>People have always walked from one to another. Nobody will tell you how it is done, because finding out is part of the game. It takes nothing but your own two feet, and you can’t break anything by trying. If you get lost, a card brings you back.</p>
+<h3 id="cards">Cards</h3>
+<p>Press <kbd>N</kbd> to snap the place you are in. The picture turns into a card and goes into your deck.</p>
+<figure><img src="cards.png" width="905" height="385" alt="A fan of cards, each a picture of a place, with a meadow in front" /></figure>
+<p>To go back there:</p>
+<ol>
+  <li>Press <kbd>F</kbd> to take out your cards.</li>
+  <li>Flip through them with <kbd>Q</kbd> and <kbd>E</kbd>, the arrow keys or the wheel, until the one you want is in front.</li>
+  <li>Press <kbd>Enter</kbd> or click it to hold it up.</li>
+  <li>Walk, left or right. Either way brings you there.</li>
+</ol>
+<figure><img src="walking.png" width="1280" height="720" alt="Somebody walking with a card of the town held up, out of a purple dawn and into the light of day" /><figcaption>On the way back to town. The land behind is still another place.</figcaption></figure>
+<ul>
+  <li><b>The card gets a gold rim</b> when you have come to the right place. You won’t be standing at the very spot, so look around.</li>
+  <li><b>You start with one of the town.</b> However lost you are, it takes you back. It can’t be thrown away.</li>
+  <li><b>You can have 12.</b> Press <kbd>Delete</kbd> twice, or right click twice, to throw away the one in front.</li>
+  <li>They cost nothing, and you keep them when you fall.</li>
+  <li>With a card in hand you can’t dig, build or fight. Press <kbd>Esc</kbd> to put it away, <kbd>F</kbd> to choose another, or take something else in hand.</li>
+  <li>A card doesn’t get you onto anybody’s land. You come out beside it.</li>
+  <li>Nobody else can use a card of yours, unless you have <a href="#sealing">a copy sealed</a>.</li>
+</ul>
+<h3>Other people</h3>
+<p>You may see people and beasts that you can see through. They are close by, but not where you are. You can’t touch them and they can’t touch you until you are in the same place.</p>
+<p><b>Think before you show anyone the way to your door.</b> Beasts can’t follow you through shadow, but people can.</p>
+</section>
+
+<section id="country">
+<h2>Kinds of country</h2>
+<p>There are ten kinds of country. Every land has several of them side by side, and none has them all, so walk on if you don’t find what you want. A land joins up with itself, 4,096 squares round, and you can’t fall off the end.</p>
+<figure><img src="country.png" width="1606" height="1362" alt="Six kinds of country: dunes with cactus, snow and pines, giant fungus, a marsh, red badlands and crystals" /></figure>
+<div class="wide"><table>
+<thead><tr><th>Country</th><th>What it is like</th></tr></thead>
+<tbody>
+<tr><td>meadow</td><td>open grass and few trees. It is easy to build on</td></tr>
+<tr><td>woods</td><td>trees, close together</td></tr>
+<tr><td>dunes</td><td>sand in long waves, and cactus. Good for glass</td></tr>
+<tr><td>marsh</td><td>flat, low and full of pools</td></tr>
+<tr><td>highlands</td><td>the tallest mountains there are</td></tr>
+<tr><td>frost</td><td>snow on everything, and pines</td></tr>
+<tr><td>fungus woods</td><td>fungus as tall as trees</td></tr>
+<tr><td>burnt land</td><td>ash and bare trees. You won’t see any near the town</td></tr>
+<tr><td>crystal woods</td><td>crystal where trees would be, and the richest rock</td></tr>
+<tr><td>badlands</td><td>red clay in steps, and rich in metal. Two clay make as many bricks as three stone</td></tr>
+</tbody></table></div>
+<h3>Seeds</h3>
+<p>Every world begins from a number, its seed. The land, the townspeople’s jobs, the vendors and all else that is left to chance follow from it, so no two worlds are alike unless they have the same seed. <b>World</b>, in the menu, says what yours is.</p>
+</section>
+
+<section id="sight">
+<h2>What you can see</h2>
+<p>If your character can’t see it, neither can you. Earth, walls, floors and shut doors hide what is behind them, people and beasts too. Glass, water, trees, ladders and furniture don’t. You can still make out the shape of hills and houses, dimly, but never who is in them.</p>
+<figure><img src="sight.png" width="1606" height="470" alt="The same yard, seen by somebody indoors and by somebody outside" /><figcaption>The same yard, from indoors and from outside.</figcaption></figure>
+<p>What you have seen stays in the fog as a blurred picture of how it was. It doesn’t change until you look again, so a wall that somebody has broken still looks whole. People and beasts are never in it. It is yours alone, and is kept for the next time you play.</p>
+<p>Dark is another matter: a cave can be in plain view and still too dark to make out. You carry a little light with you. Hang lamps for the rest.</p>
+<figure><img src="fog.png" width="1280" height="480" alt="Somebody on the way down into an old mine, with the room above them blurred and grey" /><figcaption>On the way down into an old mine. The far end of the room above is remembered, not seen.</figcaption></figure>
+</section>
+
+<section id="build">
+<h2>Digging and building</h2>
+<p>Hold the left button to dig, and the right to build. You can reach about six squares. Whatever you dig is yours, and everything you build can be dug up again.</p>
+<p>The best tool that you have and are able to use is used by itself: a shovel for earth and sand, an axe for wood and furniture, and a pick for stone and ore. Without the right one it is slow. Some rock needs a pick of at least a certain kind:</p>
+<div class="wide"><table id="rock">
+<thead><tr><th>To break</th><th>You need at least</th></tr></thead>
+<tbody>
+<tr><td>coal</td><td>a wooden pick</td></tr>
+<tr><td>deepstone and copper</td><td>a stone pick</td></tr>
+<tr><td>iron</td><td>a copper pick</td></tr>
+<tr><td>silver</td><td>an iron pick</td></tr>
+<tr><td>gold</td><td>a silver pick</td></tr>
+<tr><td>crystal</td><td>a gold pick</td></tr>
+<tr><td>umbrite</td><td>a crystal pick</td></tr>
+</tbody></table></div>
+<p>Rarer metals lie deeper. The further you go from the town, the nearer they come to the top. <b>Umbrite</b> is what any ore turns into once <a href="#umbrite">the darkness has it</a>.</p>
+<figure><img src="digging.png" width="1440" height="570" alt="Somebody in a cave with two lamps, breaking into a vein of silver" /><figcaption>Digging into silver. Lamps stay where you hang them.</figcaption></figure>
+<ul>
+  <li><b>Doors</b> are one square high, so stack three. On your own land they open only to you and your team. Beasts can’t open any.</li>
+  <li><b>Ladders</b> hold you wherever you stop. A hole one square wide is enough to climb through.</li>
+  <li><b>Lamps</b> burn for ever. Once a wire runs through one it needs <a href="#power">power</a>.</li>
+  <li><b>Plant fiber</b> is in the grass. Dig up turf that was always there.</li>
+  <li><b>Brick</b> takes twice as long to break as stone, and <b>bound brick</b>, which only builders can make, more than four times as long.</li>
+</ul>
+</section>
+
+<section id="make">
+<h2>Making things</h2>
+<p>Everything is made at a bench. Set one down, stand within five squares and press <kbd>T</kbd>. <kbd>Tab</kbd> goes to the next bench near you. Click a thing to make it, or hold <kbd>Shift</kbd> to make five. The panel shows everything a bench will ever make, and what is missing in red.</p>
+<h3>The work bench</h3>
+<p>It makes tools of wood and stone, chests, and all the other benches.</p>
+<div class="wide"><table id="made-work">
+<thead><tr><th>Level</th><th>You get</th><th>Takes</th></tr></thead>
+<tbody>
+<tr><td>by hand</td><td>a work bench</td><td>12 wood</td></tr>
+<tr><td>1</td><td>a builder’s bench</td><td>10 wood, 10 stone</td></tr>
+<tr><td>1</td><td>a weapon bench</td><td>10 wood, 10 stone</td></tr>
+<tr><td>1</td><td>an armor bench</td><td>10 wood, 6 hide</td></tr>
+<tr><td>1</td><td>a chest</td><td>10 wood</td></tr>
+<tr><td>3</td><td>an advanced work bench</td><td>20 wood, 20 stone, 12 copper</td></tr>
+</tbody></table></div>
+<h3>Making a bench better</h3>
+<p>At level 1 the work bench makes wooden tools, the advanced work bench copper ones, the weapon bench weapons of wood, stone and enhanced stone, and the armor bench armor of hide and enhanced hide.</p>
+<p>To upgrade one, press <kbd>U</kbd> with its panel open. A bench keeps its level when you dig it up and move it.</p>
+<figure><img src="making.png" width="980" height="405" alt="The panel of an advanced work bench, with tools in twelve grades, what an enhanced copper pick takes, and the cost of the next level" /><figcaption>An advanced work bench at its fourth level. What it can’t make yet is dark.</figcaption></figure>
+<div class="wide"><table id="upgrades">
+<thead><tr><th>Bench</th><th>To level</th><th>Takes</th><th>Then it makes</th></tr></thead>
+<tbody>
+<tr><td>work bench</td><td>2</td><td>6 wood, 20 stone</td><td>stone</td></tr>
+<tr><td>work bench</td><td>3</td><td>30 stone, 12 coal</td><td>enhanced stone</td></tr>
+<tr><td>builder’s bench</td><td>2</td><td>30 stone, 8 coal</td><td>brick, glass, wire and buttons</td></tr>
+<tr><td>builder’s bench</td><td>3</td><td>20 brick, 10 iron</td><td>bound brick, and all that moves</td></tr>
+<tr><td>advanced work bench</td><td>2</td><td>12 copper, 8 coal</td><td>enhanced copper</td></tr>
+<tr><td>advanced work bench</td><td>3</td><td>10 copper, 12 iron</td><td>iron</td></tr>
+<tr><td>advanced work bench</td><td>4</td><td>12 iron, 8 coal</td><td>enhanced iron</td></tr>
+<tr><td>advanced work bench</td><td>5</td><td>10 iron, 12 silver</td><td>silver</td></tr>
+<tr><td>advanced work bench</td><td>6</td><td>12 silver, 8 coal</td><td>enhanced silver</td></tr>
+<tr><td>advanced work bench</td><td>7</td><td>10 silver, 12 gold</td><td>gold</td></tr>
+<tr><td>advanced work bench</td><td>8</td><td>12 gold, 8 coal</td><td>enhanced gold</td></tr>
+<tr><td>advanced work bench</td><td>9</td><td>10 gold, 12 crystal</td><td>crystal</td></tr>
+<tr><td>advanced work bench</td><td>10</td><td>12 crystal, 8 coal</td><td>enhanced crystal</td></tr>
+<tr><td>advanced work bench</td><td>11</td><td>10 crystal, 12 umbrite</td><td>umbrite</td></tr>
+<tr><td>advanced work bench</td><td>12</td><td>12 umbrite, 8 coal</td><td>enhanced umbrite</td></tr>
+<tr><td>weapon or armor bench</td><td>2</td><td>20 stone, 12 copper</td><td>copper and enhanced copper</td></tr>
+<tr><td>weapon or armor bench</td><td>3</td><td>10 copper, 12 iron</td><td>iron and enhanced iron</td></tr>
+<tr><td>weapon or armor bench</td><td>4</td><td>10 iron, 12 silver</td><td>silver and enhanced silver</td></tr>
+<tr><td>weapon or armor bench</td><td>5</td><td>10 silver, 12 gold</td><td>gold and enhanced gold</td></tr>
+<tr><td>weapon or armor bench</td><td>6</td><td>10 gold, 12 crystal</td><td>crystal and enhanced crystal</td></tr>
+<tr><td>weapon or armor bench</td><td>7</td><td>10 crystal, 12 umbrite</td><td>umbrite and enhanced umbrite</td></tr>
+</tbody></table></div>
+<h3 id="gear">Tools, weapons and armor</h3>
+<p>The advanced work bench makes metal tools, the weapon bench swords and spears, and the armor bench helms, mail and boots. Each piece takes the same amounts whatever it is made of:</p>
+<div class="wide"><table id="gear-table">
+<thead><tr><th>Piece</th><th>Plain</th><th>Enhanced</th><th>What lets you use it</th></tr></thead>
+<tbody>
+<tr><td>pick</td><td>6 metal, 3 wood</td><td>9 metal, 3 wood, 3 coal</td><td>skill</td></tr>
+<tr><td>axe</td><td>5 metal, 3 wood</td><td>8 metal, 3 wood, 3 coal</td><td>skill</td></tr>
+<tr><td>shovel</td><td>4 metal, 3 wood</td><td>6 metal, 3 wood, 2 coal</td><td>skill</td></tr>
+<tr><td>sword</td><td>7 metal, 1 wood</td><td>11 metal, 1 wood, 4 coal</td><td>strength</td></tr>
+<tr><td>spear</td><td>4 metal, 5 wood</td><td>6 metal, 5 wood, 2 coal</td><td>agility</td></tr>
+<tr><td>helm</td><td>5 metal, 1 hide</td><td>8 metal, 1 hide, 3 coal</td><td>toughness</td></tr>
+<tr><td>mail</td><td>10 metal, 3 hide</td><td>15 metal, 3 hide, 5 coal</td><td>toughness</td></tr>
+<tr><td>boots</td><td>4 metal, 1 hide</td><td>6 metal, 1 hide, 2 coal</td><td>agility</td></tr>
+</tbody></table></div>
+<p>Wood, stone and hide go by the same amounts in place of the metal. Hide is enhanced with shell and not with coal. <b>Wood won’t hold umbrite.</b> Its tools and weapons take as much bone where others take wood, and only skeletons leave bone.</p>
+<div class="wide"><table id="grades">
+<thead><tr><th>Grade</th><th>Tools dig</th><th>A sword hits for</th><th>A whole suit takes off</th><th>Asks for</th></tr></thead>
+<tbody>
+<tr><td>wooden</td><td>×1</td><td>9</td><td></td><td></td></tr>
+<tr><td>stone</td><td>×1.35</td><td>12</td><td></td><td></td></tr>
+<tr><td>enhanced stone</td><td>×1.6</td><td>14</td><td></td><td></td></tr>
+<tr><td>hide</td><td></td><td></td><td>20%</td><td></td></tr>
+<tr><td>enhanced hide</td><td></td><td></td><td>26%</td><td></td></tr>
+<tr><td>copper</td><td>×1.9</td><td>17</td><td>31%</td><td>4</td></tr>
+<tr><td>enhanced copper</td><td>×2.2</td><td>19</td><td>38%</td><td>5</td></tr>
+<tr><td>iron</td><td>×2.5</td><td>22</td><td>47%</td><td>6</td></tr>
+<tr><td>enhanced iron</td><td>×2.9</td><td>25</td><td>54%</td><td>7</td></tr>
+<tr><td>silver</td><td>×3.3</td><td>29</td><td>60%</td><td>8</td></tr>
+<tr><td>enhanced silver</td><td>×3.7</td><td>32</td><td>64%</td><td>9</td></tr>
+<tr><td>gold</td><td>×4.2</td><td>36</td><td>68%</td><td>10</td></tr>
+<tr><td>enhanced gold</td><td>×4.7</td><td>40</td><td>71%</td><td>11</td></tr>
+<tr><td>crystal</td><td>×5.3</td><td>45</td><td>75%</td><td>12</td></tr>
+<tr><td>enhanced crystal</td><td>×6</td><td>50</td><td>78%</td><td>13</td></tr>
+<tr><td>umbrite</td><td>×6.8</td><td>56</td><td>80%</td><td>14</td></tr>
+<tr><td>enhanced umbrite</td><td>×7.6</td><td>62</td><td>82%</td><td>15</td></tr>
+</tbody></table></div>
+<p>Digging is against a wooden tool. <b>Asks for</b> is how much skill it takes to make, and how much of the attribute in the table before it takes to use. A spear hits a tenth less than a sword and is slower, but reaches further. Armor takes its share off every blow.</p>
+<figure><img src="armed.png" width="1680" height="750" alt="Somebody in a green helm and mail swinging a long green sword at a skeleton with a rusty one" /><figcaption>A helm, mail and sword of umbrite. It was skeletons like that one who left the bone for it.</figcaption></figure>
+<p><b>Enhanced metal is a master’s work.</b> Only a smith can enhance metal tools, a fighter metal weapons and a warden metal armor. Anyone who is good enough can use them, so make a friend.</p>
+<h3>The builder’s bench</h3>
+<div class="wide"><table id="made-builder">
+<thead><tr><th>Level</th><th>You get</th><th>Takes</th><th>Skill</th><th>Who</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>4 ladders</td><td>2 wood</td><td></td><td>anyone</td></tr>
+<tr><td>1</td><td>3 doors</td><td>4 wood</td><td></td><td>anyone</td></tr>
+<tr><td>1</td><td>a lamp</td><td>1 wood, 1 coal</td><td></td><td>anyone</td></tr>
+<tr><td>1</td><td>3 lamps</td><td>1 wood, 1 glow dust</td><td></td><td>anyone</td></tr>
+<tr><td>1</td><td>4 back walls</td><td>2 wood</td><td></td><td>anyone</td></tr>
+<tr><td>2</td><td>4 bricks</td><td>6 stone</td><td></td><td>anyone</td></tr>
+<tr><td>2</td><td>4 bricks</td><td>4 clay</td><td></td><td>anyone</td></tr>
+<tr><td>2</td><td>4 glass</td><td>4 sand, 1 coal</td><td>4</td><td>anyone</td></tr>
+<tr><td>2</td><td>10 wire</td><td>2 copper, 4 plant fiber</td><td>4</td><td>builder</td></tr>
+<tr><td>2</td><td>a wire cutter</td><td>3 copper, 1 wood</td><td>4</td><td>builder</td></tr>
+<tr><td>2</td><td>a button</td><td>1 copper, 1 stone</td><td>4</td><td>builder</td></tr>
+<tr><td>2</td><td>a coal burner</td><td>12 stone, 4 copper</td><td>4</td><td>builder</td></tr>
+<tr><td>3</td><td>4 bound bricks</td><td>4 brick, 1 iron</td><td>6</td><td>builder</td></tr>
+<tr><td>3</td><td>a detector</td><td>3 copper, 1 glass</td><td>6</td><td>builder</td></tr>
+<tr><td>3</td><td>6 wall track</td><td>1 iron, 2 wood</td><td>6</td><td>builder</td></tr>
+<tr><td>3</td><td>6 ground track</td><td>1 iron, 2 wood</td><td>6</td><td>builder</td></tr>
+<tr><td>3</td><td>2 platforms</td><td>1 iron, 3 wood</td><td>6</td><td>builder</td></tr>
+<tr><td>3</td><td>2 carts</td><td>1 iron, 3 wood</td><td>6</td><td>builder</td></tr>
+<tr><td>3</td><td>a wall rotator</td><td>4 iron, 2 copper</td><td>6</td><td>builder</td></tr>
+<tr><td>3</td><td>a floor rotator</td><td>4 iron, 2 copper</td><td>6</td><td>builder</td></tr>
+<tr><td>3</td><td>a wall spinner</td><td>4 iron, 4 copper</td><td>6</td><td>builder</td></tr>
+<tr><td>3</td><td>a floor spinner</td><td>4 iron, 4 copper</td><td>6</td><td>builder</td></tr>
+<tr><td>3</td><td>a wind generator</td><td>6 wood, 2 iron, 4 copper</td><td>6</td><td>builder</td></tr>
+<tr><td>3</td><td>a solar panel</td><td>4 glass, 2 silver, 2 copper</td><td>6</td><td>builder</td></tr>
+<tr><td>3</td><td>a water wheel</td><td>10 wood, 2 iron, 4 copper</td><td>6</td><td>builder</td></tr>
+<tr><td>3</td><td>a grinder</td><td>12 stone, 4 iron</td><td>6</td><td>builder</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="you">
+<h2>Classes and attributes</h2>
+<p>Your class is what you are best at, and is chosen once. It decides what you can make, never what you can use.</p>
+<div class="wide"><table id="classes">
+<thead><tr><th>Class</th><th>Starts with</th><th>What nobody else can make</th></tr></thead>
+<tbody>
+<tr><td>fighter</td><td>+3 strength, +1 toughness</td><td>enhanced metal swords and spears</td></tr>
+<tr><td>warden</td><td>+3 toughness, +1 strength</td><td>enhanced metal armor</td></tr>
+<tr><td>smith</td><td>+3 skill, +1 strength</td><td>enhanced metal tools</td></tr>
+<tr><td>builder</td><td>+3 agility, +1 skill</td><td>bound brick, wire, and buildings that move</td></tr>
+</tbody></table></div>
+<p>Everyone starts at 3 in each attribute, and none goes past 15.</p>
+<div class="wide"><table>
+<thead><tr><th>Attribute</th><th>What each point does</th><th>What it lets you use</th></tr></thead>
+<tbody>
+<tr><td>strength</td><td>you carry 100 more</td><td>swords</td></tr>
+<tr><td>agility</td><td>you strike 2% sooner</td><td>spears and boots</td></tr>
+<tr><td>toughness</td><td>you have 5 more health</td><td>helms and mail</td></tr>
+<tr><td>skill</td><td>you can make better things</td><td>picks, axes and shovels</td></tr>
+</tbody></table></div>
+<p>You learn from every beast you help bring down and from every job you finish. Each level brings two points, and the last level is 15. Press <kbd>K</kbd> to spend them. You can’t take them back.</p>
+<figure><img src="character.png" width="1030" height="405" alt="A smith’s attributes, with points to spend" /></figure>
+</section>
+
+<section id="carry">
+<h2>Carrying and storing</h2>
+<p>Everything weighs something, and you can carry 300, and 100 more for each point of strength. A square of wood weighs 2, earth and sand 3, stone 4, most metals 5, gold 6, a pick 8 and a bench 20.</p>
+<p>What you can’t carry lies at your feet. Press <kbd>Z</kbd> to pick things up. <b>Whatever is lying about belongs to whoever picks it up,</b> which is also how to give somebody something. The oldest heaps disappear when there are too many: 20 of anyone’s, or 500 in the world.</p>
+<h3>Your four rows</h3>
+<p>You have four rows of ten places. The number keys and the wheel choose from the usual row, or from another while you hold <kbd>Shift</kbd>, <kbd>Ctrl</kbd> or <kbd>Alt</kbd>. Press <kbd>I</kbd> to arrange them:</p>
+<ul>
+  <li>Drag a thing to where you want it, or point at it and press its number, with <kbd>Shift</kbd>, <kbd>Ctrl</kbd> or <kbd>Alt</kbd> for the other rows.</li>
+  <li>Drag it out of the panel to put down a pile of up to 100, or all of it with <kbd>Shift</kbd>. Right click puts down one.</li>
+  <li>A place stays with its kind of thing. When you run out it fades, and is there again when you have more.</li>
+  <li><kbd>Shift</kbd> makes you run as well, so its row shows whenever you run.</li>
+</ul>
+<figure><img src="rows.png" width="960" height="425" alt="What somebody carries, sorted into rows for Shift, Ctrl and Alt" /></figure>
+<h3>Chests</h3>
+<p>A chest has 20 places for piles of up to 100. Set two side by side and they become one with 40. Right click to open one, or press <kbd>V</kbd> beside it. Click a thing to move a pile across, right click to move one, or hold <kbd>Shift</kbd> and click to move it all.</p>
+<p>On your land a chest opens only to you and your team. On wild land it opens to anyone.</p>
+<figure><img src="storage.png" width="960" height="470" alt="A double chest, open, with what is in it above and what somebody carries below" /></figure>
+</section>
+
+<section id="town">
+<h2>The town and its jobs</h2>
+<figure><img src="town.png" width="1280" height="510" alt="The town, with Marrow, Wick and Tansy" /></figure>
+<ul>
+  <li><b>Marrow</b>, the huntmaster, wants beasts hunted.</li>
+  <li><b>Tansy</b>, the quartermaster, wants things gathered.</li>
+  <li><b>Wick</b>, the lamplighter, gives advice, starting with what is most use to you now.</li>
+</ul>
+<p>Press <kbd>V</kbd> beside one, and a number to take a job. You can have three at once, and give one up the same way. Each job says where to look. <kbd>J</kbd> shows how far along you are. When it is done, go back and talk to whoever gave it to you.</p>
+<p>A job brings more land for your claim, some lamps and experience. The more you have done, the more is asked and the more it brings. Hunts count from when you take the job, and later ones only far enough from town. Things to gather can be ones you have already.</p>
+<p>Nobody can dig, build, claim or fight in town, and beasts keep away from it. The land just outside is as safe, so fill your pack there first.</p>
+</section>
+
+<section id="vendors">
+<h2>Vendors, and trading cards</h2>
+<p>Vendors wander from place to place with things to trade. One passes through the town now and then, and is gone again in minutes. But if you have a room for them, they will come and stay with you.</p>
+<figure><img src="vendor.png" width="1030" height="440" alt="A tinker, with four things to trade and what they want for each" /></figure>
+<h3>A room for a vendor</h3>
+<p>Build it on your own land:</p>
+<ul>
+  <li>It has to be shut in on every side, with <b>a door</b> and <b>a lamp</b>.</li>
+  <li>It needs at least 24 squares of air, and has to be 6 squares wide and 4 tall somewhere. More than 500 is a hall, and nobody wants to live in one.</li>
+  <li>Each vendor wants a room to themselves. With several rooms you have several kinds of vendor.</li>
+</ul>
+<figure><img src="rooms.png" width="1280" height="340" alt="A house of three rooms with glass between them, and a cryptographer, a tinker and a trapper staying in it" /><figcaption>Three rooms, and somebody in each. Glass will do for walls.</figcaption></figure>
+<p>Sooner or later somebody comes. <b>They stay for about 2 hours</b> of play, and then they are off again. Nobody tells you when they come or go, so keep looking in.</p>
+<p>Stand beside one and press <kbd>V</kbd>. Everyone who can get to them can trade with them, not only you. Each has four things to offer, different every time, and only so many of each.</p>
+<div class="wide"><table id="vendor-table">
+<thead><tr><th>Vendor</th><th>What they may have</th></tr></thead>
+<tbody>
+<tr><td>prospector</td><td>coal, copper, iron, silver, gold and crystal</td></tr>
+<tr><td>trapper</td><td>hide, shell and glow dust, and sometimes an iron spear or enhanced hide boots</td></tr>
+<tr><td>gardener</td><td>lamps, wood, plant fiber, glow dust, glass, clay and snow</td></tr>
+<tr><td>tinker</td><td>wire, buttons, doors, ladders, bricks and back walls, and sometimes an iron pick</td></tr>
+<tr><td>cryptographer</td><td>nothing at all. They seal cards</td></tr>
+</tbody></table></div>
+<h3 id="sealing">Trading cards</h3>
+<p>A card of yours is no use to anyone else. A <b>cryptographer</b> can make a sealed copy that anybody can use:</p>
+<ol>
+  <li>Press <kbd>V</kbd> beside them, and choose the card with <kbd>Q</kbd> and <kbd>E</kbd>.</li>
+  <li>Press <kbd>Enter</kbd>, and pay what they ask. It is different each time. You keep your own card.</li>
+  <li>The sealed one is in your pack. Hand it over by laying it down: press <kbd>F</kbd>, flip to it and press <kbd>Delete</kbd>. Or leave it in a chest.</li>
+</ol>
+<p>Whoever picks it up sees it at the end of their own cards, with a red seal on it. <kbd>Enter</kbd> breaks the seal and puts the card in their deck, if there is room for it.</p>
+<figure><img src="sealed.png" width="1040" height="385" alt="A fan of cards with a sealed one in front, from Sorrel" /></figure>
+</section>
+
+<section id="beasts">
+<h2>Beasts and fighting</h2>
+<figure><img src="beasts.png" width="1560" height="500" alt="A tusker, a snail, a wisp, a gloamhound, a husk and a slime, with somebody in the middle of them" /><figcaption>From the left: a tusker, a snail, a wisp in the air, a gloamhound, a husk and a slime.</figcaption></figure>
+<div class="wide"><table id="beast-table">
+<thead><tr><th>Beast</th><th>Where</th><th>Leaves</th><th>Health</th><th>Hits for</th></tr></thead>
+<tbody>
+<tr><td>tusker</td><td>In open country and mountains, where the sun is up.</td><td>3 hide</td><td>44</td><td>13</td></tr>
+<tr><td>snail</td><td>In caves, anywhere, and in hot sand.</td><td>1 shell</td><td>20</td><td>8</td></tr>
+<tr><td>wisp</td><td>In woods and marshes, and where fungus grows like trees.</td><td>2 glow dust</td><td>18</td><td>7</td></tr>
+<tr><td>gloamhound</td><td>Out in the open, where the sun is down.</td><td>2 hide</td><td>30</td><td>11</td></tr>
+<tr><td>husk</td><td>In burnt land, among crystals, or far below ground.</td><td>4 shell</td><td>80</td><td>20</td></tr>
+<tr><td>slime</td><td>In marshes, among giant fungus, and in any cave.</td><td>1 glow dust</td><td>24</td><td>7</td></tr>
+<tr><td>rabbit</td><td>Anywhere, all day and all night.</td><td>1 hide</td><td>6</td><td>3</td></tr>
+<tr><td>mouse</td><td>Anywhere, all day and all night.</td><td>1 plant fiber</td><td>3</td><td>2</td></tr>
+<tr><td>bird</td><td>Anywhere, all day and all night.</td><td>1 plant fiber</td><td>5</td><td>3</td></tr>
+<tr><td>butterfly</td><td>Anywhere, all day and all night.</td><td>1 glow dust</td><td>2</td><td>2</td></tr>
+<tr><td>skeleton</td><td>In any ruin that the darkness has got to.</td><td>2 bone</td><td>48</td><td>14</td></tr>
+<tr><td>ghast</td><td>In any ruin that the darkness has got to.</td><td>3 glow dust</td><td>36</td><td>12</td></tr>
+</tbody></table></div>
+<p>Those numbers are for near the town. The further from it you go, the stronger beasts are.</p>
+<ul>
+  <li>A tusker charges in a straight line, so step aside. A snail pulls in its head and rolls. A slime hops. A gloamhound is fast, and leaps. A wisp flies. A husk is slow, and hard to stop.</li>
+  <li>Press <kbd>X</kbd> to take out a weapon, and left click to swing. With none, you have your fists.</li>
+  <li>A sword is quicker. A spear reaches further, and keeps trouble at a distance.</li>
+  <li>You wear the best armor that you carry and are able to use. There is nothing to put on.</li>
+  <li>Everyone who has hurt a beast gets what it leaves, learns from it, and has it counted for their job.</li>
+  <li>Six seconds after you were last hurt, you begin to heal.</li>
+  <li><b>To get away, walk into shadow.</b> Beasts can’t follow.</li>
+</ul>
+<p>If you fall you wake at your claim stone, at your team’s if yours isn’t standing, or in town.</p>
+<h3 id="small">Rabbits, mice, birds and butterflies</h3>
+<p>There are some wherever you go, in every land and on your own doorstep. Birds, mice and butterflies live underground too. <b>They never start a fight.</b> But hurt one and it comes for you, and only you, so finish what you start.</p>
+<figure><img src="animals.png" width="1320" height="1048" alt="Above, rabbits, mice, birds and butterflies round somebody in a meadow. Below, the same ones in the same meadow, black and spiked, with violet edges and green cracks" /><figcaption>The same meadow, before and after the darkness.</figcaption></figure>
+<p><b>Where the darkness does you harm, it has got into them as well.</b> Those are black, with thorns and green eyes, and they come for anyone they see. They take four times as much to bring down, and hit two and a half times as hard. A detector that looks for beasts takes no notice of a small animal, unless it is one of these or somebody has hurt it.</p>
+</section>
+
+<section id="ruins">
+<h2>Ruins</h2>
+<p>People lived out there once, and built things, and left things behind. Most lands have something of theirs in them, and the further from the town you go the more there is to find.</p>
+<figure><img src="fortress.png" width="1080" height="300" alt="Somebody in a hall deep in a fortress, with a chest beside them and fire coming out of the floor" /></figure>
+<div class="wide"><table id="ruin-table">
+<thead><tr><th>What it is</th><th>What to expect</th></tr></thead>
+<tbody>
+<tr><td>fountain</td><td>A broken basin with some water still in it, and something small that was left at the bottom. No traps.</td></tr>
+<tr><td>shrine</td><td>A few old stones, with a way down between them to a room or two.</td></tr>
+<tr><td>watchtower</td><td>Several floors with a ladder up to each, and a cellar. There is something at the very top, and something at the very bottom.</td></tr>
+<tr><td>mine</td><td>A cart on a track that goes a very long way down, to what they were digging for: silver, gold or crystal.</td></tr>
+<tr><td>fortress</td><td>A gate and some rubble, and under it floor below floor of halls. Nothing out there is better guarded, or worth more.</td></tr>
+</tbody></table></div>
+<ul>
+  <li><b>Nothing breaks old stone.</b> There is one way into a ruin, and that is the door. What is inside, like crumbling old brick, can be dug.</li>
+  <li><b>Shadow never opens inside one.</b> However you come to it, you come to the outside.</li>
+  <li><b>Bring lamps.</b> It is dark in there, and snails and husks don’t mind that.</li>
+  <li><b>What is in a chest is there once,</b> for whoever opens it first. The deeper the chest, the better it is, and in some there is a sealed card of another ruin.</li>
+  <li>Nobody can claim a ruin.</li>
+</ul>
+<h3 id="dead">When the darkness has got to one</h3>
+<p>Its stones are black, with green running through them. And whoever died in there gets up again, to guard what is left.</p>
+<figure><img src="haunted.png" width="1620" height="630" alt="A hall in a ruin with black along its ceiling, a ghast in the air, and two skeletons with swords after somebody beside a row of spikes" /></figure>
+<ul>
+  <li><b>Skeletons</b> go for whoever comes near, on foot, with old swords.</li>
+  <li><b>Ghasts</b> go through walls as if there were none. They keep off, throw cold fire, and now and then come straight at you. The fire doesn’t go through walls, so get behind one.</li>
+  <li>A fountain has two of them, a shrine three and a watchtower four. A mine has nine and a fortress twelve. One is always close to the best chest.</li>
+  <li>They don’t follow you far, and <b>whoever you bring down stays down</b>. When the last of them is gone, it is quiet in there for good.</li>
+  <li>It is worth the trouble. There is more in the chests than there was, and umbrite with it.</li>
+</ul>
+<h3>Traps</h3>
+<p>They still work. Every one of them gives you a moment’s warning, and every one can be got past by somebody who looks where they are going.</p>
+<div class="wide"><table id="trap-table">
+<thead><tr><th>Trap</th><th>What gives it away</th><th>How to get past</th></tr></thead>
+<tbody>
+<tr><td>spikes</td><td>Slots in the floor.</td><td>Jump over. They come up a moment after you step on them.</td></tr>
+<tr><td>dart thrower</td><td>A hole in a wall, looking down the room.</td><td>Jump when it lights up, or keep out of line with it. Then you have a second and a half.</td></tr>
+<tr><td>fire vent</td><td>A black grate in the floor. It glows first.</td><td>Wait for the fire to die down, and run.</td></tr>
+<tr><td>loose stone</td><td>Dust, from a cracked stone in the ceiling.</td><td>Don’t stop under it.</td></tr>
+</tbody></table></div>
+<p>With a pick you can take a trap to pieces, if you can stand to be near it for that long.</p>
+<h3>Riding a mine cart</h3>
+<p>The cart waits in the shed at the top, with coal in it. Stand on it and press the button on the wall behind you, with a right click or <kbd>V</kbd>. It goes to the next stop, and there is a button there too. If it has gone without you, the button calls it back.</p>
+<figure><img src="mine.png" width="1160" height="580" alt="Somebody riding a cart down a steep track into an old mine" /></figure>
+</section>
+
+<section id="bandits">
+<h2>Bandits</h2>
+<p>There are none near the town. Further out there are parts of shadow that belong to them, and parts where you may never see one.</p>
+<figure><img src="hold.png" width="1280" height="430" alt="Somebody among the bandits of a hold and their chief, with an archer behind and another on the ladder of the watchtower" /></figure>
+<div class="wide"><table id="bandit-table">
+<thead><tr><th>Who</th><th>Health</th><th>Hits for</th></tr></thead>
+<tbody>
+<tr><td>bandit</td><td>42</td><td>12</td></tr>
+<tr><td>bandit archer</td><td>30</td><td>10</td></tr>
+<tr><td>bandit chief</td><td>150</td><td>19</td></tr>
+</tbody></table></div>
+<p>As with beasts, those numbers are for near the town, and they are stronger further off. <b>Once the darkness has got into them they are a good deal worse:</b> nearly twice as hard to bring down, quicker, and they hit half as hard again. You can’t mistake them. They are black from head to foot, with thorns, violet edges, and green cracks that glow in the dark.</p>
+<h3>Their holds</h3>
+<p>Each band lives in a hold, with walls, archers on the towers and a chief in the hall. It is built the way you would build one, so you can dig your way in. Whoever you bring down stays down. <b>When the chief is dead the hold has fallen, for good:</b> no more raids come from it, what is in its chests is yours, and you can claim the land. Until then nobody can live there but them.</p>
+<h3 id="raids">Raids</h3>
+<p>Bandits raid only strongholds that are close to them in shadow. If there are any near yours, you are told so when you set your stone down, and then it is up to you: move, build good walls, or go and find their hold.</p>
+<p><b>Those the darkness has got into come from much further off.</b> So a place that was safe when you settled there may not stay that way. If that happens you are told.</p>
+<figure><img src="raid.png" width="1280" height="540" alt="Two bandits running into somebody’s stronghold, with an archer on the hill behind them" /></figure>
+<ul>
+  <li>They come only while somebody is at home. You have at least ten minutes there before the first raid, and twenty before each one after that.</li>
+  <li>You are told that they are coming, and from which side.</li>
+  <li>There are three to ten of them. A wide stronghold brings more, and so do more people at home. A hold that the darkness has got into sends two more.</li>
+  <li><b>In a normal world</b> your claim stone keeps your walls whole and your chests shut. They can only fight whoever they can get at, and soon have enough of it.</li>
+  <li><b>In a hardcore world</b> they break through walls and floors and rob your chests, and then run for it. What the walls are made of is what counts: bound brick takes them more than six times as long as wood.</li>
+  <li>Bring down whoever is running and you have it back. If they get away, <b>it is in the chests of their hold</b>.</li>
+  <li>Their leader has a card of the way to their hold.</li>
+</ul>
+<figure><img src="tainted.png" width="1280" height="520" alt="Three black, thorny bandits with green cracks in them running into somebody’s stronghold, and an archer behind them" /><figcaption>Bandits that the darkness has got into, at the door.</figcaption></figure>
+</section>
+
+<section id="darkness">
+<h2>The darkness</h2>
+<p>There is one darkness for the whole world. It lives as far from the town as anyone can go, and it is spreading for as long as anyone is playing. It takes 24 hours of play to get to the town, if nobody does anything about it. <b>If it takes the whole town, nobody anywhere lives through it. If you beat its heart first, everybody does.</b> Either way it draws back to where it came from, and in time it begins again. The world goes on, and so does what you have built.</p>
+<figure><img src="darkness.png" width="1280" height="720" alt="The heart of the darkness, a black ball with spikes, streaked with green, throwing lightning over land that glows violet" /></figure>
+<h3>What it does</h3>
+<p>It takes a land one piece at a time. One day the grass is black. Then it may be the trees, or the water, or the sky. It has taken nearly everything far away before it takes anything near the town, and the town’s own pieces are the last to go.</p>
+<ul>
+  <li><b>It is no harm at first.</b> Once more than two pieces of a land are gone it begins to hurt to be there, and the more is gone the worse it is: up to 2 health a second, whatever you wear.</li>
+  <li><b>It gets into whatever lives there:</b> <a href="#small">small animals</a>, <a href="#bandits">bandits</a>, and <a href="#dead">whoever died in a ruin</a>.</li>
+  <li><b>A lamp keeps it off for 7 squares</b> around, and you can see how far that goes, so bring plenty.</li>
+  <li><b>Once it has half of a land,</b> nobody can claim any of that. Land that is claimed already goes black like any other. In a normal world it does no harm to anybody who is on claimed land. In a hardcore one it does.</li>
+  <li><b>It only spreads while somebody is playing.</b> The menu says how it is doing, under <b>World</b>.</li>
+</ul>
+<figure><img src="taken.png" width="1280" height="540" alt="The town with its sky and its grass gone black, and green lightning in the ground" /><figcaption>The town, when it has begun to go.</figcaption></figure>
+<h3 id="falls">When it has the town</h3>
+<ul>
+  <li><b>Everybody falls, wherever they are,</b> and wakes at home. It is like any other fall: in a normal world you keep what you carry, and in a hardcore one it lies where you were.</li>
+  <li><b>The land is laid waste.</b> Most of the grass is gone, and many of the trees. It grows back over the next 6 hours of play.</li>
+  <li><b>Everything people have built is still there,</b> but it is the worse for it. You can <a href="#mending">mend</a> it.</li>
+  <li>The darkness draws back within seconds, and starts again from the beginning. It takes another 24 hours to get to the town.</li>
+</ul>
+<figure><img src="waste.png" width="1130" height="648" alt="The same meadow twice: bare earth with a few tufts of grass, and green all over" /><figcaption>A meadow just after the town has fallen, and once it has grown back.</figcaption></figure>
+<h3 id="umbrite">What it does to ore</h3>
+<p>Once it has the ore of a land, coal, copper, iron, silver, gold and crystal all turn into the same thing: <b>umbrite</b>, which is black and green. Nothing is better than what is made of umbrite. You have to dig it, or find it in the chests of a ruin that the darkness has got to.</p>
+<figure><img src="umbrite.png" width="1616" height="560" alt="Somebody beside a vein of iron in a cave, and beside the same vein once it has turned green" /><figcaption>The same vein of iron, before and after.</figcaption></figure>
+<ul>
+  <li>You need a crystal pick to break it, and bone from skeletons to make tools and weapons of it.</li>
+  <li>What you have in a chest, and any ore that somebody has set down as a block, stays what it is.</li>
+  <li>Beat the darkness and what is still in the ground turns back.</li>
+</ul>
+<h3>The heart</h3>
+<p>The heart is the part you can hurt. The nearer you come to it the darker it is, and all the ore in the ground there is umbrite. Go with others, in the best gear you can use.</p>
+<ol>
+  <li><b>Watch the ground.</b> Glowing marks show where lightning is about to strike, and one of them is always where you are. Step off it, or stand under a roof.</li>
+  <li><b>Wait until it is spent.</b> After three bursts it sinks to the ground for five seconds.</li>
+  <li><b>Then strike it.</b> At any other time it is out of reach, and hurts to touch.</li>
+</ol>
+<ul>
+  <li>The worse it is hurt, the quicker and thicker the lightning comes. If everyone leaves, it mends.</li>
+  <li>Every wound drives the corruption back, everywhere. So a fight you lose is worth it too: it buys the town time.</li>
+  <li><b>Beat it, and the light comes back everywhere.</b> Nobody falls, and the land isn’t laid waste. Only what the darkness had already got to by then is the worse for it. You have about 15 minutes with none of it anywhere, and then it begins again.</li>
+</ul>
+</section>
+
+<section id="claims">
+<h2>Claiming land</h2>
+<p>You have one claim stone, always. Where it stands is your land, and <b>shadow can’t get into claimed land.</b> Nobody can slip past your walls that way. They have to come over the border on foot.</p>
+<ol>
+  <li>Find somewhere you like, and walk on until it is all you can see.</li>
+  <li>Press <kbd>C</kbd>. Green lights show what the stone would hold where you are pointing.</li>
+  <li>Right click to set it down.</li>
+</ol>
+<ul>
+  <li>To begin with it holds 24 squares on each side. Jobs widen that, up to 256.</li>
+  <li>Only you and your team can build on it.</li>
+  <li>If the darkness wears down what you have built there, <a href="#mending">this is where you mend it</a>.</li>
+  <li>To move, dig your stone up and set it down somewhere else. Your land keeps its size.</li>
+  <li>If somebody breaks it, it comes back to your hand at once, and the land is wild again.</li>
+</ul>
+<h3 id="mending">Mending what the darkness has worn</h3>
+<p>Whenever the darkness draws back, every building that it had overtaken is a step further gone. It had overtaken yours if more than two pieces of the land there were gone. What it never got to is as good as it was.</p>
+<div class="wide"><table>
+<thead><tr><th>Overtaken</th><th>What is left</th></tr></thead>
+<tbody>
+<tr><td>once</td><td>all of it, with soot and cracks. Everything in it still works</td></tr>
+<tr><td>twice</td><td>a cave in a mound, with some of the timbers</td></tr>
+<tr><td>three times</td><td>a smaller cave</td></tr>
+<tr><td>four times</td><td>only the mound</td></tr>
+<tr><td>five times</td><td>nothing. It is gone for good</td></tr>
+</tbody></table></div>
+<p><b>Until it is gone altogether you can have it back just as you built it.</b> Stand by your claim stone and press <kbd>B</kbd>, or right click the stone, and choose what to mend.</p>
+<ul>
+  <li>It takes 1 wood and 1 stone for every 20 squares of it, twice that if it has been overtaken twice, and so on. Whatever is in the chests on your land will do as well as what you carry.</li>
+  <li>Doors, benches, wires and machines all come back with it, where they were.</li>
+  <li><b>Your claim stone and your chests stay where they are, with all that is in them,</b> however little is left of the walls. What was in a burner, a grinder or a chest on a cart lies at the foot of the stone.</li>
+  <li>Anybody in your team can mend anything on land that you share.</li>
+  <li>Mines last, and so does anything too small to be a building.</li>
+</ul>
+<p>So only what nobody ever comes back to is lost. If you have been away, you are told what has become of your home as soon as you are back.</p>
+<figure><img src="mending.png" width="1072" height="1048" alt="Above, somebody in a cave with timbers, choosing what to mend. Below, the house that it was, whole again" /><figcaption>What two rounds of the darkness have left of a stronghold, and the same place a moment later.</figcaption></figure>
+<h3>Echoes</h3>
+<p>Whatever is built leaves an echo in the lands closest to it. Beside it there is the same house again. A little further off it is a cave with some of its timbers, then a smaller cave, then only a hill, and then nothing. There is nothing worth taking in an echo, but it does mean that somebody lives close by.</p>
+<figure><img src="echoes.png" width="2416" height="1088" alt="A stronghold, then a cave with timbers, a smaller cave, a hill, and flat land" /><figcaption>A stronghold, and then its echoes from the nearest to the furthest, cut open to show the inside.</figcaption></figure>
+</section>
+
+<section id="teams">
+<h2>Teams</h2>
+<p>Press <kbd>P</kbd> to see who else is in the world, and a number to ask someone to team up. When they say yes, you are a team, of up to eight.</p>
+<ul>
+  <li>All of you can build, dig, and open doors and chests on the land of any of you.</li>
+  <li>You can’t hurt each other.</li>
+  <li><kbd>L</kbd> on that panel, twice, leaves the team. Only its leader can send someone away.</li>
+</ul>
+<p><b>Claim stones that touch become one stronghold.</b> Corners count. Set yours to the east of the others and all its land is added on the east, or to the west and it is added there. Above, below or between them, it adds to both sides. A stronghold can be at most half as wide as the land it is in.</p>
+<p>If one stone is broken, only the land that it added is lost.</p>
+<figure><img src="team.png" width="1030" height="410" alt="A team of four, and what each of their claim stones adds" /></figure>
+</section>
+
+<section id="machines">
+<h2>Buildings that move</h2>
+<p>Only a builder can put these up. Anyone who may build on the land can use them.</p>
+<h3 id="wire">Wire</h3>
+<p>Take a wire cutter in hand. <b>Left click lays wire, and right click takes it up.</b> Wire can be seen only while the cutter is in your hand.</p>
+<ul>
+  <li>Wire has to run <b>through the very square</b> of whatever it sets off. Only what makes power works by touching.</li>
+  <li>Wire that touches wire is all one wire. Keep wires that do different things a square apart.</li>
+  <li>It needs a wall behind it, or something for it to run through. Indoors and underground there is always a wall. Out of doors, put up <b>back wall</b> first.</li>
+</ul>
+<figure><img src="works.png" width="960" height="440" alt="A drawbridge on its way up, a windmill with a grinder, and the wire that joins them" /></figure>
+<p>A <b>button</b> sets off its wire when it is pressed. A <b>detector</b> does it by itself while somebody is within five squares. A builder can right click a detector to change what it looks for: anybody, friends, strangers or beasts.</p>
+<p>When a block would join something that moves, its outline is gold. Hold <kbd>S</kbd> to build there without joining. One machine carries up to 80 blocks.</p>
+<h3>An elevator</h3>
+<ol>
+  <li>Make a shaft three squares wide, and run <b>wall track</b> down the middle of it without a gap.</li>
+  <li>Right click the track with a <b>platform</b>, and set another on each side.</li>
+  <li>On each floor, lay wire from the track to the wall beside the shaft, and put a <b>button</b> on its end. Cross the track level with the floor, as that is where the platform stops. Keep each floor’s wire apart from the others.</li>
+  <li>Stand a <b>coal burner</b> so that it touches one of those wires, right click it, and put in coal.</li>
+  <li>Press a button, and the platform comes. If it is there already, it goes on to the next stop.</li>
+</ol>
+<h3>A cart</h3>
+<ol>
+  <li>Lay <b>ground track</b> over solid ground. It can go up and down one step at a time.</li>
+  <li>Right click the track with a <b>cart</b>. Set more beside it to make it longer, and a chest or a lamp on top.</li>
+  <li>Wherever it should stop, run a wire through the track and on to a button.</li>
+  <li>Right click the cart and put in coal. One takes it 100 squares.</li>
+</ol>
+<h3>A drawbridge</h3>
+<ol>
+  <li>Put a <b>wall rotator</b> on the wall at the edge of the gap, level with the floor.</li>
+  <li>Right click it with wood, and go on from there across the gap.</li>
+  <li>Run a wire through the rotator to a button on each side.</li>
+</ol>
+<h3>A gate that knows you</h3>
+<ol>
+  <li>Put a <b>floor rotator</b> on the floor of a doorway, and stack blocks on it.</li>
+  <li>Wire it to a <b>detector</b> on each side, and right click both until they look for friends.</li>
+</ol>
+<p>Blocks set beside a floor rotator, and not on it, open like a hatch.</p>
+<h3 id="windmill">A windmill and a grinder</h3>
+<ol>
+  <li>Out in the open, put up a post of back wall, and a <b>wall spinner</b> near the top. The whole circle has to be clear, and nothing solid may be over it.</li>
+  <li>Build sails on the spinner, up to 10 squares out from the middle.</li>
+  <li>Stand a <b>grinder</b> on the ground, and run one wire through the spinner, the grinder and a button.</li>
+  <li>Press the button, then right click the grinder to put something in.</li>
+</ol>
+<p>The more blocks in the sails, the faster it grinds: 24 make one load a second.</p>
+<div class="wide"><table id="grinding">
+<thead><tr><th>Goes in</th><th>Comes out</th></tr></thead>
+<tbody>
+<tr><td>1 stone</td><td>1 sand</td></tr>
+<tr><td>4 deepstone</td><td>1 iron</td></tr>
+<tr><td>1 wood</td><td>2 plant fiber</td></tr>
+<tr><td>1 crystal</td><td>3 glow dust</td></tr>
+</tbody></table></div>
+<p>A <b>floor spinner</b> goes round and round like a revolving door, and lets anyone through until it stops.</p>
+</section>
+
+<section id="power">
+<h2>Power</h2>
+<p>Lamps on a wire and elevators need power. Drawbridges, gates and windmills don’t, and carts run on coal. A lamp with no wire burns by itself.</p>
+<figure><img src="power.png" width="1150" height="600" alt="Somebody on an elevator at the bottom of its shaft, with a coal burner alight beside it" /></figure>
+<div class="wide"><table id="generators">
+<thead><tr><th>What makes it</th><th>How much</th><th>Where it works</th></tr></thead>
+<tbody>
+<tr><td>coal burner</td><td>12</td><td>anywhere, with coal in it. One lasts two minutes</td></tr>
+<tr><td>water wheel</td><td>6</td><td>in water, or right beside it</td></tr>
+<tr><td>wind generator</td><td>4</td><td>at least five squares above the ground, with nothing solid over it. A roof is best</td></tr>
+<tr><td>solar panel</td><td>3</td><td>where the sun is up, with nothing over it but glass</td></tr>
+</tbody></table></div>
+<ul>
+  <li><b>A lamp takes 1,</b> while it is on. <b>An elevator takes 4,</b> while it moves.</li>
+  <li>A generator powers every wire that touches it, so one can serve several, each with a button of its own.</li>
+  <li>Coal is burnt only when wind, sun and water aren’t enough, and never while nobody is there.</li>
+  <li>If there isn’t enough, some lamps stay dark and an elevator doesn’t set off.</li>
+  <li>Right click a generator to see how it is doing, or point at wire with the cutter in hand.</li>
+</ul>
+</section>
+
+<section id="modes">
+<h2>Normal and hardcore</h2>
+<div class="wide"><table>
+<thead><tr><th></th><th>Normal</th><th>Hardcore</th></tr></thead>
+<tbody>
+<tr><td>When you fall</td><td>you keep all you carry</td><td>it all lies where you fell, for anyone to take</td></tr>
+<tr><td>Your land</td><td>nobody else can break anything on it</td><td>anyone can break in, six times slower than you could</td></tr>
+<tr><td>Your chests</td><td>nobody else can open or break them</td><td>nobody else can open them, but they can be broken</td></tr>
+<tr><td>Fighting people</td><td>anywhere but in town and on claimed land</td><td>anywhere but in town</td></tr>
+<tr><td>The darkness on your land</td><td>hurts nobody there</td><td>hurts whoever is there</td></tr>
+<tr><td>Bandits who raid you</td><td>can only fight</td><td>break in, and carry things off</td></tr>
+</tbody></table></div>
+<p>You never drop your claim stone in either. The darkness wears down what is built in both, and you can <a href="#mending">mend it</a> in both. A world stays what it was made.</p>
+</section>
+
+<section id="together">
+<h2>Playing together</h2>
+<p>There is no central server and no account to make. Somebody hosts a world, and others join it. Everyone needs the same version of the game.</p>
+<h3>Hosting on your own computer</h3>
+<ol>
+  <li>Choose <b>Let others in</b>, and a password if you want one.</li>
+  <li>Choose <b>Open the door</b>. <b>World</b>, in the menu, shows an address, such as <code>192.168.1.5</code>. Give it to your friends.</li>
+  <li>They choose <b>Join somebody</b> and type it in.</li>
+</ol>
+<p>People in the same house can join straight away. If they can’t, let Shadows through your computer’s firewall.</p>
+<p>For anyone further off, there are two ways:</p>
+<ul>
+  <li>Put everyone on one private network, with a tool such as Tailscale or ZeroTier, and give them your address on that. This is the safer way.</li>
+  <li>Or have your router forward <b>TCP port 7432</b> to your computer, and give them your public address.</li>
+</ul>
+<p>The world is open for as long as you are playing. It is the same one that you play alone.</p>
+<h3>Hosting on a server</h3>
+<p>A small program, <code>Shadows.Server</code>, hosts a world without a window, on any small Linux or Windows machine:</p>
+<pre>./Shadows.Server --world world.sav --password "something long"</pre>
+<div class="wide"><table>
+<thead><tr><th>Option</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>--world</code></td><td>the file to keep the world in</td></tr>
+<tr><td><code>--mode</code></td><td>what a new world is: <code>normal</code> or <code>hardcore</code></td></tr>
+<tr><td><code>--seed</code></td><td>the number that a new world begins from</td></tr>
+<tr><td><code>--port</code></td><td>where people join, 7432 unless you say otherwise</td></tr>
+<tr><td><code>--password</code></td><td>what people must know to get in</td></tr>
+<tr><td><code>--players</code></td><td>how many may be there at once, 16 unless you say otherwise</td></tr>
+</tbody></table></div>
+<p>While it runs you can type <code>players</code>, <code>say</code>, <code>kick</code>, <code>save</code> and <code>stop</code>. A world never ends, so nobody is ever too late to join. How to build it and keep it running is in the <a href="https://github.com/MConlisk/Shadows/blob/main/docs/hosting.md">hosting guide</a>.</p>
+<p class="note">Whoever runs a host can see and change anything in its world, so join people you trust.</p>
+</section>
+
+<section id="files">
+<h2>Your worlds and your key</h2>
+<p>The game saves every 30 seconds, and when you leave. Everything is in one folder:</p>
+<div class="wide"><table>
+<tbody>
+<tr><td>Windows</td><td><code>%LOCALAPPDATA%\Shadows</code></td></tr>
+<tr><td>Linux</td><td><code>~/.local/share/Shadows</code></td></tr>
+<tr><td>Mac</td><td><code>~/Library/Application Support/Shadows</code></td></tr>
+</tbody></table></div>
+<ul>
+  <li><code>world.sav</code> is your normal world and <code>hardcore.sav</code> your hardcore one. To back one up or move it, close the game and copy the file.</li>
+  <li>A world never ends. To begin another, move its file somewhere else.</li>
+  <li><code>me.key</code> is who you are. It is how every host knows you, whatever name you use. <b>Keep a copy, and never give it to anyone:</b> whoever has it is you.</li>
+  <li><code>cards</code> holds the pictures on your cards. If one is lost, the game paints it again.</li>
+  <li><code>known-hosts.txt</code> lists the hosts you have joined.</li>
+</ul>
+</section>
+
+<section id="help">
+<h2>If something doesn’t work</h2>
+<h3>There is no sound</h3>
+<p>The game doesn’t have any yet.</p>
+<h3>I can’t dig</h3>
+<p>If your weapon is out, press <kbd>X</kbd> to put it away. If the game says that the rock is too hard, you need a <a href="#build">better pick</a>, and enough skill to use it. In a normal world you can’t dig on anybody else’s land, or anywhere in town.</p>
+<h3>I am lost</h3>
+<p>Press <kbd>F</kbd>, hold up your card of the town, and walk. Either way will do.</p>
+<h3>Where did everything on the screen go?</h3>
+<p>Into the menu. Press <kbd>Esc</kbd>, and under <b>Screen</b> choose whatever you would like to have back.</p>
+<h3>No vendor comes</h3>
+<p>It can take the better part of an hour. If it takes longer, look for a gap in the walls, and see that the room has a door, a lamp and <a href="#vendors">space enough</a>, all of it on your own land.</p>
+<h3>I am losing health and nothing is hitting me</h3>
+<p>The darkness has <a href="#darkness">too much of this place</a>. Set down a lamp and stay in its light, or hold up your card of the town and walk.</p>
+<h3>My stronghold is a cave</h3>
+<p>The darkness has had it. Take some wood and stone to your claim stone and press <kbd>B</kbd> to <a href="#mending">mend it</a>. If there is earth over the stone, stand on top of it.</p>
+<h3>I can’t set down my claim stone</h3>
+<p>Walk on until one land is all you can see. It needs an open square on the ground or against a wall, away from the town and from other people’s land. Where the darkness has half of everything already, nobody can.</p>
+<h3>I am shut in on somebody’s land</h3>
+<p>In a normal world, press <kbd>G</kbd> to be let out. In a hardcore one, dig.</p>
+<h3>My tool or armor isn’t being used</h3>
+<p>You may not be able to use it yet. Press <kbd>K</kbd> and compare with <a href="#gear">what it asks for</a>.</p>
+<h3>A lamp is dark, or an elevator doesn’t come</h3>
+<p>Press the button and read what the game says. Usually, nothing that makes power touches the wire, the burner is out of coal, or too much is on at once.</p>
+<h3>A button does nothing</h3>
+<p>Take a wire cutter in hand to see the wire. It has to go through the square of the button and of what it sets off, without a gap.</p>
+<h3>A windmill or a drawbridge doesn’t move</h3>
+<p>Something is in its way. A windmill needs its whole circle clear, and a drawbridge room to swing up or down.</p>
+<h3>I can’t join a friend</h3>
+<p>Check that you both have the same version, that the address and password are right, and that their game is still running. If they aren’t in your house, see <a href="#together">playing together</a>.</p>
+<h3>It says that a host isn’t the server it was last time</h3>
+<p>A different computer is answering at that address, so the game won’t join it. If your friend really has moved or set it up again, delete its line from <code>known-hosts.txt</code> in <a href="#files">your folder</a>.</p>
+</section>
+
+</main>
+</body>
+</html>

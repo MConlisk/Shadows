@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Shadows</AssemblyName>
+    <RollForward>Major</RollForward>
+    <TieredPGO>true</TieredPGO>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
+    <PackageReference Include="FontStashSharp.MonoGame" Version="1.6.2" />
+    <ProjectReference Include="../Shadows.Net/Shadows.Net.csproj" />
+    <EmbeddedResource Include="Assets/*.ttf;Assets/Art/*;Look/Shaders/*.glsl" LogicalName="%(Filename)%(Extension)" />
+    <None Include="Assets/*-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The manual goes out with the game, in a folder of its own. tools/manual.js makes it. -->
+    <None Include="../../docs/manual.pdf" Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
