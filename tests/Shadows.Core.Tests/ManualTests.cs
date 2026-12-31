@@ -158,7 +158,8 @@ public class ManualTests
     [Fact]
     public void It_says_what_every_ruin_and_every_trap_is()
     {
-        Assert.Equal(Enum.GetValues<Shadows.Core.Generation.SiteKind>().SkipLast(1).Select(k => $"{k}".ToLowerInvariant()), Rows("ruin-table").Select(r => r[0]));
+        Assert.Equal(Enum.GetValues<Shadows.Core.Generation.SiteKind>().Where(k => k != Shadows.Core.Generation.SiteKind.Hold).Select(k => Spaced($"{k}")), Rows("ruin-table").Select(r => r[0]));
+        static string Spaced(string name) => string.Concat(name.Select((c, n) => n > 0 && char.IsUpper(c) ? $" {char.ToLowerInvariant(c)}" : $"{char.ToLowerInvariant(c)}"));
         Says("trap-table", from tile in Enum.GetValues<Tile>() where tile.IsTrap() select new[] { Words.Of(tile) });
     }
 

@@ -13,9 +13,25 @@ public class SiteTests(ITestOutputHelper output)
     /// <summary>How high anyone can jump, and how far they can reach with their arms.</summary>
     private const int Leap = 4;
 
-    /// <summary>A few of every kind, each somewhere else.</summary>
-    private static readonly Site[] Some =
-        [.. from kind in Enum.GetValues<SiteKind>() from n in Enumerable.Range(0, 6) let sites = new Sites(Any.Land) let site = sites.Somewhere(Town.Dimension, 6 + 4 * n, 12 + 8 * n, s => s.Kind == kind, 100 * n + (int)kind) where site is not null select site];
+    /// <summary>A few of every kind, each somewhere else. The deep ones are looked for under the bottom fold.</summary>
+    private static readonly Site[] Some = Gather();
+
+    private static Site[] Gather()
+    {
+        var sites = new Sites(Any.Land);
+        var found = new List<Site>();
+        foreach (var kind in Enum.GetValues<SiteKind>())
+        {
+            if (kind is SiteKind.DemonFortress or SiteKind.KingdomOfChaos or SiteKind.ThroneOfDarkness)
+            {
+                found.AddRange(Any.Under(kind, kind == SiteKind.DemonFortress ? 4 : 1, (int)kind));
+                continue;
+            }
+            for (var n = 0; n < 6; n++)
+                if (sites.Somewhere(Town.Dimension, 6 + 4 * n, 12 + 8 * n, s => s.Kind == kind, 100 * n + (int)kind) is { } site) found.Add(site);
+        }
+        return [.. found.DistinctBy(s => s.Key)];
+    }
 
     public static TheoryData<SiteKind> Kinds => [.. Enum.GetValues<SiteKind>()];
 
@@ -24,7 +40,7 @@ public class SiteTests(ITestOutputHelper output)
     [Fact]
     public void There_are_some_of_every_kind_and_they_are_the_same_for_everybody()
     {
-        Assert.All(Enum.GetValues<SiteKind>(), kind => Assert.True(Some.Count(s => s.Kind == kind) >= 4, $"there are only {Some.Count(s => s.Kind == kind)} of {kind}"));
+        Assert.All(Enum.GetValues<SiteKind>(), kind => Assert.True(Some.Count(s => s.Kind == kind) >= (kind is SiteKind.KingdomOfChaos or SiteKind.ThroneOfDarkness ? 1 : 4), $"there are only {Some.Count(s => s.Kind == kind)} of {kind}"));
         foreach (var site in Some)
         {
             var again = new Sites(new Land(Any.Land.Seed)).In(site.Dimension).Single(s => s.First == site.First);
@@ -55,12 +71,46 @@ public class SiteTests(ITestOutputHelper output)
             var id = dials.Zip(ways).Aggregate(Town.Dimension, (at, turn) => at.Turn((Dial)turn.First, turn.Second ? 1 : -1));
             Assert.DoesNotContain(new Sites(Any.Land).In(id), s => s.IsHold);
         }, iter: 300);
-        // And the darkness has left nothing standing beside it.
-        Assert.All(Sites.Beside(DimensionId.Bottom), id => Assert.Empty(sites.In(id)));
+        // And the darkness has left nothing standing above the bottom fold beside it.
+        Assert.All(Sites.Beside(DimensionId.Bottom), id => Assert.All(sites.In(id), s => Assert.True(s.IsUnder, $"a {s.Kind} stands above the bottom fold beside the darkness")));
         Assert.All(sites.In(Town.Dimension), s => Assert.False(Any.Land.Town.IsNear(s.Middle, s.Wide / 2 + 40)));
     }
 
     private static DimensionId Away(Random random, int clicks) => Enumerable.Range(0, clicks).Aggregate(Town.Dimension, (id, _) => id.Turn((Dial)random.Next(DimensionId.Dials), random.Next(2) * 2 - 1));
+
+    [Fact]
+    public void The_deep_places_are_under_the_bottom_fold_and_the_great_ones_only_where_the_darkness_is()
+    {
+        var sites = new Sites(Any.Land);
+        var bottom = sites.In(DimensionId.Bottom);
+        Assert.Contains(bottom, s => s.Kind == SiteKind.KingdomOfChaos);
+        Assert.Contains(bottom, s => s.Kind == SiteKind.ThroneOfDarkness);
+        Assert.All(bottom, s => Assert.True(s.IsUnder && s.IsDeep && s.Level >= Folds.Bottom, $"a {s.Kind} is not a deep place under the bottom fold"));
+        Assert.Equal(bottom.Count, bottom.Select(s => s.First / 512).Distinct().Count());
+        var random = new Random(19);
+        for (var n = 0; n < 20; n++)
+        {
+            var id = n == 0 ? DimensionId.Bottom : Away(random, 1 + random.Next(40));
+            var here = sites.In(id);
+            Assert.DoesNotContain(here, s => (s.Kind is SiteKind.KingdomOfChaos or SiteKind.ThroneOfDarkness) && id != DimensionId.Bottom);
+            Assert.All(here, s => Assert.Equal(s.IsUnder, s.Level >= Folds.Bottom));
+        }
+        Assert.NotEmpty(Any.Under(SiteKind.DemonFortress, 1));
+    }
+
+    [Fact]
+    public void A_keep_under_the_bottom_fold_leaves_the_land_above_it_as_it_was()
+    {
+        var lands = Fresh();
+        foreach (var site in Some.Where(s => s.IsUnder))
+        {
+            var natural = new Land(Any.Land.Seed).Raise(Any.Land.Survey(site.Dimension), site.Middle);
+            var column = lands.At(site.Dimension, site.Middle);
+            Assert.Equal(natural.Surface, column.Surface);
+            for (var row = 0; row < Folds.Bottom; row++)
+                if (!natural[row].IsOre()) Assert.Equal(natural[row], column[row]);
+        }
+    }
 
     [Fact]
     public void Some_parts_of_shadow_belong_to_bandits_and_most_do_not()
@@ -180,7 +230,7 @@ public class SiteTests(ITestOutputHelper output)
             {
                 var lands = Fresh();
                 var (from, to) = way > 0 ? (site.First, site.First + site.Wide - 1) : (site.First + site.Wide - 1, site.First);
-                var body = new Body(from + 0.5, lands.GroundAt(site.Dimension, from));
+                var body = new Body(from + 0.5, site.IsUnder ? site.Level : lands.GroundAt(site.Dimension, from));
                 body.LiftClear(TileAt);
                 var (ticks, stuck) = (0, 0);
                 while ((body.X - to) * way < 0)

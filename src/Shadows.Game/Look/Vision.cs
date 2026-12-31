@@ -169,7 +169,7 @@ internal sealed class Vision(GraphicsDevice device) : IDisposable
     public static Tile? Plain(Tile face) => face switch
     {
         Tile.Turf or Tile.Dirt or Tile.Snow or Tile.Ash => Tile.Dirt,
-        Tile.Sand or Tile.Clay or Tile.Stone or Tile.Deepstone or Tile.Bedrock => face,
+        Tile.Sand or Tile.Clay or Tile.Stone or Tile.Deepstone or Tile.Bedrock or Tile.Obsidian => face,
         _ when face.IsOre() => Tile.Stone,
         _ => null,
     };

@@ -74,7 +74,7 @@ public static class Tools
         Tile.Iron => (Gear.Pick, Grade.Copper),
         Tile.Silver => (Gear.Pick, Grade.Iron),
         Tile.Gold => (Gear.Pick, Grade.Silver),
-        Tile.Crystal => (Gear.Pick, Grade.Gold),
+        Tile.Crystal or Tile.Obsidian => (Gear.Pick, Grade.Gold),
         Tile.Umbrite => (Gear.Pick, Grade.Crystal),
         _ => tile.IsFurniture() ? (Gear.Axe, null) : null,
     };

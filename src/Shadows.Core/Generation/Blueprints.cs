@@ -126,7 +126,9 @@ internal static class Blueprints
         SiteKind.Shrine => Shrine[0].Length,
         SiteKind.Watchtower => 28,
         SiteKind.Mine => 226,
-        SiteKind.Fortress => 92,
+        SiteKind.Fortress or SiteKind.DemonFortress => 92,
+        SiteKind.KingdomOfChaos => 148,
+        SiteKind.ThroneOfDarkness => 88,
         SiteKind.Hold => 2 * (Apron + GateTower[0].Length + Yard[0].Length) + Hall[0].Length,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
@@ -139,7 +141,7 @@ internal static class Blueprints
             SiteKind.Shrine => FromPlan(Shrine, 9, 14),
             SiteKind.Watchtower => Watchtower(dice),
             SiteKind.Mine => Mine(dice),
-            SiteKind.Fortress => Fortress(dice),
+            SiteKind.Fortress or SiteKind.DemonFortress or SiteKind.KingdomOfChaos or SiteKind.ThroneOfDarkness => Keep(dice, kind),
             _ => Hold(),
         };
         // West for east is as good as another of everything.
@@ -182,7 +184,11 @@ internal static class Blueprints
         static int Apart(Spot a, Spot b) => Math.Abs(a.X - b.X) + 2 * Math.Abs(a.Row - b.Row);
     }
 
-    private static int DeadIn(SiteKind kind) => kind switch { SiteKind.Fountain => 2, SiteKind.Shrine => 3, SiteKind.Watchtower => 4, SiteKind.Mine => 9, SiteKind.Fortress => 12, _ => 0 };
+    private static int DeadIn(SiteKind kind) => kind switch
+    {
+        SiteKind.Fountain => 2, SiteKind.Shrine => 3, SiteKind.Watchtower => 4, SiteKind.Mine => 9, SiteKind.Fortress => 12,
+        SiteKind.DemonFortress => 14, SiteKind.KingdomOfChaos => 18, SiteKind.ThroneOfDarkness => 10, _ => 0,
+    };
 
     /// <summary>One room on top of another, and one under them. Whatever was over the topmost has come down.</summary>
     private static Drawing Watchtower(Dice dice)
@@ -284,38 +290,57 @@ internal static class Blueprints
     internal const Tile Vein = Tile.Crystal;
 
     /// <summary>
-    /// A keep with hardly anything left of it, and all the floors under it that nobody ever got into. Each has to be crossed
-    /// from one end to the other to come to the way down, and what they were guarding is at the far end of the last.
+    /// A keep with hardly anything left of it above ground, and under that floor below floor of halls. Each has to be crossed
+    /// from one end to the other to come to the way down, and what they were guarding is at the far end of the last. The dark
+    /// keeps are built the same way, with more room, more fire, and pillars and trim of obsidian.
     /// </summary>
-    private static Drawing Fortress(Dice dice)
+    private static Drawing Keep(Dice dice, SiteKind kind)
     {
-        const int west = 8, across = 76, storey = 11, clear = 9, first = 3, hall = 34;
-        var levels = dice.Between(4, 5);
-        var sketch = new Sketch(WideOf(SiteKind.Fortress), -24, first + levels * storey + 3);
+        var isDark = kind != SiteKind.Fortress;
+        var (wide, west, across, hall, hallWide, storey, clear, first) = kind switch
+        {
+            SiteKind.KingdomOfChaos => (148, 8, 132, 44, 32, 13, 10, 4),
+            SiteKind.ThroneOfDarkness => (88, 6, 72, 28, 22, 12, 9, 3),
+            _ => (92, 8, 76, 34, 24, 11, 9, 3),
+        };
+        var levels = kind switch
+        {
+            SiteKind.Fortress => dice.Between(4, 5),
+            SiteKind.DemonFortress => dice.Between(5, 6),
+            SiteKind.KingdomOfChaos => dice.Between(3, 4),
+            _ => dice.Between(2, 3),
+        };
+        var sketch = new Sketch(wide, -24, first + levels * storey + 3);
 
         // Whatever still stands of it above the ground.
-        foreach (var (from, wide) in new[] { (Apron, hall - Thick - Apron), (hall + 24 + Thick, sketch.Wide - Apron - hall - 24 - Thick) })
+        foreach (var (from, span) in new[] { (Apron, hall - Thick - Apron), (hall + hallWide + Thick, wide - Apron - hall - hallWide - Thick) })
         {
-            sketch.Open(from, -14, wide, 14);
-            for (var c = from + 2; c < from + wide - 2; c += dice.Between(5, 7))
+            sketch.Open(from, -14, span, 14);
+            for (var c = from + 2; c < from + span - 2; c += dice.Between(5, 7))
             {
                 var tall = dice.Between(1, 4);
                 sketch.Fill(c, -tall, 2, tall, dice.Chance(0.5f) ? Tile.OldStone : Tile.OldBrick);
             }
-            sketch.Fill(from, 0, wide, 1, Tile.OldStone);
+            sketch.Fill(from, 0, span, 1, Tile.OldStone);
         }
-        sketch.Room(hall, -9, 24, 9);
+        sketch.Room(hall, -9, hallWide, 9);
         sketch.Room(hall - Thick, -5, Thick, 5);
-        sketch.Room(hall + 24, -5, Thick, 5);
-        for (var c = hall - Thick; c < hall + 24 + Thick; c++)
+        sketch.Room(hall + hallWide, -5, Thick, 5);
+        for (var c = hall - Thick; c < hall + hallWide + Thick; c++)
         {
-            var more = dice.Next(c is < hall + 4 or > hall + 19 ? 12 : 4);
+            var more = dice.Next(c < hall + 4 || c > hall + hallWide - 6 ? 12 : 4);
             sketch.Fill(c, -11 - more, 1, Thick + more, Tile.OldStone);
         }
         sketch.Set(hall + 5, -6, Tile.Lamp);
+        if (isDark)
+        {
+            // Pillars of black glass hang from the roof of the hall, and more light burns there.
+            for (var c = hall + 10; c < hall + hallWide - 4; c += 7) sketch.Fill(c, -9, 2, 3, Tile.Obsidian);
+            if (hallWide > 24) sketch.Set(hall + hallWide - 7, -6, Tile.Lamp);
+        }
 
         for (var n = 0; n < levels; n++) sketch.Room(west, first + n * storey, across, clear);
-        var down = hall + 11;
+        var down = hall + hallWide / 2;
         Climb(sketch, down, 0, first + clear - 1);
         for (var n = 0; n < levels; n++)
         {
@@ -334,9 +359,9 @@ internal static class Blueprints
             var vault = !isLast ? -1 : down < west + across / 2 ? walls.Count - 2 : 0;
             for (var w = 0; w < walls.Count - 1; w++)
             {
-                var (from, wide) = (walls[w] + 1, walls[w + 1] - walls[w] - 1);
-                if (w == vault) Vault(from, wide, ceiling + clear);
-                else Furnish(from, wide, ceiling, n, isDeadEnd: n == 0 && w == walls.Count - 2, down, next);
+                var (from, span) = (walls[w] + 1, walls[w + 1] - walls[w] - 1);
+                if (w == vault) Vault(from, span, ceiling + clear);
+                else Furnish(from, span, ceiling, n, isDeadEnd: n == 0 && w == walls.Count - 2, down, next);
             }
             down = next;
         }
@@ -344,20 +369,21 @@ internal static class Blueprints
         return new(sketch, (0, sketch.Wide), hall - Thick - 2);
 
         // Something to look out for in every room, and further down there are two of them.
-        void Furnish(int from, int wide, int ceiling, int depth, bool isDeadEnd, int up, int down)
+        void Furnish(int from, int span, int ceiling, int depth, bool isDeadEnd, int up, int down)
         {
-            var (floor, middle) = (ceiling + clear, from + wide / 2);
+            var (floor, middle) = (ceiling + clear, from + span / 2);
             var (hasLadder, perils) = (Holds(up) || Holds(down), dice.Next(4));
-            if (isDeadEnd) sketch.Chest(from + wide - 3, floor - 1, 2);
+            if (isDeadEnd) sketch.Chest(from + span - 3, floor - 1, 2);
             else if (!hasLadder && dice.Chance(0.35f)) sketch.Chest(from + 2 + dice.Next(3), floor - 1, dice.Between(1, 2));
-            if (dice.Chance(0.3f)) sketch.Set(from + 1 + dice.Next(wide - 2), ceiling + 2, Tile.Lamp);
+            if (dice.Chance(0.3f)) sketch.Set(from + 1 + dice.Next(span - 2), ceiling + 2, Tile.Lamp);
             Trap(perils);
             if (depth > 1 && dice.Chance(0.6f)) Trap((perils + 1 + dice.Next(3)) % 4);
+            if (isDark && dice.Chance(0.4f)) Trap(dice.Next(4));
 
-            bool Holds(int ladder) => ladder >= from && ladder < from + wide;
+            bool Holds(int ladder) => ladder >= from && ladder < from + span;
 
             // Never right where somebody comes off a ladder.
-            bool IsFree(int c) => Math.Abs(c - up) > 3 && Math.Abs(c - down) > 3 && c > from && c < from + wide - 1 && sketch[c, floor - 1] is { Tile: Tile.Air };
+            bool IsFree(int c) => Math.Abs(c - up) > 3 && Math.Abs(c - down) > 3 && c > from && c < from + span - 1 && sketch[c, floor - 1] is { Tile: Tile.Air };
 
             void Trap(int what)
             {
@@ -383,19 +409,26 @@ internal static class Blueprints
             }
         }
 
-        void Vault(int from, int wide, int floor)
+        void Vault(int from, int span, int floor)
         {
             var isEast = from > west;
-            int At(int n) => isEast ? from + n : from + wide - 1 - n;
+            int At(int n) => isEast ? from + n : from + span - 1 - n;
             sketch.Set(At(1), floor, Tile.FireVent);
             sketch.Set(At(3), floor, Tile.FireVent);
-            for (var n = 0; n < 3; n++) sketch.Chest(At(wide - 2 - 2 * n), floor - 1, n == 0 ? 2 : 3);
-            sketch.Set(At(wide - 1), floor - 1, Tile.Gold);
-            sketch.Set(At(wide - 3), floor - 1, Tile.Gold);
-            sketch.Set(At(wide - 1), floor - 2, Tile.Gold);
-            sketch.Set(At(wide - 4), floor - 6, Tile.Lamp);
+            for (var n = 0; n < 3; n++) sketch.Chest(At(span - 2 - 2 * n), floor - 1, n == 0 ? 2 : 3);
+            sketch.Set(At(span - 1), floor - 1, Tile.Gold);
+            sketch.Set(At(span - 3), floor - 1, Tile.Gold);
+            sketch.Set(At(span - 1), floor - 2, Tile.Gold);
+            sketch.Set(At(span - 4), floor - 6, Tile.Lamp);
             // Over the top of all that, at whoever comes for it.
-            sketch.Set(At(wide), floor - 3, Tile.DartThrower);
+            sketch.Set(At(span), floor - 3, Tile.DartThrower);
+            if (isDark)
+            {
+                sketch.Set(At(0), floor - 1, Tile.Obsidian);
+                sketch.Set(At(0), floor - 2, Tile.Obsidian);
+                sketch.Set(At(span - 5), floor - 6, Tile.Obsidian);
+                if (span > 12) sketch.Set(At(1), floor - 6, Tile.Lamp);
+            }
         }
     }
 

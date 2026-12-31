@@ -16,12 +16,20 @@ public sealed class Land(ulong seed)
     internal const int Datum = 380;
 
     private const int BedrockRow = Column.Height - 6;
+    /// <summary>Depth over which the old country's metals ran from common to rare. The folds below go on as rich, and no further.</summary>
+    private const int OreDepth = 638;
+    /// <summary>Where the lake of fire in the bottom fold usually lies, and how much it rises and falls.</summary>
+    private const int LavaAt = 2770, LavaRise = 40;
+    /// <summary>How far the land in a column of a fold has to rise before it is a kind of country of its own.</summary>
+    private const float IslandAt = 0.18f;
+    /// <summary>Columns across one stretch of a fold's kind of country. It divides the ring, so it joins up with itself.</summary>
+    private const int DeepWide = 256;
     private const int TreeSpacing = 5;
     /// <summary>Half the height of the tightest passage worth making. Someone three squares tall has to fit.</summary>
     private const float NarrowestTunnel = 1.6f;
 
     /// <summary>Bump this whenever the same combination starts to give different land, so old strongholds can be moved or refused.</summary>
-    public const int Version = 4;
+    public const int Version = 5;
 
     private readonly Lazy<Town> _town = new(() => Generation.Town.Found(new Land(seed)));
 
@@ -77,6 +85,7 @@ public sealed class Land(ulong seed)
         tiles.Slice(surface, pool).Fill(Tile.Water);
         surface += pool;
         (column.Surface, column.Ground) = (surface, lie.Ground);
+        (column.Deep0, column.Deep1) = (DeepAt(s, 0, x), DeepAt(s, 1, x));
 
         var earth = MathF.Max(0, s.EarthDepth * lie.Earth * (1 + 0.55f * Flat(s, Layer.Earth, x, 64)));
         var drowned = surface > sea || pool > 0;
@@ -84,7 +93,7 @@ public sealed class Land(ulong seed)
         // No cave opens beside a pool, or its water would have nothing to hold it.
         var mouth = drowned || lie.Pools > 0.3f ? 0 : Step(0.18f, 0.42f, Flat(s, Layer.Mouth, x, 128));
 
-        for (var row = surface; row < BedrockRow; row++)
+        for (var row = surface; row < Folds.Height; row++)
         {
             if (tiles[row] == Tile.Air) continue; // The hollow under an overhang.
             var depth = row - surface;
@@ -99,6 +108,10 @@ public sealed class Land(ulong seed)
                 ? beach && depth < 7 ? Tile.Sand : CountryAt(s, x, row, lie.Ground).Earthy
                 : Rock(s, x, row, depth, lie.Riches);
         }
+        // The first fold's own kind of country starts further down, and the two folds below it are wholly under the ground.
+        FirstFold(s, x, tiles, surface, lie, column.Deep0);
+        SecondFold(s, x, tiles, surface, lie, column.Deep1);
+        BottomFold(s, x, tiles);
         for (var row = BedrockRow; row < Column.Height; row++) tiles[row] = Tile.Bedrock;
 
         Float(s, x, surface - pool, tiles);
@@ -242,12 +255,143 @@ public sealed class Land(ulong seed)
         return MathF.Abs(here) / MathF.Max(gentlest, MathF.Sqrt(across * across + down * down));
     }
 
+    private static readonly DeepBiome[] FirstKinds = [DeepBiome.CrystalCaves, DeepBiome.GiantGeode, DeepBiome.DeepOcean];
+    private static readonly DeepBiome[] SecondKinds = [DeepBiome.GiantCrystalCaverns, DeepBiome.FloodedCaverns, DeepBiome.DryCaverns];
+
+    /// <summary>Which kind of under-country a fold has in a column. The bottom fold is all one kind.</summary>
+    internal DeepBiome DeepAt(Survey s, int fold, int x)
+    {
+        if (fold == 2) return DeepBiome.LavaTunnels;
+        var (layer, kinds) = fold == 0 ? (Layer.DeepA, FirstKinds) : (Layer.DeepB, SecondKinds);
+        var at = 0.5f + 0.5f * Flat(s, layer, x, DeepWide);
+        return kinds[Math.Clamp((int)(at * kinds.Length), 0, kinds.Length - 1)];
+    }
+
+    private float IslandOf(Survey s, int x) => Flat(s, Layer.Obsidian, x, 512);
+
+    /// <summary>The row the lava comes up to in the bottom fold at a column.</summary>
+    internal int LavaRow(Survey s, int x) => LavaAt + (int)MathF.Round(LavaRise * Flat(s, Layer.LavaLake, x, 512));
+
+    /// <summary>The first row of an island of obsidian in the bottom fold, or null where there is only lava.</summary>
+    internal int? IslandTop(Survey s, int x)
+    {
+        var isle = IslandOf(s, x);
+        if (isle <= IslandAt) return null;
+        return LavaRow(s, x) - (20 + (int)(150 * Step(IslandAt, 0.55f, isle)));
+    }
+
+    /// <summary>The first fold below the shallow earth: crystal caves, geodes, or a sea under a roof of rock.</summary>
+    private void FirstFold(Survey s, int x, Span<Tile> tiles, int surface, in Lie lie, DeepBiome biome)
+    {
+        var from = Math.Max(Folds.DeepFrom, surface + 1);
+        if (from >= Folds.Height) return;
+        // A seam of solid rock between two kinds, so no cave or sea runs out of one into the other.
+        if (biome != DeepAt(s, 0, x - 1) || biome != DeepAt(s, 0, x + 1))
+        {
+            for (var row = from; row < Folds.Height; row++) tiles[row] = Rock(s, x, row, row - surface, lie.Riches);
+            return;
+        }
+        switch (biome)
+        {
+            case DeepBiome.CrystalCaves:
+                for (var row = from; row < Folds.Height; row++)
+                {
+                    if (!tiles[row].IsSolid()) continue;
+                    var isEdge = (row > 0 && !tiles[row - 1].IsSolid()) || (row + 1 < Folds.Height && !tiles[row + 1].IsSolid());
+                    if (Solid(s, Layer.CrystalVein, x, row, isEdge ? 16 : 64, isEdge ? 8 : 48) > (isEdge ? 0.5f : 0.7f)) tiles[row] = Tile.Crystal;
+                }
+                break;
+            case DeepBiome.GiantGeode:
+                for (var row = from; row < Folds.Height; row++)
+                {
+                    var g = Solid(s, Layer.Geode, x, row, 128, 96);
+                    if (g > 0.42f) tiles[row] = Tile.Air;
+                    else if (g > 0.34f || tiles[row].IsSolid() && Solid(s, Layer.GeodeEdge, x, row, 32, 24) > 0.66f) tiles[row] = Tile.Crystal;
+                }
+                break;
+            default:
+                Ocean(s, x, tiles, surface, from);
+                break;
+        }
+    }
+
+    /// <summary>A sea held up by a roof of rock, with a sandy floor and stacks of deepstone standing in it.</summary>
+    private void Ocean(Survey s, int x, Span<Tile> tiles, int surface, int from)
+    {
+        const int ceil = 610, floor = 900;
+        var top = Math.Max(surface + 18, ceil + (int)MathF.Round(35 * Flat(s, Layer.SeaCeil, x, 256)));
+        var bed = Math.Max(top + 40, floor + (int)MathF.Round(15 * Flat(s, Layer.SeaFloor, x, 128)));
+        var rise = (int)MathF.Round(170 * Step(0.08f, 0.5f, Flat(s, Layer.SeaIsle, x, 64)));
+        for (var row = from; row < Folds.Height; row++)
+        {
+            if (row < top) continue;
+            if (row < bed) tiles[row] = rise > 0 && row >= bed - rise ? Tile.Deepstone : Tile.Water;
+            else if (row < bed + 4 && row < Folds.Height) tiles[row] = Tile.Sand;
+            else tiles[row] = Tile.Deepstone;
+        }
+    }
+
+    /// <summary>The second fold: great caverns, some of them flooded and some of them full of crystal.</summary>
+    private void SecondFold(Survey s, int x, Span<Tile> tiles, int surface, in Lie lie, DeepBiome biome)
+    {
+        const int top = Folds.Height, bottom = Folds.Bottom, flood = 1500;
+        if (biome != DeepAt(s, 1, x - 1) || biome != DeepAt(s, 1, x + 1))
+        {
+            for (var row = top; row < bottom; row++) tiles[row] = Rock(s, x, row, row - surface, lie.Riches);
+            return;
+        }
+        var bend = 0.35f * Noise.At(seed ^ 0xB3ADUL, (float)x / 32, s.Drift(Layer.DeepTunnel), Width / 32);
+        var (open, radius) = biome switch
+        {
+            DeepBiome.GiantCrystalCaverns => (0.2f, 4.4f),
+            DeepBiome.FloodedCaverns => (0.3f, 2.6f),
+            _ => (0.3f, 2.8f),
+        };
+        for (var row = top; row < bottom; row++)
+        {
+            var cavern = Solid(s, Layer.DeepCavern, x, row, 256, 140);
+            var isCave = cavern > open || Along(s, Layer.DeepTunnel, x, row, 128, 56, bend) < radius * (0.4f + 0.6f * Step(-0.2f, 0.4f, cavern));
+            if (isCave)
+            {
+                if (biome == DeepBiome.FloodedCaverns && row >= flood) tiles[row] = Tile.Water;
+                else if (biome == DeepBiome.GiantCrystalCaverns && Solid(s, Layer.CrystalSpire, x, row, 32, 32) > 0.58f) tiles[row] = Tile.Crystal;
+                else tiles[row] = Tile.Air;
+                continue;
+            }
+            tiles[row] = Rock(s, x, row, row - surface, lie.Riches);
+            if (biome == DeepBiome.GiantCrystalCaverns && row > top && tiles[row - 1] == Tile.Air && Solid(s, Layer.CrystalVein, x, row, 16, 14) > 0.5f) tiles[row] = Tile.Crystal;
+        }
+    }
+
+    /// <summary>The bottom fold: a roof of rock laced with tunnels of air and of fire, and under it a deep lake of lava with islands of obsidian standing in it.</summary>
+    private void BottomFold(Survey s, int x, Span<Tile> tiles)
+    {
+        const int top = Folds.Bottom, bottom = BedrockRow;
+        var ceiling = 2230 + (int)MathF.Round(70 * Flat(s, Layer.LavaCeil, x, 256));
+        var lava = LavaRow(s, x);
+        var island = IslandTop(s, x);
+        var bend = 0.35f * Noise.At(seed ^ 0x1A7AUL, (float)x / 32, 0.5f * s.Drift(Layer.LavaTunnel), Width / 32);
+        for (var row = top; row < bottom; row++)
+        {
+            if (row <= ceiling)
+            {
+                if (Along(s, Layer.LavaTunnel, x, row, 128, 56, bend) < 2.8f) tiles[row] = Tile.Air;
+                else if (Along(s, Layer.LavaTube, x, row, 128, 56, bend + 0.37f) < 1.7f) tiles[row] = Tile.Lava;
+                else tiles[row] = row > ceiling - 6 && Solid(s, Layer.LavaCrust, x, row, 32, 10) > 0.2f ? Tile.Obsidian : Tile.Deepstone;
+            }
+            else if (island is { } it && row >= it)
+                tiles[row] = row <= it + 4 || Solid(s, Layer.Obsidian, x, row, 32, 16) > -0.15f ? Tile.Obsidian : Tile.Deepstone;
+            else if (row >= lava) tiles[row] = Tile.Lava;
+            else tiles[row] = Tile.Air;
+        }
+    }
+
     private Tile Rock(Survey s, int x, int row, int depth, float riches)
     {
         var bed = depth + 46 * Flat(s, Layer.Deep, x, 64) > 270 ? Tile.Deepstone : Tile.Stone;
         if (depth < 9 || Solid(s, Layer.Vein, x, row, 8, 7) < 0.56f) return bed;
-        // Rarer metals lie deeper, and the Ore dial moves the whole ladder.
-        var rare = 0.5f * depth / (BedrockRow - Datum) + 0.52f * s.Riches + riches + 0.2f * Solid(s, Layer.Metal, x, row, 64, 60);
+        // Rarer metals lie deeper, and the Ore dial moves the whole ladder. Below the old bedrock they stay as rare as they got.
+        var rare = 0.5f * MathF.Min(1, depth / (float)OreDepth) + 0.52f * s.Riches + riches + 0.2f * Solid(s, Layer.Metal, x, row, 64, 60);
         return (int)(rare * 6) switch
         {
             <= 0 => Tile.Coal,

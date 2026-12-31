@@ -368,7 +368,7 @@ internal sealed class Scene : IDisposable
             if (!tile.IsSolid() || tile is Tile.Door or Tile.Glass or Tile.Platform)
             {
                 if (column.IsIndoors(row) || column.FittingAt(row).HasWall) DrawWall(view, before, column, after, x, row);
-                else if (depth >= 0 && tile != Tile.Water) Lay(view, _art.Back(x, row), x, row, Color.Lerp(cave, abyss, Math.Clamp(depth / 60f, 0, 1)));
+                else if (depth >= 0 && tile != Tile.Water && tile != Tile.Lava) Lay(view, _art.Back(x, row), x, row, Color.Lerp(cave, abyss, Math.Clamp(depth / 60f, 0, 1)));
             }
             // The edge of it doesn't fill its square, and it isn't the sky that is behind that.
             else if (isUnder) Lay(view, _art.Back(x, row), x, row, Color.Lerp(cave, abyss, Math.Clamp(depth / 60f, 0, 1)));
@@ -413,7 +413,7 @@ internal sealed class Scene : IDisposable
         DrawSprig();
 
         // Whether ground is as it grew, so that it is drawn as one piece and not in blocks.
-        bool IsGround(Tile tile) => tile.IsSolid() && tile is Tile.Turf or Tile.Dirt or Tile.Stone or Tile.Deepstone or Tile.Bedrock || tile.IsLoose() || tile.IsOre();
+        bool IsGround(Tile tile) => tile.IsSolid() && tile is Tile.Turf or Tile.Dirt or Tile.Stone or Tile.Deepstone or Tile.Bedrock or Tile.Obsidian || tile.IsLoose() || tile.IsOre();
 
         Column Of(int off) => off < 0 ? before : off > 0 ? after : column;
 

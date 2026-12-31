@@ -9,8 +9,23 @@ namespace Shadows.Core.Tests;
 /// <summary>What the corruption does to a ruin once it has it, and to the ore in the ground.</summary>
 public class HauntTests(ITestOutputHelper output)
 {
-    private static readonly Site[] Ruins =
-        [.. Enum.GetValues<SiteKind>().Where(k => k != SiteKind.Hold).SelectMany(kind => Enumerable.Range(0, 2).Select(n => new Sites(Any.Land).Somewhere(Town.Dimension, 8, 20, s => s.Kind == kind, 40 + n))).OfType<Site>().DistinctBy(s => s.Key)];
+    private static readonly Site[] Ruins = Gather();
+
+    private static Site[] Gather()
+    {
+        var sites = new Sites(Any.Land);
+        var found = new List<Site>();
+        foreach (var kind in Enum.GetValues<SiteKind>().Where(k => k != SiteKind.Hold))
+        {
+            if (kind is SiteKind.DemonFortress or SiteKind.KingdomOfChaos or SiteKind.ThroneOfDarkness)
+            {
+                found.AddRange(Any.Under(kind, 1, (int)kind));
+                continue;
+            }
+            found.AddRange(Enumerable.Range(0, 2).Select(n => sites.Somewhere(Town.Dimension, 8, 20, s => s.Kind == kind, 40 + n)).OfType<Site>());
+        }
+        return [.. found.DistinctBy(s => s.Key)];
+    }
 
     /// <summary>Somebody outside a ruin, with as little of the corruption about as it takes for that to have the ruin.</summary>
     private static (Realm Realm, Traveller Ash, List<Notice> Told) Beside(Site ruin, bool isCorrupted = true)
@@ -40,12 +55,13 @@ public class HauntTests(ITestOutputHelper output)
     [Fact]
     public void Nobody_is_in_a_ruin_until_the_corruption_has_it_and_then_it_is_guarded_from_top_to_bottom()
     {
-        Assert.Equal(5, Ruins.Select(r => r.Kind).Distinct().Count());
+        Assert.Equal(Enum.GetValues<SiteKind>().Count(k => k != SiteKind.Hold), Ruins.Select(r => r.Kind).Distinct().Count());
         foreach (var ruin in Ruins)
         {
             var (quiet, _, _) = Beside(ruin, isCorrupted: false);
             Run(quiet, quiet.Here[0], 1.5);
-            Assert.Empty(Dead(quiet));
+            // Some deep keeps are so near the darkness that it has them from the start.
+            if (!quiet.Lands.HasGone(ruin)) Assert.Empty(Dead(quiet));
 
             var (realm, ash, _) = Beside(ruin);
             Run(realm, ash, 0.6);

@@ -66,6 +66,11 @@ public enum Tile : byte
     Platform = 68,
     /// <summary>The same for a cart, on track over the ground.</summary>
     Cart = 69,
+
+    /// <summary>Rock that ran as fire and set again black and glassy. Hard, and it comes away in sharp-edged blocks.</summary>
+    Obsidian,
+    /// <summary>Rock melted by the heat far below. It glows, and it burns whoever is in it.</summary>
+    Lava,
 }
 
 /// <summary>Somewhere things are made.</summary>
@@ -82,7 +87,7 @@ public enum Station : byte
 
 public static class Tiles
 {
-    public static bool IsSolid(this Tile t) => t is not (Tile.Air or Tile.Water or Tile.Trunk or Tile.Lamp or Tile.Ladder) && !t.IsFurniture();
+    public static bool IsSolid(this Tile t) => t is not (Tile.Air or Tile.Water or Tile.Lava or Tile.Trunk or Tile.Lamp or Tile.Ladder) && !t.IsFurniture();
 
     /// <summary>Whether light is stopped here as rock stops it.</summary>
     public static bool IsDark(this Tile t) => t.IsSolid() && t != Tile.Glass;
@@ -138,6 +143,7 @@ public static class Tiles
         Tile.Deepstone => 0.8f,
         Tile.Iron or Tile.Silver or Tile.Brick => 0.9f,
         Tile.Gold or Tile.Crystal => 1.2f,
+        Tile.Obsidian => 2.4f,
         Tile.Chest or Tile.ChestWest or Tile.ChestEast => 1f,
         Tile.OldBrick or Tile.Umbrite => 1.4f,
         _ when t.IsTrap() => 1.6f,

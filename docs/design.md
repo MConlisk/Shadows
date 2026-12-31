@@ -77,6 +77,10 @@ always the same.
 A seed is at most ten digits, so that one person can read it out to another. It also decides what the town's people ask for, which vendors come and what they have, and the order in which the darkness
 takes things. The fights and the beasts are left to real chance.
 
+### Under the ground
+
+The world goes down three folds of 1024 rows each. In the lower half of the first fold each stretch of a dimension is one of three deep countries: crystal caves, where the walls of the old caves are lined with crystal; a giant geode, a crystal shell round a hollow; or a deep ocean held under a roof of rock. The second fold is all caverns: giant crystal caverns with crystal spires and linings, flooded caverns with water in their lower half, or dry caverns. The bottom fold is a roof of rock laced with tunnels of air and of lava, over a deep lake of lava with islands of obsidian. Lava cannot be dug and burns whoever is in it; it can be swum in and built across. Obsidian is hard rock and takes a gold pick.
+
 ## Round dials
 
 A dial joins up with itself: from the sixteenth tick to the first is a click like any other. So everything a dial changes has to come round again. What there can be more or less
@@ -453,7 +457,7 @@ what the next level is for before paying for it.
 | Iron | a copper pick |
 | Silver | an iron pick |
 | Gold | a silver pick |
-| Crystal | a gold pick |
+| Crystal, obsidian | a gold pick |
 | Umbrite | a crystal pick |
 
 That is only for rock that was always there. Whatever a person has placed can be dug by anyone who may dig there, with bare hands if
@@ -688,9 +692,12 @@ Everybody who built these is gone. What there is in a dimension follows from its
 | Watchtower | 2 clicks | 22% | three or four floors and a cellar |
 | Mine | 3 clicks | 14% | 126 squares down on a cart, with two stops and two stores on the way, to a cavern full of silver, gold or crystal |
 | Fortress | 5 clicks | 11% | four or five floors under what is left of a keep, each to be crossed from end to end, and a vault at the end of the last |
+| Demon fortress | under the bottom fold | 14% of free lots | five or six floors of a keep of black glass on an island of obsidian, with more traps and fourteen of the dead |
+| Kingdom of chaos | under the bottom fold, only where the darkness lives | one | the halls of the kingdom on an island, with pillars of obsidian, three or four floors and eighteen of the dead |
+| Throne of darkness | under the bottom fold, only where the darkness lives | one | the throne room on an island of its own, two or three floors and ten of the dead |
 
 A dimension is divided into eight lots, and each has a ruin in it with a chance of 16%, if there is level ground in it to stand on. Whatever kind is too near to the town for what it is becomes a fountain. That comes to a bit more than one in a dimension, and none in a
-quarter of them. The next dimension over has others, in other places.
+quarter of them. The next dimension over has others, in other places. Below the surface ruins, a lot with nothing else in it may hold a demon fortress in the bottom fold, and the dimension the darkness lives in always has the kingdom of chaos and the throne of darkness, each in a lot of its own.
 
 - **Nothing breaks old stone.** Not a pick, not a raider, not the owner of any claim. Every outer wall is two thick, and doors are only gaps in it. Partitions and rubble inside are old brick, which can be dug.
 - **Shadow can't get into one.** It is the same rule that keeps it out of [claims](#claims), and the same code: a border that would fall inside a ruin waits for its far edge. So whoever is outside stays outside until they
@@ -722,7 +729,7 @@ A mine's track, buttons and cart are ordinary builder's parts. They are put ther
 
 ![A hall in a ruin with black along its ceiling, a ghast in the air, and two skeletons after somebody](haunted.png)
 
-Once the corruption does harm in the middle of a ruin, whoever died in there gets up to guard it. Fountains have two of them, shrines three, watchtowers four, mines nine and fortresses twelve. One in three is a ghast.
+Once the corruption does harm in the middle of a ruin, whoever died in there gets up to guard it. Fountains have two of them, shrines three, watchtowers four, mines nine and fortresses twelve. A demon fortress has fourteen, the kingdom of chaos eighteen and the throne of darkness ten. One in three is a ghast.
 
 | | Health | Harm | |
 |---|---|---|---|

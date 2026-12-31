@@ -278,6 +278,9 @@ public sealed class Realm
     /// <summary>Where someone new arrives: the town square, unless the realm says otherwise.</summary>
     public (DimensionId Id, int X)? Arrivals { get; init; }
 
+    /// <summary>The row to arrive at, when that is not the ground: for scenes under the bottom fold.</summary>
+    public int? ArrivalRow { get; init; }
+
     /// <summary>A claim stone that stands where people arrive and is nobody's yet. Whoever comes first has it, and begins beside it.</summary>
     public Spot? Homestead { get; init; }
 
@@ -353,7 +356,7 @@ public sealed class Realm
         else
         {
             var (id, x) = Arrivals ?? (Town.Dimension, Town.Middle);
-            journey = new Journey(clean, Lands, Claims, id, x, Chests);
+            journey = new Journey(clean, Lands, Claims, id, x, Chests, ArrivalRow);
             if (Homestead is { } stone && Claims.At(id, stone.X) is null && Claims.Place(clean, id, stone.X, stone.Row) == ClaimOutcome.Granted) journey.GoHome();
             foreach (var (item, count) in Gifts) journey.Gain(item, count);
             journey.Character.Learn(Schooling);

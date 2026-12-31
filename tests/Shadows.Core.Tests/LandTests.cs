@@ -35,8 +35,8 @@ public class LandTests(ITestOutputHelper output)
     /// is what made it fail, something in the generator isn't rounding the same everywhere.
     /// </summary>
     [Theory]
-    [InlineData("3E42-1351-0644", "BB21BFC05833DE59")]
-    [InlineData("0F3A-C5F9-B2E8", "A919D3F81AC1BD55")]
+    [InlineData("3E42-1351-0644", "112981FB68E76B28")]
+    [InlineData("0F3A-C5F9-B2E8", "94171005E5BD1E69")]
     public void The_same_combination_is_the_same_land_everywhere_forever(string combination, string expected)
     {
         var survey = Any.Land.Survey(DimensionId.Parse(combination));
@@ -233,6 +233,44 @@ public class LandTests(ITestOutputHelper output)
         }
         output.WriteLine($"{pools} columns of pool");
         Assert.True(pools > 200);
+    }
+
+    [Fact]
+    public void The_world_goes_down_three_folds_and_each_fold_has_its_own_deep_country()
+    {
+        Assert.Equal(3, Folds.Count);
+        Assert.Equal(3 * Folds.Height, Column.Height);
+        var columns = Any.Id.Array[16].Single().AsParallel().AsOrdered()
+            .SelectMany(id =>
+            {
+                var survey = Any.Land.Survey(id);
+                return Enumerable.Range(0, 32).Select(n => Any.Land.Raise(survey, n * 128));
+            }).ToArray();
+        Assert.All(columns, c =>
+        {
+            Assert.Equal(Tile.Bedrock, c[Column.Height - 1]);
+            for (var row = Column.Height - 6; row < Column.Height; row++) Assert.Equal(Tile.Bedrock, c[row]);
+        });
+        var deep = new HashSet<DeepBiome>();
+        var found = new Dictionary<DeepBiome, HashSet<Tile>>();
+        foreach (var c in columns)
+            foreach (var (biome, top, bottom) in new[] { (c.Deep0, Folds.DeepFrom, Folds.Height - 1), (c.Deep1, Folds.Height, Folds.Bottom - 1), (DeepBiome.LavaTunnels, Folds.Bottom, Column.Height - 7) })
+            {
+                deep.Add(biome);
+                if (!found.TryGetValue(biome, out var tiles)) found[biome] = tiles = [];
+                for (var row = top; row <= bottom; row++) tiles.Add(c[row]);
+            }
+        Assert.All(Enum.GetValues<DeepBiome>(), biome => Assert.Contains(biome, deep));
+        Assert.Contains(Tile.Crystal, found[DeepBiome.CrystalCaves]);
+        Assert.Contains(Tile.Crystal, found[DeepBiome.GiantGeode]);
+        Assert.Contains(Tile.Air, found[DeepBiome.GiantGeode]);
+        Assert.Contains(Tile.Water, found[DeepBiome.DeepOcean]);
+        Assert.Contains(Tile.Crystal, found[DeepBiome.GiantCrystalCaverns]);
+        Assert.Contains(Tile.Water, found[DeepBiome.FloodedCaverns]);
+        Assert.DoesNotContain(Tile.Water, found[DeepBiome.DryCaverns]);
+        Assert.Contains(Tile.Lava, found[DeepBiome.LavaTunnels]);
+        Assert.Contains(Tile.Obsidian, found[DeepBiome.LavaTunnels]);
+        Assert.DoesNotContain(Tile.Water, found[DeepBiome.LavaTunnels]);
     }
 
     [Fact]

@@ -3,7 +3,7 @@
 A side-on survival, crafting and building game about walking in shadows.
 
 There is more than one world out there. Beside the land you start in there is another, and beside that another, more of them than anyone could ever visit. Each is
-a real place that is the same for everyone who finds it, with country of its own: dunes, marshes, snow, fungus as tall as trees, fields of crystal. How to walk from one to the next is for you to find out.
+a real place that is the same for everyone who finds it, with country of its own: dunes, marshes, snow, fungus as tall as trees, fields of crystal. How to walk from one to the next is for you to find out. Under each are three folds of the deep world: crystal caves, a giant geode, a roofed sea, great caverns dry and flooded, and at the bottom a lake of lava with islands of obsidian standing in it.
 
 ![Six kinds of country: dunes with cactus, snow and pines, giant fungus, a marsh, red badlands and crystals](docs/country.png)
 
@@ -38,7 +38,7 @@ Whatever you have seen stays in the fog as a blurred picture of how it was, unti
 
 ![On the way down into an old mine, with the room above blurred and grey](docs/fog.png)
 
-People were out there before you, and left ruins: a dry fountain, a watchtower, a fortress that goes down floor below floor. Nothing breaks their walls, so there is no way in but the door. The
+People were out there before you, and left ruins: a dry fountain, a watchtower, a fortress that goes down floor below floor. Under the bottom fold there are demon fortresses of black glass, and only where the darkness lives the kingdom of chaos and its throne. Nothing breaks their walls, so there is no way in but the door. The
 traps still work, and nobody has been to the chests yet:
 
 ![A hall deep in a fortress, with a chest in it and fire coming out of the floor](docs/fortress.png)
@@ -197,7 +197,7 @@ To fight the heart of the darkness, armed for it and with most of the world corr
 dotnet run -c Release --project src/Shadows.Game -- --darkness
 ```
 
-To begin at the door of a ruin, armed for it (nothing is saved). It can be a fountain, shrine, watchtower, mine, fortress or hold:
+To begin at the door of a ruin, armed for it (nothing is saved). It can be a fountain, shrine, watchtower, mine, fortress or hold, or a demon fortress, kingdom of chaos or throne of darkness under the bottom fold:
 
 ```
 dotnet run -c Release --project src/Shadows.Game -- --ruin mine

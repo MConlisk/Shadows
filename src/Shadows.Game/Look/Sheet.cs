@@ -43,6 +43,10 @@ internal sealed class Sheet : IDisposable
     public static Rectangle Disc => new(224, 160, 24, 24);
 
     public static Rectangle Rock(uint roll) => Cell(0 + (int)(roll & 3), 0);
+    /// <summary>Black glass, with the shine that runs through it when it has cooled.</summary>
+    public static Rectangle Obsidian(uint roll) => Cell(4 + (int)(roll & 3), 2);
+    /// <summary>Fire that runs like a river.</summary>
+    public static Rectangle Lava(uint roll) => Cell(0 + (int)(roll & 3), 2);
     public static Rectangle Earth(uint roll) => Cell(4 + (int)(roll & 3), 0);
     public static Rectangle Sand(uint roll) => Cell(8 + (int)(roll & 3), 0);
     public static Rectangle Bedrock(uint roll) => Cell(12 + (int)(roll & 1), 0);
@@ -190,6 +194,26 @@ internal sealed class Sheet : IDisposable
             Fill(n, 1, (x, y) => Speck(x, y, n) ? Color.White : null);
             Fill(4 + n, 1, (x, y) => Speck(x, y, n) && !Speck(x, y - 1, n) ? Color.White : null);
             Fill(8 + n, 1, (x, y) => (Math.Abs(x - y) < 1 || Math.Abs(x + y - 7) < 1 || (n > 1 && (x == 4 || y == 3))) && Math.Max(Math.Abs(x - 3.5f), Math.Abs(y - 3.5f)) < n + 1.2f ? Color.Black * 0.55f : null);
+        }
+        for (var n = 0; n < 4; n++)
+        {
+            var k = n;
+            // Lava: mostly red-hot, with darker crust that drifts over it.
+            Fill(k, 2, (x, y) =>
+            {
+                var crust = Roll(x / 2 + k * 9, y / 2, 31);
+                var glow = 0.5f + 0.5f * Roll(x + k * 7, y, 32);
+                if (crust > 0.74f) return new Color(122, 34, 16) * 0.9f;
+                return Color.Lerp(new Color(200, 56, 18), new Color(255, 176, 48), glow * (crust > 0.5f ? 0.55f : 1f));
+            });
+            // Obsidian: almost black, with a cold blue-violet edge where it has broken.
+            Fill(4 + k, 2, (x, y) =>
+            {
+                var sheen = MathF.Abs(Roll(x + k * 9, y * 2, 33) - 0.5f) < 0.05f && y > 0;
+                if (sheen) return new Color(88, 76, 136);
+                if (y == 0 && Roll(x + k * 5, 0, 34) > 0.35f) return new Color(52, 44, 82);
+                return Color.Lerp(new Color(18, 14, 28), new Color(32, 26, 46), Roll(x + k * 5, y, 35));
+            });
         }
         for (var v = 0; v < 2; v++)
         {
