@@ -49,9 +49,6 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
     /// <summary>Whose the things are that were in something that nobody had claimed.</summary>
     private const string Nobody = "somebody";
 
-    /// <summary>Pieces of buildings with no record yet that a player has come to since the last cycle began.</summary>
-    private readonly HashSet<(DimensionId Id, Spot At)> _visited = [];
-
     /// <summary>Someone has come to a building. It is fresh again, and may be restored.</summary>
     public void Visit(DimensionId id, double x, double feet)
     {
@@ -64,12 +61,13 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
                 state.Visited = true;
                 state.Stale = 0;
             }
-            else foreach (var piece in building.Placed) _visited.Add((id, piece.At));
+            else edits.MarkVisited(id, building.Placed.Select(p => p.At));
         }
     }
 
     /// <summary>Whether this is a building that wears down, and not a site or anything in the town.</summary>
-    private bool CanDecay(DimensionId id, Building building) => lands.Sites.At(id, building.Middle) is null && !lands.Town.Covers(id, building.Middle);
+    private bool CanDecay(DimensionId id, Building building) =>
+        !lands.Town.Covers(id, building.Middle) && (lands.Sites.At(id, building.Middle) is not { } site || (site.IsUnder && !site.IsAtDepth(building.Corner.Row)));
 
     /// <summary>A round is over. Every building nobody came to grows staler and a step further gone.</summary>
     public void Wear()
@@ -106,7 +104,7 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
                         foreach (var at in OpenAir(id, building, all).ToArray()) edits.Clear(id, at);
                     }
                 }
-                else if (!building.Placed.Any(p => _visited.Contains((id, p.At))))
+                else if (!building.Placed.Any(p => edits.IsVisited(id, p.At)))
                 {
                     if (Capture(id, building, all) is { } shape)
                     {
@@ -117,7 +115,7 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
             }
             if (changed) lands.Overhaul(id);
         }
-        _visited.Clear();
+        edits.ClearVisits();
     }
 
     /// <summary>Squares above the ground right by something that somebody has cleared, and that are no part of anything else that stands there.</summary>

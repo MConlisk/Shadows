@@ -30,7 +30,7 @@ public class HauntTests(ITestOutputHelper output)
     /// <summary>Somebody outside a ruin, with as little of the corruption about as it takes for that to have the ruin.</summary>
     private static (Realm Realm, Traveller Ash, List<Notice> Told) Beside(Site ruin, bool isCorrupted = true)
     {
-        var realm = Any.NewRealm(ruin.Dimension, ruin.First - 30);
+        var realm = new Realm(random: new Random(7)) { Arrivals = (ruin.Dimension, ruin.First - 30), ArrivalRow = ruin.IsUnder ? ruin.Level : null };
         for (var reach = 0; isCorrupted && !realm.Lands.HasGone(ruin); reach++) realm.Lands.Blight.Reach = reach;
         var ash = Any.Enter(realm, "ash");
         var told = new List<Notice>();
@@ -78,6 +78,23 @@ public class HauntTests(ITestOutputHelper output)
             Assert.Contains(ruin.Posts, p => Math.Abs(p.At.X - best.X) <= 8 && Math.Abs(p.At.Row - best.Row) <= 4);
         }
         Assert.True(Ruins.Where(r => r.Kind == SiteKind.Fortress).Min(r => r.Posts.Count) > Ruins.Where(r => r.Kind == SiteKind.Fountain).Max(r => r.Posts.Count));
+    }
+
+    [Fact]
+    public void A_keep_under_the_bottom_fold_does_not_wake_for_somebody_on_the_surface_above_it()
+    {
+        var ruin = Any.Under(SiteKind.DemonFortress, 1)[0];
+        var above = new Realm(random: new Random(7)) { Arrivals = (ruin.Dimension, ruin.First - 30) };
+        for (var reach = 0; !above.Lands.HasGone(ruin); reach++) above.Lands.Blight.Reach = reach;
+        var top = Any.Enter(above, "ash");
+        Run(above, top, 0.6);
+        Assert.Empty(Dead(above));
+
+        var deep = new Realm(random: new Random(7)) { Arrivals = (ruin.Dimension, ruin.First - 30), ArrivalRow = ruin.Level };
+        for (var reach = 0; !deep.Lands.HasGone(ruin); reach++) deep.Lands.Blight.Reach = reach;
+        var low = Any.Enter(deep, "ash");
+        Run(deep, low, 0.6);
+        Assert.NotEmpty(Dead(deep));
     }
 
     [Fact]

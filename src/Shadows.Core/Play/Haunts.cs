@@ -39,7 +39,7 @@ internal sealed class Haunts(Lands lands, Herd herd, Fighters fighters, Missiles
             if (person.Fallen > 0) continue;
             foreach (var id in new[] { person.Here, person.Curtain.Heading }.Distinct())
                 foreach (var ruin in lands.Sites.In(id))
-                    if (!ruin.IsHold && ruin.IsNear(person.Body.Column, Wakes) && lands.HasGone(ruin)) herd.Muster(ruin, people, (post, at, what) => Raise(what == Post.Ghast ? BeastKind.Ghast : BeastKind.Skeleton, id, at.X + 0.5, at.Row + 1, new Duty(ruin) { Post = post, Stand = at }));
+                    if (!ruin.IsHold && ruin.IsNear(person.Body.Column, (int)person.Body.Feet, Wakes) && lands.HasGone(ruin)) herd.Muster(ruin, people, (post, at, what) => Raise(what == Post.Ghast ? BeastKind.Ghast : BeastKind.Skeleton, id, at.X + 0.5, at.Row + 1, new Duty(ruin) { Post = post, Stand = at }));
         }
     }
 
@@ -66,7 +66,7 @@ internal sealed class Haunts(Lands lands, Herd herd, Fighters fighters, Missiles
         var (body, duty) = (dead.Body, dead.Duty!);
         duty.Reload -= dt;
         dead.SinceSwing += dt;
-        var prey = herd.PreyOf(dead, people, p => (duty.Hold is not { } ruin || ruin.IsNear(p.Body.Column, Guards)) && IsNoticed(p));
+        var prey = herd.PreyOf(dead, people, p => (duty.Hold is not { } ruin || ruin.IsNear(p.Body.Column, (int)p.Body.Feet, Guards)) && IsNoticed(p));
         duty.IsRoused = prey is not null;
         if (dead.Kind == BeastKind.Ghast)
         {

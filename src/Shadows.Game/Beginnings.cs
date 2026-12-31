@@ -289,7 +289,7 @@ internal static class Beginnings
     /// <summary>Where there is most room to build without moving a hill, well away from anything that was there already, and how high the ground is there.</summary>
     private static (int X, int Floor) Flattest(Lands lands, DimensionId home, int wide, bool highest = false)
     {
-        var x = Enumerable.Range(60, 3900).Where(at => !lands.Town.IsNear(at, 100) && !lands.Sites.In(home).Any(s => s.IsNear(at + wide / 2, wide / 2 + 120))).MinBy(at => Enumerable.Range(at - 14, wide + 28).Max(c => lands.At(home, c).Surface) - Enumerable.Range(at - 14, wide + 28).Min(c => lands.At(home, c).Surface));
+        var x = Enumerable.Range(60, 3900).Where(at => !lands.Town.IsNear(at, 100) && !lands.Sites.In(home).Any(s => !s.IsUnder && s.IsNear(at + wide / 2, wide / 2 + 120))).MinBy(at => Enumerable.Range(at - 14, wide + 28).Max(c => lands.At(home, c).Surface) - Enumerable.Range(at - 14, wide + 28).Min(c => lands.At(home, c).Surface));
         return (x, Enumerable.Range(x, wide).Select(c => lands.At(home, c).Surface).Order().ElementAt(highest ? 0 : wide / 2));
     }
 }

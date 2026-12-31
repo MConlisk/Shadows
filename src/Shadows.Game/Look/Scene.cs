@@ -687,7 +687,7 @@ internal sealed class Scene : IDisposable
         new((float)Math.Floor(x * U * View.Fine) / View.Fine - view.Corner.X, (float)Math.Round(feet * U * View.Fine) / View.Fine - view.Corner.Y);
 
     /// <summary>Whether a column is part of a ruin that the corruption has, or of a hold. All of that is black, whichever pieces of the land are.</summary>
-    private static bool HasSiteGone(Journey journey, Lands lands, int x) => lands.Sites.At(journey.Curtain.At(x), x) is { } site && lands.HasGone(site);
+    private static bool HasSiteGone(Journey journey, Lands lands, int x) => lands.Sites.At(journey.Curtain.At(x), x) is { } site && site.IsAtDepth((int)journey.Body.Feet, 90) && lands.HasGone(site);
 
     /// <summary>Vendors wait where they are, and look round now and then.</summary>
     private void DrawVendor(Sighting who, VendorKind trade, float clarity, View view, double time) =>

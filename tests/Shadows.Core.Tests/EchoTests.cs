@@ -238,6 +238,19 @@ public class EchoTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void A_keep_under_the_bottom_fold_does_not_hide_echoes_at_the_surface_above_it()
+    {
+        var keep = Any.Under(SiteKind.DemonFortress, 1)[0];
+        var realm = Any.NewRealm(keep.Dimension, 0);
+        var lands = realm.Lands;
+        var next = keep.Dimension.Turn(Dial.Grass, 1);
+        var floor = lands.At(next, keep.Middle).Surface;
+        for (var c = -3; c <= 3; c++)
+            for (var up = 1; up <= 4; up++) lands.Change(next, keep.Middle + c, floor - up, Tile.Wood);
+        Assert.Contains(Enumerable.Range(keep.Middle - 10, 21), c => lands.At(keep.Dimension, c).Raw.Contains(Tile.Wood));
+    }
+
     /// <summary>An edit at home reaches every echo at once, while the building is fresh and while it is decayed.</summary>
     [Fact]
     public void Editing_a_building_at_home_updates_every_echo_fresh_and_decayed()

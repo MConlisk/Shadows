@@ -241,8 +241,9 @@ public sealed class Lands
         var site = Sites.At(id, x);
         if (Town.Covers(id, x)) Town.Lay(column);
         else site?.Lay(column);
+        var surfaceSite = site is { IsUnder: false } ? site : null;
         if (isTurned) foreach (ref var tile in column.Raw) if (tile.IsOre()) tile = Tile.Umbrite;
-        if (site is null && _claims.At(id, x) is null)
+        if (surfaceSite is null && _claims.At(id, x) is null)
         {
             // The furthest first, so that where two echoes meet the nearer one covers the other.
             var built = _edits.TouchedNear(x, Building.Skirt);
@@ -255,7 +256,7 @@ public sealed class Lands
         }
         var own = BuildingsIn(id);
         // What has fallen is where it always was, whoever's land that is. Home is distance 0, so it shows at its decay.
-        if (site is null && !Town.Covers(id, x)) foreach (var building in own) if (building.IsFallen) building.Show(column, 0, GroundAt);
+        if (surfaceSite is null && !Town.Covers(id, x)) foreach (var building in own) if (building.IsFallen) building.Show(column, 0, GroundAt);
         // Someone may have dug here before the town was thought of.
         if (!Town.Covers(id, x)) _edits.Restore(column);
         // A building that still stands stays real. Its wear and shelter are shown over what was placed.

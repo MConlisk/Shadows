@@ -409,6 +409,73 @@ public class DecayTests
         }, iter: 60);
 
     [Fact]
+    public void A_pending_visit_is_saved_with_a_building_that_has_no_state_yet()
+    {
+        var home = new Home();
+        home.Stand(home.Ash);
+        home.Realm.Step();
+        using var stream = new MemoryStream();
+        SavedRealm.Write(stream, home.Realm);
+        var again = SavedRealm.Read(new MemoryStream(stream.ToArray()));
+        // Only somebody far away is in the realm that was read back.
+        Any.Enter(again, "birch");
+        Round(again);
+        Assert.Equal((0, 0), (Assert.Single(again.Lands.BuildingsIn(home.Id)).Decay, Assert.Single(again.Lands.BuildingsIn(home.Id)).Stale));
+        Round(again);
+        Assert.Equal((1, 1), (Assert.Single(again.Lands.BuildingsIn(home.Id)).Decay, Assert.Single(again.Lands.BuildingsIn(home.Id)).Stale));
+
+        static void Round(Realm realm)
+        {
+            realm.DarknessKept = new DarknessState(new BlightState(Blight.Most - 1, Blight.Most - 1), 1e-9);
+            realm.Step();
+            Assert.True(realm.HurtHeart(5, "ash"));
+        }
+    }
+
+    [Fact]
+    public void A_visit_to_a_worn_building_is_saved_too()
+    {
+        var home = new Home();
+        home.Round();
+        home.Stand(home.Ash);
+        home.Realm.Step();
+        Assert.Equal((1, 0, true), (home.Built.Decay, home.Built.Stale, home.Built.State!.Visited));
+        using var stream = new MemoryStream();
+        SavedRealm.Write(stream, home.Realm);
+        var again = SavedRealm.Read(new MemoryStream(stream.ToArray()));
+        Any.Enter(again, "birch");
+        Round(again);
+        var kept = Assert.Single(again.Lands.BuildingsIn(home.Id));
+        Assert.Equal((1, 0, false), (kept.Decay, kept.Stale, kept.State!.Visited));
+        Round(again);
+        kept = Assert.Single(again.Lands.BuildingsIn(home.Id));
+        Assert.Equal((2, 1), (kept.Decay, kept.Stale));
+
+        static void Round(Realm realm)
+        {
+            realm.DarknessKept = new DarknessState(new BlightState(Blight.Most - 1, Blight.Most - 1), 1e-9);
+            realm.Step();
+            Assert.True(realm.HurtHeart(5, "ash"));
+        }
+    }
+
+    [Fact]
+    public void A_building_at_the_surface_above_a_deep_keep_still_wears_down()
+    {
+        var keep = Any.Under(SiteKind.DemonFortress, 1)[0];
+        var realm = Any.NewRealm(keep.Dimension, 0);
+        var lands = realm.Lands;
+        var floor = lands.At(keep.Dimension, keep.Middle).Surface;
+        for (var c = -3; c <= 3; c++)
+            for (var up = 1; up <= 4; up++) lands.Change(keep.Dimension, keep.Middle + c, floor - up, Tile.Wood);
+        Any.Enter(realm, "ash");
+        realm.DarknessKept = new DarknessState(new BlightState(Blight.Most - 1, Blight.Most - 1), 1e-9);
+        realm.Step();
+        Assert.True(realm.HurtHeart(5, "ash"));
+        Assert.Equal((1, 1), (Assert.Single(lands.BuildingsIn(keep.Dimension)).Decay, Assert.Single(lands.BuildingsIn(keep.Dimension)).Stale));
+    }
+
+    [Fact]
     public void Everybody_is_told_when_the_corruption_gets_to_their_home_and_afterwards_that_there_is_something_to_mend()
     {
         var home = new Home();
@@ -444,13 +511,19 @@ public class DecayTests
         var good = home.Packed;
         Assert.True(new EditBook().TryUnpack(home.Id, good));
         for (var n = 0; n < good.Length; n += 1 + n / 50) Assert.False(new EditBook().TryUnpack(home.Id, good[..n]));
-        // The state follows the changes and fittings: decay, stale, then its squares and walls.
+        // The state follows the changes and fittings: decay, stale, visited, then its squares and walls.
         var at = 20 + 5 * home.Realm.Edits.In(home.Id).Count();
-        Assert.Equal((2, 2), (good[at], good[at + 1]));
+        Assert.Equal((2, 2, 0), (good[at], good[at + 1], good[at + 2]));
         foreach (var wrong in new byte[] { 0, 1, 5 })
         {
             var bad = good.ToArray();
             bad[at] = wrong;
+            Assert.False(new EditBook().TryUnpack(home.Id, bad));
+        }
+        foreach (var wrong in new byte[] { 2, 255 })
+        {
+            var bad = good.ToArray();
+            bad[at + 2] = wrong;
             Assert.False(new EditBook().TryUnpack(home.Id, bad));
         }
     }

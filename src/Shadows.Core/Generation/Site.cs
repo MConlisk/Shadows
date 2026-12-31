@@ -95,6 +95,16 @@ public sealed class Site
 
     public bool IsNear(int x, int within) => Land.Around(x - First + within) < Wide + 2 * within;
 
+    /// <summary>The row of the top of what was built, and the row of the bottom.</summary>
+    public int Top => Level + _drawing.Value.Sketch.Top;
+    public int Bottom => Level + _drawing.Value.Sketch.Bottom;
+
+    /// <summary>Whether this stands at a row: a keep under the bottom fold only at its own depth, and anything else at every row.</summary>
+    public bool IsAtDepth(int row, int within = 0) => !IsUnder || row >= Top - within && row <= Bottom + within;
+
+    /// <summary>Whether somebody at a square is near it. A keep under the bottom fold is only near to somebody at its own depth.</summary>
+    public bool IsNear(int x, int row, int within) => IsNear(x, within) && IsAtDepth(row, within);
+
     /// <summary>What was put in a square when it was built, or null if that is still as the land made it.</summary>
     internal Tile? this[Spot at] => _drawing.Value.Sketch[Land.Around(at.X - First), at.Row - Level]?.Tile is { } tile ? Made(tile) : null;
 

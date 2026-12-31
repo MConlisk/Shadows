@@ -20,6 +20,8 @@ public sealed class EditBook
         public Dictionary<int, Dictionary<int, Fitting>> Fittings { get; } = [];
         /// <summary>Every building there whose decay has begun.</summary>
         public List<BuildingState> States { get; } = [];
+        /// <summary>Pieces of buildings with no record yet that somebody has come to since the last cycle began.</summary>
+        public HashSet<Spot> Visits { get; } = [];
     }
 
     private readonly Dictionary<DimensionId, Page> _pages = [];
@@ -64,6 +66,36 @@ public sealed class EditBook
     {
         Changes++;
         if (_pages.TryGetValue(id, out var page)) page.States.Remove(state);
+    }
+
+    internal bool IsVisited(DimensionId id, Spot at) => _pages.TryGetValue(id, out var page) && page.Visits.Contains(at);
+
+    internal void MarkVisited(DimensionId id, IEnumerable<Spot> spots)
+    {
+        var changed = false;
+        foreach (var at in spots)
+        {
+            var x = Land.Around(at.X);
+            if (!_pages.TryGetValue(id, out var page)) Open(id, x);
+            else if (!_byStretch.TryGetValue(x / Stretch, out var ids) || !ids.Contains(id)) Open(id, x);
+            if (_pages[id].Visits.Add(new Spot(x, at.Row))) changed = true;
+        }
+        if (changed) Changes++;
+    }
+
+    internal IReadOnlyList<Spot> VisitsIn(DimensionId id) =>
+        _pages.TryGetValue(id, out var page) ? [.. page.Visits.OrderBy(v => (v.X, v.Row))] : [];
+
+    internal void ClearVisits()
+    {
+        var changed = false;
+        foreach (var page in _pages.Values)
+            if (page.Visits.Count > 0)
+            {
+                page.Visits.Clear();
+                changed = true;
+            }
+        if (changed) Changes++;
     }
 
     /// <summary>Puts something on the wall of a square, or takes the last of it away.</summary>
@@ -148,15 +180,17 @@ public sealed class EditBook
 
     /// <summary>
     /// One dimension's changes as bytes, for a file or a network message: every square first, then what is on the walls,
-    /// and then every building whose decay has begun. Machines that ran on any of that are left out.
+    /// then every building whose decay has begun, and then the pieces of new buildings that have been visited since the
+    /// last cycle began. Machines that ran on any of that are left out.
     /// </summary>
     public byte[] Pack(DimensionId id)
     {
         var changes = In(id).OrderBy(e => (e.X, e.Row)).Select(e => (e.X, e.Row, (byte)e.Tile)).ToArray();
         var fittings = FittingsIn(id).OrderBy(e => (e.X, e.Row)).Select(e => (e.X, e.Row, e.Fitting.Code)).ToArray();
         var states = StatesIn(id);
-        var bytes = new byte[HeaderSize + 12 + (changes.Length + fittings.Length) * EntrySize
-            + states.Sum(s => 10 + (s.Shape.Squares.Count + s.Shape.Fittings.Count) * EntrySize)];
+        var visits = VisitsIn(id).Select(v => (v.X, v.Row, (byte)0)).ToArray();
+        var bytes = new byte[HeaderSize + 16 + (changes.Length + fittings.Length + visits.Length) * EntrySize
+            + states.Sum(s => 11 + (s.Shape.Squares.Count + s.Shape.Fittings.Count) * EntrySize)];
         var span = bytes.AsSpan();
         BinaryPrimitives.WriteUInt32LittleEndian(span, Mark);
         BinaryPrimitives.WriteInt32LittleEndian(span[4..], Land.Version);
@@ -167,10 +201,12 @@ public sealed class EditBook
         {
             span[0] = (byte)state.Decay;
             span[1] = (byte)state.Stale;
-            span = span[2..];
+            span[2] = (byte)(state.Visited ? 1 : 0);
+            span = span[3..];
             span = WriteEntries(span, [.. state.Shape.Squares.Select(s => (s.At.X, s.At.Row, (byte)s.Tile))]);
             span = WriteEntries(span, [.. state.Shape.Fittings.Select(f => (f.At.X, f.At.Row, (byte)f.Fitting.Code))]);
         }
+        WriteEntries(span, visits);
         return bytes;
     }
 
@@ -186,24 +222,26 @@ public sealed class EditBook
         var states = new List<BuildingState>();
         for (bytes = bytes[4..]; states.Count < count;)
         {
-            if (bytes.Length < 2) return false;
-            var (decay, stale) = ((int)bytes[0], (int)bytes[1]);
-            bytes = bytes[2..];
+            if (bytes.Length < 3) return false;
+            var (decay, stale, visited) = ((int)bytes[0], (int)bytes[1], (int)bytes[2]);
+            bytes = bytes[3..];
             if (!TryReadEntries(ref bytes, IsTile, out var squares) || !TryReadEntries(ref bytes, IsFitting, out var walls)) return false;
-            if (decay is < BuildingState.First or > BuildingState.Last || stale < 0 || stale > decay) return false;
-            var state = new BuildingState(new BuildingShape([.. squares.Select(s => (new Spot(s.X, s.Row), (Tile)s.Code))], [.. walls.Select(f => (new Spot(f.X, f.Row), new Fitting(f.Code)))]), decay, stale);
+            if (decay is < BuildingState.First or > BuildingState.Last || stale < 0 || stale > decay || visited > 1) return false;
+            var state = new BuildingState(new BuildingShape([.. squares.Select(s => (new Spot(s.X, s.Row), (Tile)s.Code))], [.. walls.Select(f => (new Spot(f.X, f.Row), new Fitting(f.Code)))]), decay, stale) { Visited = visited == 1 };
             if (!state.IsSound) return false;
             states.Add(state);
         }
-        if (bytes.Length > 0) return false;
+        if (!TryReadEntries(ref bytes, IsVisit, out var visits) || bytes.Length > 0) return false;
 
         foreach (var (x, row, code) in changes) Record(id, x, row, (Tile)code);
         foreach (var (x, row, code) in fittings) Fit(id, x, row, new Fitting(code));
         foreach (var state in states) AddState(id, state);
+        if (visits.Count > 0) MarkVisited(id, visits.Select(v => new Spot(v.X, v.Row)));
         return true;
 
         static bool IsTile(byte code) => Enum.IsDefined((Tile)code);
         static bool IsFitting(byte code) => new Fitting(code).IsSound;
+        static bool IsVisit(byte code) => code == 0;
     }
 
     /// <summary>How many there are, and then each.</summary>

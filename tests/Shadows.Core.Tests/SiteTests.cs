@@ -99,6 +99,22 @@ public class SiteTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_keep_under_the_bottom_fold_is_only_near_at_its_own_depth()
+    {
+        var lands = Fresh();
+        foreach (var site in Some.Where(s => s.IsUnder))
+        {
+            var surface = new Land(Any.Land.Seed).Raise(Any.Land.Survey(site.Dimension), site.Middle).Surface;
+            Assert.True(site.IsAtDepth(site.Level));
+            Assert.True(site.IsNear(site.Middle, site.Level, 90));
+            Assert.False(site.IsAtDepth(surface));
+            Assert.False(site.IsNear(site.Middle, surface, 90));
+            Assert.Null(lands.Sites.Bars(site.Dimension, site.Middle, surface));
+            Assert.NotNull(lands.Sites.Bars(site.Dimension, site.Middle, site.Level - 1));
+        }
+    }
+
+    [Fact]
     public void A_keep_under_the_bottom_fold_leaves_the_land_above_it_as_it_was()
     {
         var lands = Fresh();
