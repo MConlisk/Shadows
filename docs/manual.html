@@ -127,7 +127,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
   <li><b>Make a work bench.</b> With 12 wood, press <kbd>T</kbd>. Choose the bench on your belt and right click the ground to set it down.</li>
   <li><b>Make a wooden pick</b> for 9 wood: stand near the bench and press <kbd>T</kbd> again. Then dig some stone. You don’t have to choose tools: the best one you have is used by itself.</li>
   <li><b>Upgrade the bench.</b> Stand near it, press <kbd>T</kbd> and then <kbd>U</kbd>. For 6 wood and 20 stone it makes stone tools, and a stone pick breaks copper.</li>
-  <li><b>Go looking for somewhere to live.</b> There is more out there than the land you can see from the town. Hold <kbd>R</kbd> as you walk, and see where you come out.</li>
+  <li><b>Go looking for somewhere to live.</b> There is more out there than the land you can see from the town. Press <kbd>Q</kbd> or <kbd>E</kbd>, then walk, and see where you come out.</li>
   <li><b>Make a card of it.</b> Press <kbd>N</kbd>. Now you can come back here from anywhere: press <kbd>F</kbd>, hold the card up and walk.</li>
   <li><b>Claim it.</b> Press <kbd>C</kbd> to take out your claim stone, and right click where you want it. The green lights show how far your land will reach.</li>
   <li><b>Build a house</b> around the stone, with a door and a chest. From now on you wake here if you fall.</li>
@@ -145,8 +145,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <tr><td><kbd>Space</kbd></td><td>jump. A short press is a small hop</td></tr>
 <tr><td><kbd>Shift</kbd></td><td>run</td></tr>
 <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>up and down a ladder</td></tr>
-<tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>have something in mind</td></tr>
-<tr><td><kbd>R</kbd></td><td>hold on to it as you walk</td></tr>
+<tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>have something in mind, then walk</td></tr>
 <tr><td><kbd>N</kbd></td><td>snap the place you are in, for a card of it</td></tr>
 <tr><td><kbd>F</kbd></td><td>take out your cards, to hold one up. With one in hand, go back to the others</td></tr>
 <tr><td>Left click</td><td>dig, or swing the weapon in your hand</td></tr>
@@ -612,7 +611,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <ul>
   <li><b>Everybody falls, wherever they are,</b> and wakes at home. It is like any other fall: in a normal world you keep what you carry, and in a hardcore one it lies where you were.</li>
   <li><b>The land is laid waste.</b> Most of the grass is gone, and many of the trees. It grows back over the next 6 hours of play.</li>
-  <li><b>Everything people have built is still there,</b> but it is the worse for it. You can <a href="#mending">mend</a> it.</li>
+  <li><b>Buildings wear as in any round.</b> Any building that nobody came to during this round is a step further gone. You can <a href="#mending">mend</a> what is left.</li>
   <li>The darkness draws back within seconds, and starts again from the beginning. It takes another 24 hours to get to the town.</li>
 </ul>
 <figure><img src="waste.png" width="1130" height="648" alt="The same meadow twice: bare earth with a few tufts of grass, and green all over" /><figcaption>A meadow just after the town has fallen, and once it has grown back.</figcaption></figure>
@@ -634,7 +633,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <ul>
   <li>The worse it is hurt, the quicker and thicker the lightning comes. If everyone leaves, it mends.</li>
   <li>Every wound drives the corruption back, everywhere. So a fight you lose is worth it too: it buys the town time.</li>
-  <li><b>Beat it, and the light comes back everywhere.</b> Nobody falls, and the land isn’t laid waste. Only what the darkness had already got to by then is the worse for it. You have about 15 minutes with none of it anywhere, and then it begins again.</li>
+  <li><b>Beat it, and the light comes back everywhere.</b> Nobody falls, and the land isn’t laid waste. Only buildings that nobody came to during this round are a step further gone. You have about 15 minutes with none of it anywhere, and then it begins again.</li>
 </ul>
 </section>
 
@@ -649,14 +648,14 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <ul>
   <li>To begin with it holds 24 squares on each side. Jobs widen that, up to 256.</li>
   <li>Only you and your team can build on it.</li>
-  <li>If the darkness wears down what you have built there, <a href="#mending">this is where you mend it</a>.</li>
+  <li>If nobody comes to what you have built there for a round, it wears down. <a href="#mending">This is where you mend it</a>.</li>
   <li>To move, dig your stone up and set it down somewhere else. Your land keeps its size.</li>
   <li>If somebody breaks it, it comes back to your hand at once, and the land is wild again.</li>
 </ul>
 <h3 id="mending">Mending what the darkness has worn</h3>
-<p>Whenever the darkness draws back, every building that it had overtaken is a step further gone. It had overtaken yours if more than two pieces of the land there were gone. What it never got to is as good as it was.</p>
+<p>When the darkness draws back, that round is over. Every building that nobody came to during that round wears one step further. A building is visited when somebody stands in it or right beside its walls. A visit stops it wearing for the rest of that round.</p>
 <div class="wide"><table>
-<thead><tr><th>Overtaken</th><th>What is left</th></tr></thead>
+<thead><tr><th>Steps gone</th><th>What is left</th></tr></thead>
 <tbody>
 <tr><td>once</td><td>all of it, with soot and cracks. Everything in it still works</td></tr>
 <tr><td>twice</td><td>a cave in a mound, with some of the timbers</td></tr>
@@ -664,18 +663,19 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>four times</td><td>only the mound</td></tr>
 <tr><td>five times</td><td>nothing. It is gone for good</td></tr>
 </tbody></table></div>
+<p>Coming back stops a building wearing further, but it does not undo steps already gone. Only mending does that.</p>
 <p><b>Until it is gone altogether you can have it back just as you built it.</b> Stand by your claim stone and press <kbd>B</kbd>, or right click the stone, and choose what to mend.</p>
 <ul>
-  <li>It takes 1 wood and 1 stone for every 20 squares of it, twice that if it has been overtaken twice, and so on. Whatever is in the chests on your land will do as well as what you carry.</li>
+  <li>It takes 1 wood and 1 stone for every 20 squares of it for each step it has gone, rounded up. Whatever is in the chests on your land will do as well as what you carry.</li>
   <li>Doors, benches, wires and machines all come back with it, where they were.</li>
   <li><b>Your claim stone and your chests stay where they are, with all that is in them,</b> however little is left of the walls. What was in a burner, a grinder or a chest on a cart lies at the foot of the stone.</li>
   <li>Anybody in your team can mend anything on land that you share.</li>
-  <li>Mines last, and so does anything too small to be a building.</li>
+  <li>Mines last, and so does anything too small to be a building. So does the town.</li>
 </ul>
 <p>So only what nobody ever comes back to is lost. If you have been away, you are told what has become of your home as soon as you are back.</p>
 <figure><img src="mending.png" width="1072" height="1048" alt="Above, somebody in a cave with timbers, choosing what to mend. Below, the house that it was, whole again" /><figcaption>What two rounds of the darkness have left of a stronghold, and the same place a moment later.</figcaption></figure>
 <h3>Echoes</h3>
-<p>Whatever is built leaves an echo in the lands closest to it. Beside it there is the same house again. A little further off it is a cave with some of its timbers, then a smaller cave, then only a hill, and then nothing. There is nothing worth taking in an echo, but it does mean that somebody lives close by.</p>
+<p>Whatever is built leaves an echo in the lands closest to it. Beside it there is the same house again. A little further off it is a cave with some of its timbers, then a smaller cave, then only a hill, and then nothing. There is nothing worth taking in an echo, but it does mean that somebody lives close by. If you change a building, its echoes change at once. A building that has worn down wears its echoes down by the same steps.</p>
 <figure><img src="echoes.png" width="2416" height="1088" alt="A stronghold, then a cave with timbers, a smaller cave, a hill, and flat land" /><figcaption>A stronghold, and then its echoes from the nearest to the furthest, cut open to show the inside.</figcaption></figure>
 </section>
 
@@ -784,7 +784,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>The darkness on your land</td><td>hurts nobody there</td><td>hurts whoever is there</td></tr>
 <tr><td>Bandits who raid you</td><td>can only fight</td><td>break in, and carry things off</td></tr>
 </tbody></table></div>
-<p>You never drop your claim stone in either. The darkness wears down what is built in both, and you can <a href="#mending">mend it</a> in both. A world stays what it was made.</p>
+<p>You never drop your claim stone in either. The darkness wears down what is built in both when nobody comes to it, and you can <a href="#mending">mend it</a> in both. A world stays what it was made.</p>
 </section>
 
 <section id="together">

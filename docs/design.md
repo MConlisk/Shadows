@@ -16,7 +16,8 @@ manual, not the page about the project. In particular the dials are never mentio
 - Whatever is built shows in the dimensions around it, less like itself with every click.
 - Dimensions work like a combination lock. With enough dials and enough notches there are more than anyone could use up.
 - To walk through shadow you choose a dial and walk. To the right it turns counterclockwise, and to the left clockwise. Only one dial turns at a time, and there
-  is no way to set them all to a combination.
+  is no way to set them all to a combination. Q and E choose a dial for one turn; once it has turned and the new dimension has taken the whole view, a ripple
+  shows what has come into view and walking turns nothing more until another dial is chosen.
 - You can snap a dimension. The image turns into a **card**, which goes into your deck. To travel there you take out your cards, flip through them to its image, and
   hold that one while you walk, left or right. Everyone starts with a card of the town.
 - Every dial is a full circle of 16 ticks. The town's dimension is the **top**, number 1 on all of them. Eight ticks round every dial is the furthest away there is,
@@ -27,7 +28,7 @@ manual, not the page about the project. In particular the dials are never mentio
 - You can walk without shifting. That is how you gather and build.
 - Players aren't told about the dials, or how any of this works. The screen is kept clean, and everything there is to read is in a menu.
 - Nothing ends the game. The darkness takes 24 hours to get to the town. Then it kills everyone and leaves the worlds in ruins, shrinks back to its origin and starts over. Beating it sends it back too.
-- What people build stays, but each time the corruption has overtaken it, it decays a step, the same steps that it goes through one click after another in shadow. What the corruption hadn't got to when its heart was beaten doesn't.
+- What people build stays, but a building that nobody comes to in a round decays a step, using the same steps that it goes through one click after another in shadow. A visit in a round stops that round's decay and clears its stale count, but does not undo steps already lost.
   Whoever holds the land can repair it at their claim stone, back to how it was. So only a base that nobody comes back to dissolves.
 - The corruption has dials of its own, one beside each of the usual ones. It takes every dimension a piece at a time, a click of one dial after another.
 - What it takes it changes. Bandits it has got into look nothing like the others and raid from further off, the dead get up in ruins, and any ore becomes one that the best of everything is made from.
@@ -102,9 +103,10 @@ One rule, kept from the prototype: **nothing changes while you look at it.** A c
 it comes into sight and stays there until it is out of sight. So for a while you can see several dimensions at once, side
 by side, and you walk from one into the next.
 
-- The dial you hold turns one notch for every 12 columns you walk: counterclockwise to the right, clockwise to the left. So pacing on the spot does nothing, and walking back the way you
-  came takes you back to where you were.
-- Taking hold of another dial starts it from its own notch. A click that was half made is lost.
+- Q and E choose a dial, and walking turns it: one notch for every 12 columns, counterclockwise to the right and clockwise to the left. So pacing on the spot does
+  nothing. A choice is good for one notch only: once it has turned, it stops turning until the whole view is the new dimension. Then a ripple runs over the picture
+  (`Warp`), and walking turns nothing more until another dial is chosen.
+- Choosing another dial starts it from its own notch. A click that was half made is lost.
 - Sight is 48 columns each way for everyone. A wide monitor sees no further, so it shifts no slower.
 - Digging and building change the dimension of the column they happen in, even in the middle of a shift.
 - You can only set down a claim stone when one dimension is all you can see.
@@ -121,7 +123,8 @@ A card is a dimension and the place in it where you stood when you snapped it, w
   every few steps. In 60 trips to places picked at random it was as easy to walk with a card as without one.
 - It is the same rule as ever: nothing changes while you look at it, and shadow can't get into a claim. **So a card is no way past anyone's walls.** Whoever once stood where your vault is comes out
   over the border, like everybody else.
-- You come out in the right dimension, wherever in it you happen to be. The card in hand gets a gold rim, and nothing says how far it is to the very spot.
+- You come out in the right dimension, wherever in it you happen to be. The card in hand gets a gold rim, and nothing says how far it is to the very spot. When that
+  dimension has taken the whole view, the same ripple runs over the picture.
 - The hand that holds a card can't dig, build or fight, and everyone sees you hold it.
 - Everyone starts with one of the town, which can't be thrown away. With it, nobody is ever lost. There is room for eleven more.
 - They cost nothing, and you keep them when you fall, in hardcore too.
@@ -155,7 +158,7 @@ last to go. That is 96 clicks, or 24 hours of play. While nobody is playing, it 
 | half of them | can't be claimed |
 
 Nobody is harmed in the town, or whoever had only just come would have nowhere to be. In a normal world nobody is harmed on claimed land either. It goes black there as it does everywhere, and what is built on it
-[wears](#what-it-wears-down).
+[wears](#what-it-wears-down) when nobody comes to it.
 
 **It gets into whatever it is near.** Where it does any harm, so does whatever lives there: [bandits](#bandits), [small animals](#small-ones) and [the dead in ruins](#the-dead). And once it has the ore of a dimension,
 all of it is one ore, umbrite, black and green, whatever it was before.
@@ -181,7 +184,7 @@ all of it is one ore, umbrite, black and green, whatever it was before.
 |---|---|---|
 | people | all of them fall, wherever they are, and wake at home. They keep what they carry or drop it, as the mode has it | come to no harm |
 | the land | is laid waste: most of the grass goes and many of the trees. It grows back over the first 24 clicks of the next round, 6 hours of play | is as it was |
-| what was built | every building is a step further gone | a step further gone if the corruption had overtaken it, and otherwise as it was |
+| what was built | every building nobody came to wears one step | the same |
 | the next round | begins at once | begins after 15 minutes with none of it anywhere |
 
 Either way the corruption draws back over some 6 seconds, bandits and beasts out in the open are gone, and everyone sees a few words about it while the game goes on behind them. How many times it has been beaten and
@@ -193,10 +196,14 @@ how many times it has had the town is kept, and is in the menu.
 
 ### What it wears down
 
-When a round is over, every building that the corruption had overtaken is a step further gone. The steps are those of an [echo](#echoes-how-a-build-shows-in-other-dimensions), and it is the same code that lays them over the land: a building that has worn *n* steps looks where it stands
-as its echo does *n* clicks away, and its echoes are that much further gone as well.
+Every building has one state: what it was built as, its decay, and a count of how many rounds it has gone without a visit (`BuildingState`). The steps of decay are those of an [echo](#echoes-how-a-build-shows-in-other-dimensions), and it is the same code that draws them:
+a building that has decayed *n* steps looks where it stands as its echo does *n* clicks away, and its echoes show at *n* plus how many clicks away they are.
 
-| Overtaken | What there is where it stood |
+When a round ends, every building that nobody came to during that round wears one step further. A visit is when somebody stands in the building or right beside where it stood. A building that is still fresh gets no state until a round ends
+without a visit. A building that has a state has its stale count set to 0 when somebody visits it, and does not decay that round. Each round without a visit raises its stale count by one and its decay by one. A visit does not lower decay;
+only mending does.
+
+| Steps gone | What there is where it stood |
 |---|---|
 | once | the building itself, and everything in it works. It has soot and cracks on it |
 | twice | a cave in a mound, with some of the timbers |
@@ -204,15 +211,14 @@ as its echo does *n* clicks away, and its echoes are that much further gone as w
 | four times | the mound |
 | five times | nothing |
 
-- It is overtaken where it does harm, that is, once more than two pieces of the dimension are gone at the middle of the building. What counts is the furthest the corruption got in that round, and not where it was when the round ended,
-  or driving it back a moment before the end would save everything.
-- Once a building no longer stands, what it was is taken out of the land and kept beside it (`Relic`): every square, what was on its walls, and the machines that ran there. Hosts send that along with the other changes, all but the machines, so
-  everybody can work out for themselves what is to be seen of it and what it takes to mend it.
+- Every building that has begun to wear has one `BuildingState`. While it still stands, its edits stay in the land and its state keeps what it was built as. From the second step on, it has fallen: its edits are taken out of the land and everything it was is kept in that state:
+  every square, what was on its walls, and the machines that ran there. Hosts send that state along with the other changes, all but the machines, so everybody can work out for themselves what is to be seen of it and what it takes to mend it.
+- Editing a building that still stands keeps its state, even if the edit changes its tiles or moves its corner. If all of it is dug away, its state is dropped.
 - Claim stones and chests never wear, or a round would rob people of what they had put away. What was in a burner, a grinder or a chest on a cart is left in a heap at the foot of the claim stone.
 - A mine isn't a building, and nor is anything of fewer than 8 squares. They stay as they are. So do ruins, holds and the town.
 
-**Mending** is done at the claim stone, by anybody whose land it is. It costs 1 wood and 1 stone for every 20 squares and each step, from what they carry and then from the chests on that land. It is the same whatever the thing was built of: the
-idea is that it is a chore and never a loss. It comes back square for square as it was. Whatever has been put there since is handed to whoever mends it, but for claim stones and chests, which stay.
+**Mending** is done at the claim stone, by anybody whose land it is. It costs 1 wood and 1 stone for every 20 squares and each step, from what they carry and then from the chests on that land. For a building that still stands, the squares are counted from what stands now;
+for one that has fallen, they are counted from its state. It is the same whatever the thing was built of: the idea is that it is a chore and never a loss. It comes back square for square as it was. Whatever has been put there since is handed to whoever mends it, but for claim stones and chests, which stay.
 
 To look at it, start the game with `--worn 2`, or any number of rounds from 0 to 5. With `--corrupted` as well, the town falls a few seconds after you arrive.
 
@@ -241,7 +247,7 @@ The game starts over the whole screen, and F11 or `--window` puts it in a window
 
 **Each thing that can be on the screen can be taken off it.** They are in `Shown`, one line each, and the ones that are on to begin with in `Shows.Usual`. The profile keeps them by name, so there can be more of them at any time.
 
-What somebody has in mind when they press Q or E shows as a small picture over their head for a moment, or for as long as they hold R. There are no words for it. That is as much of a hint as there is.
+What somebody has in mind when they press Q or E shows as a small picture over their head while they walk it through shadow, and for a moment after. There are no words for it. That is as much of a hint as there is.
 
 ## What you can see
 
@@ -616,8 +622,12 @@ Which lamps are lit is worked out by everyone from what is on the walls, so the 
 
 There are 24 neighbours one click away, and thousands within four. Copying a house into all of them would be hopeless, so
 **nothing is copied**. The house is stored once, where it was built. When a column of land is made in some other
-dimension, the game asks "has anyone built here, four clicks away or less?" and, if so, wears the building down by that
-many clicks and lays it over the land. An echo is worked out when somebody looks and forgotten when they leave.
+dimension, the game asks "has anyone built here, four clicks away or less?" and, if so, lays the building's echo over the
+land at its decay plus that many clicks. An echo is worked out when somebody looks and forgotten when they leave.
+
+Decay at home uses the same ladder and the same state. A building shows at home at its decay; in another dimension it shows at its decay plus how many clicks away that is. At level 1 a building that still stands stays real in its own dimension
+and only gets worn marks. From level 2 on it is drawn by the same code as an echo. At level 5 or more nothing is drawn. Because home and every echo read the same building and state, editing a building updates all of its echoes at once,
+whether it is fresh or decayed.
 
 `Building` does the wearing down:
 
@@ -883,11 +893,11 @@ Known limits:
 
 These are placeholders until they are chosen properly:
 
-- **How far it is to the darkness.** At a run a click takes about a second, so the 96 of them are a minute or two. That is `Curtain.ColumnsPerClick`.
+- **How far it is to the darkness.** Each press of Q or E turns a dial after 12 columns of walking, then 96 more for the new dimension to take the whole view: 108 columns to a click, about 7 seconds at a run or 11 at a walk. So the 96 clicks are about 11 minutes at a run or 17 at a walk. That is `Curtain.ColumnsPerClick` and `Curtain.Reach`.
 - **How the darkness works.** That there is one, that it is a corruption, how its heart looks, that it has dials of its own and takes every dimension piece by piece, that it takes 24 hours, kills everyone once it has the town, leaves the worlds in
   ruins and starts over, and that beating it sends it back too was chosen. In what order it takes things, that hurting the heart drives it back, what it does to people and land, what is left of land laid waste and how fast that grows back, the quiet after it is beaten, and how the fight goes are guesses.
-- **How builds decay.** That they do so a step at a time, by the steps an echo has, only where the corruption had overtaken them, that they can be repaired at the claim stone with materials, and that only what nobody comes back to is gone was chosen. That the first step is only for show, that
-  chests and claim stones last, what counts as overtaken, that it is the same in both modes, that nobody is harmed on claimed land in a normal world, and what mending costs are guesses.
+- **How builds decay.** That they decay one step at a time, using the same steps as an echo, that a visit stops a building wearing for that round, and that it can be repaired at the claim stone with materials, was chosen. That only what nobody comes back to is gone, that the first step is only for show, that
+  chests and claim stones last, that it is the same in both modes, that nobody is harmed on claimed land in a normal world, and what mending costs are guesses.
 - **How cards work.** That you snap them, flip through them, walk either way with one in hand and start with one of the town was chosen. Twelve at most, no cost, how fast they
   take you, and that you come out in the right dimension but not at the very spot are guesses.
 - **How vendors work.** That a cryptographer makes a card that can be traded, that vendors wander, that they stay with whoever has a place for them, and only a couple of hours, was chosen. What a room has to be, the other four callings, what they

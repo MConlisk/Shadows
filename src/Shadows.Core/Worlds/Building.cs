@@ -14,8 +14,8 @@ namespace Shadows.Core.Worlds;
 ///
 /// So an echo costs nothing to keep, is the same for everyone, and changes the moment the building does.
 ///
-/// A building can go the same way where it stands. Each time the corruption has had it, it is as far gone as its echo was
-/// a click further off (<see cref="Wear"/>), and so is every echo of it.
+/// A building can go the same way where it stands. Its <see cref="Decay"/> is its level at home, and every echo shows
+/// the same shape at <see cref="Decay"/> plus how many clicks away it is.
 /// </summary>
 internal sealed class Building
 {
@@ -51,11 +51,17 @@ internal sealed class Building
     private readonly bool _aloft, _buried;
     private readonly Dictionary<DimensionId, int> _settling = [];
 
-    /// <summary>Clicks' worth of wear it has where it stands: 1 is still all there, and past that there is only a <see cref="Worlds.Relic"/> of it.</summary>
-    public int Wear { get; set; }
+    /// <summary>The one record kept of it: shape, decay, and how long it has gone unvisited.</summary>
+    internal BuildingState? State { get; private set; }
 
-    /// <summary>All that is left of it, if it no longer stands.</summary>
-    public Relic? Relic { get; private init; }
+    /// <summary>How far it has worn down: 1 is worn but still stands, and past that it is its echo.</summary>
+    public int Decay => State?.Decay ?? 0;
+
+    /// <summary>Corruption cycles since a player last visited it.</summary>
+    public int Stale => State?.Stale ?? 0;
+
+    /// <summary>It has fallen into a cave or mound, and its real squares are gone from the land.</summary>
+    public bool IsFallen => State is { Decay: >= 2 };
 
     /// <summary>The column it is judged by, for whose it is and what has got to it.</summary>
     public int Middle => Land.Around(_west + (_firstWall + _lastWall) / 2);
@@ -75,12 +81,22 @@ internal sealed class Building
     private Spot SpotOf(int n) => new(Land.Around(_west + n % _wide), _top + n / _wide);
 
     /// <summary>What something that no longer stands was like when it did.</summary>
-    public static Building Of(Relic relic, DimensionId id, Func<DimensionId, int, int> surfaceRow)
+    public static Building Of(BuildingState state, DimensionId id, Func<DimensionId, int, int> surfaceRow)
     {
         // It is all one thing however little of it there is, so all there is to do is unroll it.
-        var start = relic.Squares[0].At.X;
-        var pieces = relic.Squares.Where(s => IsPiece(s.Tile)).Select(s => (start + Land.Between(start, s.At.X), s.At.Row, s.Tile)).ToList();
-        return new(id, pieces, [.. relic.Squares.Where(s => !IsPiece(s.Tile)).Select(s => (s.At.X, s.At.Row))], surfaceRow) { Wear = relic.Step, Relic = relic };
+        var squares = state.Shape.Squares;
+        var start = squares[0].At.X;
+        var pieces = squares.Where(s => IsPiece(s.Tile)).Select(s => (start + Land.Between(start, s.At.X), s.At.Row, s.Tile)).ToList();
+        var building = new Building(id, pieces, [.. squares.Where(s => !IsPiece(s.Tile)).Select(s => (s.At.X, s.At.Row))], surfaceRow);
+        building.Attach(state);
+        return building;
+    }
+
+    /// <summary>Gives a building its one record.</summary>
+    internal void Attach(BuildingState state)
+    {
+        State = state;
+        state.Geometry = this;
     }
 
     /// <summary>A post holds a building together, though anyone can walk past it.</summary>
@@ -189,18 +205,38 @@ internal sealed class Building
 
     public bool Reaches(int x) => Land.Around(x - _west) < _wide;
 
-    /// <summary>Lays this building over a column of a dimension some clicks away from its own.</summary>
-    public void Echo(Column column, int clicks, Func<DimensionId, int, int> surfaceRow)
+    /// <summary>Shows this building in a column, with decay equal to its own plus how many clicks away the column is.</summary>
+    public void Show(Column column, int distance, Func<DimensionId, int, int> surfaceRow)
     {
+        var level = Decay + distance;
+        // A building that still stands stays real in its own dimension. At level 1 it only wears marks; from level 2 on it is an echo.
+        if (distance == 0 && !IsFallen)
+        {
+            if (level == 1) MarkWorn(column);
+            return;
+        }
         var c = Land.Around(column.X - _west);
         if (c >= _wide) return;
         var settle = Settle(column.Dimension, surfaceRow);
-        switch (clicks)
+        switch (level)
         {
             case 1: Copy(column, c, settle); break;
             case 2: Cave(column, c, settle, _cave, _caveTop, 1f, 0.45f, surfaceRow); break;
             case 3: Cave(column, c, settle, _smallCave, _smallCaveTop, 0.85f, 0, surfaceRow); break;
             case 4: Raise(column, HillTop(column, c, 0.6f, surfaceRow)); break;
+        }
+    }
+
+    /// <summary>Marks the real squares of a building that still stands as worn.</summary>
+    private void MarkWorn(Column column)
+    {
+        var c = Land.Around(column.X - _west);
+        if (c >= _wide) return;
+        for (var r = 0; r < _tall; r++)
+        {
+            var n = At(c, r);
+            if (_placed[n] == Tile.Air || BuildingShape.Outlasts(_placed[n])) continue;
+            if (column[_top + r] == _placed[n]) column.SetWorn(_top + r);
         }
     }
 
@@ -425,9 +461,9 @@ internal sealed class Building
         var tree = Clear(column);
         var wet = column[top - 1] == Tile.Water;
         for (var row = top; row < old; row++) column.SetEcho(row, row == top && !wet ? Tile.Turf : row < top + 3 ? Tile.Dirt : Tile.Stone);
-        if (column[old] == Tile.Turf) column.Set(old, Tile.Dirt);
+        if (column[old] == Tile.Turf) column.SetEcho(old, Tile.Dirt);
         column.Surface = top;
-        for (var n = 1; n <= tree && !wet; n++) column.Set(top - n, Tile.Trunk);
+        for (var n = 1; n <= tree && !wet; n++) column.SetEcho(top - n, Tile.Trunk);
     }
 
     /// <summary>Takes away the tree on a column and says how tall it was.</summary>

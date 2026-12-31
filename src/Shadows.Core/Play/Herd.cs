@@ -82,9 +82,9 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
 
     public void Step(IReadOnlyCollection<Journey> people, double dt)
     {
-        foreach (var beast in _all) Live(beast, people, dt);
         // Whoever has come out raiding is seen to by whoever sent them.
         _all.RemoveAll(b => b.Health <= 0 || b.Duty?.Raid is null && !people.Any(p => IsAbout(p, b.Dimension, b.Body.X)));
+        foreach (var beast in _all) Live(beast, people, dt);
         if ((_untilArrival -= dt) > 0) return;
         _untilArrival = BetweenArrivals;
         foreach (var person in people) if (person.Fallen <= 0) Arrive(person, people);

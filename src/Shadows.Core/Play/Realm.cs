@@ -231,7 +231,7 @@ public sealed class Realm
         _machinery = new Machinery(Lands, Claims, _engines);
         _missiles = new Missiles(Lands);
         _traps = new Traps(Lands, _missiles);
-        var fighters = new Fighters(Lands, Claims, _missiles, random);
+        var fighters = new Fighters(Lands, Claims, _missiles, random, Chests);
         _bandits = new Bandits(Lands, Claims, _herd, Chests, fighters, Sealed, random, Tell, Leave);
         _haunts = new Haunts(Lands, _herd, fighters, _missiles, random, Tell);
         _critters = new Critters(Lands, Claims, _herd, random);
@@ -443,6 +443,7 @@ public sealed class Realm
         _herd.Step(_journeys, dt);
         _traps.Step(_journeys, dt);
         _missiles.Step(_journeys, dt);
+        foreach (var t in standing) _decay.Visit(t.Journey.Here, t.Journey.Body.X, t.Journey.Body.Feet);
         Spread(standing, dt);
         foreach (var t in standing)
             if (t.Journey.Fallen > 0) Fall(t);
@@ -926,8 +927,8 @@ public sealed class Realm
     }
 
     /// <summary>
-    /// The darkness has the town, or its heart is beaten. Whatever it had overtaken is a step further gone, and it draws back
-    /// to where it came from. If it was the town that fell, everyone falls with it, and the land is laid waste.
+    /// The darkness has the town, or its heart is beaten. Every building nobody came to is a step further gone, and it
+    /// draws back to where it came from. If it was the town that fell, everyone falls with it, and the land is laid waste.
     /// </summary>
     private void EndRound(Outcome how, string by = "")
     {

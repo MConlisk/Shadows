@@ -19,27 +19,29 @@ public sealed record Mend(Spot At, int Step, int Squares)
     private int Count => (Squares * Step + SquaresEach - 1) / SquaresEach;
 
     /// <summary>All there is to mend on some land, the furthest gone first. A guest works out the same as their host does.</summary>
-    public static IReadOnlyList<Mend> On(Stronghold land, Lands lands) => [.. BuildingsOn(land, lands).Select(b => Of(b, land.Dimension, lands)).OrderByDescending(m => m.Step).ThenBy(m => (m.At.X, m.At.Row))];
+    public static IReadOnlyList<Mend> On(Stronghold land, Lands lands) => [.. BuildingsOn(land, lands).Select(b => Of(b)).OrderByDescending(m => m.Step).ThenBy(m => (m.At.X, m.At.Row))];
 
     /// <summary>Whether there is anything at all to mend.</summary>
     public static bool IsAnyOn(Stronghold land, Lands lands) => BuildingsOn(land, lands).Any();
 
-    internal static IEnumerable<Building> BuildingsOn(Stronghold land, Lands lands) => lands.BuildingsIn(land.Dimension).Where(b => b.Wear > 0 && land.Covers(b.Middle));
+    internal static IEnumerable<Building> BuildingsOn(Stronghold land, Lands lands) => lands.BuildingsIn(land.Dimension).Where(b => b.Decay > 0 && land.Covers(b.Middle));
 
-    internal static Mend Of(Building building, DimensionId id, Lands lands) =>
-        new(building.Corner, building.Wear, building.Relic is { } relic ? relic.Squares.Count(s => !s.Tile.IsOpen()) : building.Placed.Count(p => lands.At(id, p.At.X).IsWorn(p.At.Row)));
+    internal static Mend Of(Building building) => new(building.Corner, building.Decay, building.IsFallen
+        ? building.State!.Shape.Squares.Count(s => !s.Tile.IsOpen())
+        : building.Placed.Count(p => !BuildingShape.Outlasts(p.Tile)));
 }
 
 /// <summary>
-/// What becomes of whatever people have built, when a round of the darkness is over. Everything the corruption had overtaken
-/// is a step further gone, and the steps are the same ones that take it apart from one click to the next: see
-/// <see cref="Building"/>. After the first it still stands and does all it did. After the second it is a cave with some of the
-/// timbers left, and after the fifth there is nothing.
+/// What becomes of whatever people have built, when a round of the darkness is over. Every building has one state: its
+/// shape, its decay, and how long nobody has visited it. In its own dimension it shows at its decay; in another it shows
+/// at its decay plus the distance. A cycle makes decay grow for every building nobody came to, and after the fifth step
+/// there is nothing.
 ///
-/// None of it is lost until then. What it was like is kept, and whoever holds the land can have it back exactly as it was. So
+/// None of it is lost until then. Its shape is kept, and whoever holds the land can have it back exactly as it was. So
 /// only what nobody comes back to is ever gone for good.
 ///
-/// Claim stones and chests outlast everything, with all that is in them. So do mines, and any small thing that was never a building.
+/// Claim stones and chests outlast everything, with all that is in them. So do mines, the town, and any small thing that
+/// was never a building.
 /// </summary>
 /// <param name="leave">Leaves something lying in the world.</param>
 internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, ChestBook chests, Action<string, DimensionId, double, double, IReadOnlyList<(Item Item, int Count)>> leave)
@@ -47,48 +49,100 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
     /// <summary>Whose the things are that were in something that nobody had claimed.</summary>
     private const string Nobody = "somebody";
 
-    /// <summary>A round is over, so everything the corruption had overtaken in it is a step further gone.</summary>
+    /// <summary>Pieces of buildings with no record yet that a player has come to since the last cycle began.</summary>
+    private readonly HashSet<(DimensionId Id, Spot At)> _visited = [];
+
+    /// <summary>Someone has come to a building. It is fresh again, and may be restored.</summary>
+    public void Visit(DimensionId id, double x, double feet)
+    {
+        var at = new Spot((int)Math.Floor(x), (int)Math.Floor(feet));
+        foreach (var building in lands.BuildingsIn(id))
+        {
+            if (!CanDecay(id, building) || !building.Holds(at)) continue;
+            if (building.State is { } state)
+            {
+                state.Visited = true;
+                state.Stale = 0;
+            }
+            else foreach (var piece in building.Placed) _visited.Add((id, piece.At));
+        }
+    }
+
+    /// <summary>Whether this is a building that wears down, and not a site or anything in the town.</summary>
+    private bool CanDecay(DimensionId id, Building building) => lands.Sites.At(id, building.Middle) is null && !lands.Town.Covers(id, building.Middle);
+
+    /// <summary>A round is over. Every building nobody came to grows staler and a step further gone.</summary>
     public void Wear()
     {
         foreach (var id in edits.Touched.ToArray())
         {
             var all = lands.BuildingsIn(id);
-            Building[] overtaken = [.. all.Where(b => lands.Blight.Overtook(id, b.Middle) && lands.Sites.At(id, b.Middle) is null && !lands.Town.Covers(id, b.Middle))];
-            if (overtaken.Length == 0) continue;
-            foreach (var building in overtaken) Wear(id, building, all);
-            lands.Overhaul(id);
+            var changed = false;
+            foreach (var building in all.ToArray())
+            {
+                if (!CanDecay(id, building)) continue;
+                if (building.State is { } state)
+                {
+                    if (state.Visited)
+                    {
+                        state.Visited = false;
+                        continue;
+                    }
+                    state.Stale++;
+                    changed = true;
+                    if (state.Decay == BuildingState.First)
+                    {
+                        Fell(id, building, all, state);
+                    }
+                    else if (state.Decay < BuildingState.Last)
+                    {
+                        state.Decay++;
+                        // A hill that is lower than it was has no holes over it. Whatever was dug into the land itself is still dug.
+                        foreach (var at in OpenAir(id, building, all).ToArray()) edits.Clear(id, at);
+                    }
+                    else
+                    {
+                        edits.RemoveState(id, state);
+                        foreach (var at in OpenAir(id, building, all).ToArray()) edits.Clear(id, at);
+                    }
+                }
+                else if (!building.Placed.Any(p => _visited.Contains((id, p.At))))
+                {
+                    if (Capture(id, building, all) is { } shape)
+                    {
+                        edits.AddState(id, new BuildingState(shape, BuildingState.First, stale: 1));
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) lands.Overhaul(id);
         }
-    }
-
-    /// <param name="all">Everything there is there, for what is another's to be left alone.</param>
-    private void Wear(DimensionId id, Building building, IReadOnlyList<Building> all)
-    {
-        if (building.Relic is { } relic)
-        {
-            edits.Remove(id, relic);
-            if (relic.Step < Relic.Last) edits.Add(id, relic.Worsen());
-            // A hill that is lower than it was has no holes over it. Whatever was dug into the land itself is still dug.
-            foreach (var at in OpenAir(id, building, all).ToArray()) edits.Clear(id, at);
-        }
-        else if (building.Wear == 0) foreach (var (at, _) in building.Placed.Where(p => !Relic.Outlasts(p.Tile)).ToArray()) edits.Wear(id, at);
-        else Fell(id, building, all);
+        _visited.Clear();
     }
 
     /// <summary>Squares above the ground right by something that somebody has cleared, and that are no part of anything else that stands there.</summary>
     private IEnumerable<Spot> OpenAir(DimensionId id, Building building, IReadOnlyList<Building> all)
     {
-        var others = all.Where(b => b != building && b.Relic is null).SelectMany(b => b.Rooms).ToHashSet();
+        var others = all.Where(b => b != building && !b.IsFallen).SelectMany(b => b.Rooms).ToHashSet();
         return from e in edits.In(id) where e.Tile == Tile.Air && e.Row < lands.GroundAt(id, e.X) let at = new Spot(e.X, e.Row) where building.Holds(at) && !others.Contains(at) select at;
     }
 
-    /// <summary>Something that stood no longer does. All there was to it is kept, but for what was in it, which is left lying.</summary>
-    private void Fell(DimensionId id, Building building, IReadOnlyList<Building> all)
-    {
-        (Spot At, Tile Tile)[] squares = [.. building.Placed.Concat(building.Rooms.Union(OpenAir(id, building, all)).Select(at => (At: at, Tile: edits.At(id, at.X, at.Row) ?? Tile.Air)))
-            .Where(s => edits.At(id, s.At.X, s.At.Row) == s.Tile && !Relic.Outlasts(s.Tile))];
-        if (!Array.Exists(squares, s => Building.IsPiece(s.Tile))) return;
+    private (Spot At, Tile Tile)[] SquaresOf(DimensionId id, Building building, IReadOnlyList<Building> all) =>
+        [.. building.Placed.Concat(building.Rooms.Union(OpenAir(id, building, all)).Select(at => (At: at, Tile: edits.At(id, at.X, at.Row) ?? Tile.Air)))
+            .Where(s => edits.At(id, s.At.X, s.At.Row) == s.Tile && !BuildingShape.Outlasts(s.Tile))];
 
-        var (layout, walls, spilled) = (lands.LayoutOf(id), new Dictionary<Spot, Fitting>(), new List<(Item Item, int Count)>());
+    /// <summary>What it was built as, ready to keep as its state.</summary>
+    private BuildingShape? Capture(DimensionId id, Building building, IReadOnlyList<Building> all)
+    {
+        var squares = SquaresOf(id, building, all);
+        if (!Array.Exists(squares, s => Building.IsPiece(s.Tile))) return null;
+        var (_, walls) = WallsOf(id, building);
+        return new BuildingShape(squares, [.. walls.Select(w => (w.Key, w.Value))]);
+    }
+
+    private (Layout Layout, Dictionary<Spot, Fitting> Walls) WallsOf(DimensionId id, Building building)
+    {
+        var (layout, walls) = (lands.LayoutOf(id), new Dictionary<Spot, Fitting>());
         foreach (var (x, row, fitting) in edits.FittingsIn(id))
         {
             var at = new Spot(x, row);
@@ -97,12 +151,23 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
             // Half a track would be no use to what runs on it.
             if (layout.TrackThrough(at) is { } track) for (var n = 0; n < track.Length; n++) walls[Track.Folded(track[n])] = edits.FittingAt(id, track[n].X, track[n].Row);
         }
+        return (layout, walls);
+    }
+
+    /// <summary>Something that stood no longer does. All there was to it is kept, but for what was in it, which is left lying.</summary>
+    private void Fell(DimensionId id, Building building, IReadOnlyList<Building> all, BuildingState state)
+    {
+        var squares = SquaresOf(id, building, all);
+        if (!Array.Exists(squares, s => Building.IsPiece(s.Tile))) return;
+        var (layout, walls) = WallsOf(id, building);
+        var spilled = new List<(Item Item, int Count)>();
         Machine[] machines = [.. lands.Machines.In(id).Where(m => walls.ContainsKey(m.Motion.At))];
         foreach (var machine in machines)
         {
             foreach (var (off, tile) in machine.Pieces) if (tile.IsChest() || off == Machine.First) spilled.AddRange(chests.BreakOff(machine.Number, off));
             lands.Remove(machine.Number);
-            machine.Motion = machine.Motion.Stopped;
+            // What spins is never at rest switched on, and what turns comes back as it was built.
+            machine.Motion = machine.RunsOnTrack ? machine.Motion.Stopped : new Motion(machine.Motion.At) { Way = machine.Motion.Way };
         }
         foreach (var (at, fitting) in walls)
         {
@@ -110,7 +175,9 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
             edits.Fit(id, at.X, at.Row, default);
         }
         foreach (var (at, _) in squares) edits.Clear(id, at);
-        edits.Add(id, new Relic(Relic.First, squares, [.. walls.Select(w => (w.Key, w.Value))], machines));
+        state.Shape = new BuildingShape(squares, [.. walls.Select(w => (w.Key, w.Value))], machines);
+        state.Decay = 2;
+        state.Geometry = null;
 
         if (spilled.Count == 0) return;
         (Item Item, int Count)[] heap = [.. spilled.GroupBy(s => s.Item).Select(g => (g.Key, g.Sum(s => s.Count)))];
@@ -126,38 +193,73 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
     public IReadOnlyList<(Item Item, int Count)>? PutRight(Stronghold land, Mend mend)
     {
         var id = land.Dimension;
-        if (Mend.BuildingsOn(land, lands).FirstOrDefault(b => b.Corner == mend.At && b.Wear == mend.Step) is not { } building) return null;
+        if (Mend.BuildingsOn(land, lands).FirstOrDefault(b => b.Corner == mend.At && b.Decay == mend.Step) is not { } building) return null;
         var over = new List<(Item, int)>();
-        if (building.Relic is { } relic) PutBack(id, relic, over);
-        else foreach (var (at, _) in building.Placed.ToArray()) edits.Renew(id, at);
+        if (building.State is { } state)
+        {
+            if (building.IsFallen) PutBack(id, building, state, over);
+            else edits.RemoveState(id, state);
+        }
         lands.Overhaul(id);
         return over;
     }
 
-    private void PutBack(DimensionId id, Relic relic, List<(Item Item, int Count)> over)
+    private void PutBack(DimensionId id, Building building, BuildingState state, List<(Item Item, int Count)> over)
     {
-        edits.Remove(id, relic);
-        foreach (var (at, tile) in relic.Squares)
+        var others = lands.BuildingsIn(id).Where(b => b != building && b.Decay == 0).ToArray();
+        edits.RemoveState(id, state);
+        var layout = lands.LayoutOf(id);
+        var shape = state.Shape;
+        var was = shape.Fittings.ToDictionary(f => f.At, f => f.Fitting);
+        var squares = shape.Squares.Select(s => s.At).ToHashSet();
+        var walls = was.Keys.ToHashSet();
+        foreach (var at in squares.Where(building.Holds)) walls.Add(at);
+        // Anything that moves and was put on what stood here since is taken apart first, with what was in it.
+        foreach (var machine in lands.Machines.In(id).ToArray())
+        {
+            Track? track = machine.RunsOnTrack ? layout.TrackThrough(machine.Motion.At) : null;
+            var anchor = Track.Folded(machine.Motion.At);
+            if (!walls.Contains(anchor)
+                && !(track is not null && Enumerable.Range(0, track.Length).Any(n => walls.Contains(Track.Folded(track[n]))))
+                && !machine.Pieces.Keys.Any(p => squares.Contains(Track.Folded(machine.SquareOf(p, layout))))) continue;
+            if (others.Any(b => b.Holds(anchor))) continue;
+            foreach (var (off, tile) in machine.Pieces)
+            {
+                if (tile.IsChest() || off == Machine.First) over.AddRange(chests.BreakOff(machine.Number, off));
+                over.Add((tile.Yield(), 1));
+            }
+            lands.Remove(machine.Number);
+        }
+        foreach (var (at, tile) in shape.Squares)
         {
             var stands = edits.At(id, at.X, at.Row) ?? Tile.Air;
-            var isTaken = Relic.Outlasts(stands) || lands.CarriedAt(id, at) is not null;
+            var isTaken = BuildingShape.Outlasts(stands);
             if ((isTaken ? tile : stands) is var left && !left.IsOpen() && (isTaken || left != tile)) over.Add((left.Yield(), 1));
             if (!isTaken) edits.Record(id, at.X, at.Row, tile);
         }
-        foreach (var (at, fitting) in relic.Fittings)
+        // Everything it had on its walls comes back as it was. Whatever has been put up since is handed back.
+        foreach (var at in walls)
         {
-            var hangs = edits.FittingAt(id, at.X, at.Row);
-            if (hangs.HasWire && fitting.HasWire) over.Add((Part.Wire, 1));
-            if (hangs.HasWall && fitting.HasWall) over.Add((Part.BackWall, 1));
-            // A part that somebody has put up since may have something hanging from it.
-            var isTaken = hangs.Part != Part.None;
-            if (isTaken && fitting.Part != Part.None) over.Add((fitting.Part.Yield(), 1));
-            edits.Fit(id, at.X, at.Row, (isTaken ? hangs : fitting).Wire(hangs.HasWire || fitting.HasWire).Wall(hangs.HasWall || fitting.HasWall));
+            var (before, now) = (was.GetValueOrDefault(at), edits.FittingAt(id, at.X, at.Row));
+            if (now == before) continue;
+            // What another building has put back is not something put here since.
+            if (before.IsNothing && others.Any(b => b.Holds(at))) continue;
+            if (now.HasWire) over.Add((Part.Wire, 1));
+            if (now.HasWall) over.Add((Part.BackWall, 1));
+            if (now.Part != Part.None)
+            {
+                if (now.Part is Part.Burner or Part.Grinder) over.AddRange(chests.Break(id, at));
+                over.Add((now.Part.Yield(), 1));
+            }
+            edits.Fit(id, at.X, at.Row, before);
         }
         lands.Rework(id);
-        foreach (var machine in relic.Machines)
-            if (HasRoom(machine)) lands.Put(Machine.From(lands.Machines.NextNumber, machine.Kind, id, machine.IsUpright, machine.Motion, machine.Pieces.Select(p => (p.Key, p.Value)).ToArray())!);
+        foreach (var machine in shape.Machines)
+        {
+            var restored = HasRoom(machine) ? Machine.From(lands.Machines.NextNumber, machine.Kind, id, machine.IsUpright, machine.Motion, machine.Pieces.Select(p => (p.Key, p.Value)).ToArray()) : null;
+            if (restored is not null) lands.Put(restored);
             else over.AddRange(machine.Pieces.Values.Select(p => ((Item)p.Yield(), 1)));
+        }
     }
 
     /// <summary>Whether something that ran on what has just been put back can run there again.</summary>

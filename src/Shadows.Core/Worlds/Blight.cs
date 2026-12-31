@@ -18,7 +18,7 @@ namespace Shadows.Core.Worlds;
 /// in its way can watch it come.
 ///
 /// It never has them for good. Once it has the town, or its heart is beaten, it draws back to where it came from and begins
-/// again, and that is a round. What it had got to at its furthest is worse for it: see <see cref="Building.Wear"/>. And
+/// again, and that is a round. Every building nobody came to in that round is the worse for it: see <see cref="Building.Decay"/>. And
 /// when it was the town that fell, the land itself is laid waste, and takes the first hours of the next round to grow back.
 ///
 /// All of that follows from the seed and a few numbers (<see cref="BlightState"/>), so they are all there is to keep or to
@@ -201,7 +201,7 @@ public sealed class Blight
     /// <summary>How bad it is to be somewhere, from 0 where it does no harm to 1 where there is nothing else left.</summary>
     public double HarmAt(DimensionId id, int x) => Math.Max(0, BitOperations.PopCount((uint)PiecesAt(id, x)) - Harmless) / (double)(DimensionId.Dials - Harmless);
 
-    /// <summary>It did harm somewhere at its furthest, whether or not it still does. Whatever was built there is the worse for it.</summary>
+    /// <summary>It did harm somewhere at its furthest, whether or not it still does.</summary>
     public bool Overtook(DimensionId id, int x) => BitOperations.PopCount((uint)PiecesAt(_worst, id, x)) > Harmless;
 
     /// <summary>It has so much of a place that nobody can call it theirs.</summary>

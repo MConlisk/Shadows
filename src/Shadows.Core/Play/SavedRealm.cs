@@ -10,7 +10,7 @@ public static class SavedRealm
     /// <summary>"SHW". The byte after it is the version.</summary>
     private const uint Mark = 0x574853;
     /// <summary>Goes up whenever what a save holds changes. No other version is read: see rule 1 in CLAUDE.md.</summary>
-    private const uint Version = 67;
+    private const uint Version = 68;
     private const int Most = 1 << 24;
 
     public static void Write(Stream to, Realm realm)
@@ -44,11 +44,11 @@ public static class SavedRealm
         // One on its way along a track is kept as if it had stopped at the last square it passed.
         w.Write(realm.Lands.Machines.All.Count);
         foreach (var machine in realm.Lands.Machines.All) WriteMachine(w, machine, machine.RunsOnTrack ? machine.Motion.Stopped : machine.Motion);
-        // And one that ran on what no longer stands is kept with what is left of that.
-        foreach (var relic in realm.Edits.Touched.SelectMany(realm.Edits.RelicsIn))
+        // And one that ran on a building in decay is kept with that building's state.
+        foreach (var state in realm.Edits.Touched.SelectMany(realm.Edits.StatesIn))
         {
-            w.Write(relic.Machines.Count);
-            foreach (var machine in relic.Machines) WriteMachine(w, machine, machine.Motion);
+            w.Write(state.Shape.Machines.Count);
+            foreach (var machine in state.Shape.Machines) WriteMachine(w, machine, machine.Motion);
         }
         var everybody = realm.Everybody().ToArray();
         w.Write(everybody.Length);
@@ -177,13 +177,13 @@ public static class SavedRealm
                 realm.Lands.Put(kept);
             }
             foreach (var id in touched)
-                foreach (var relic in edits.RelicsIn(id))
+                foreach (var state in edits.StatesIn(id))
                 {
-                    var ran = new Machine[Math.Min(Count(r), relic.Fittings.Count + 1)];
+                    var ran = new Machine[Math.Min(Count(r), state.Shape.Fittings.Count + 1)];
                     for (var n = 0; n < ran.Length; n++) ran[n] = ReadMachine(r, 0);
-                    Demand(ran.Length <= relic.Fittings.Count && Array.TrueForAll(ran, m => m.Dimension == id && (m.IsSettled || !m.RunsOnTrack) && relic.Fittings.Any(f => f.At == m.Motion.At && f.Fitting.Part == Machine.PartFor(m.Kind))),
+                    Demand(ran.Length <= state.Shape.Fittings.Count && Array.TrueForAll(ran, m => m.Dimension == id && (m.IsSettled || !m.RunsOnTrack) && state.Shape.Fittings.Any(f => f.At == m.Motion.At && f.Fitting.Part == Machine.PartFor(m.Kind))),
                         "Something that moved had nothing to hang from.");
-                    relic.Machines = ran;
+                    state.Shape.Machines = ran;
                 }
             for (var n = Count(r); n > 0; n--)
             {

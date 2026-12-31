@@ -12,8 +12,8 @@ the water there, and at last, after 24 hours of play, the town. Then nobody live
 
 ![The heart of the darkness, black and streaked with green, throwing lightning over land that glows violet](docs/darkness.png)
 
-Either way it draws back, and in time it comes again. A world never ends, and nobody who joins one is too late. What you have built stays. If the darkness had got to it, it is a step further gone each
-time, from soot and cracks to a cave to a mound, but you can have it back just as you built it, for a little wood and stone at your claim stone. Only what nobody ever comes back to is lost.
+Either way it draws back, and in time it comes again. A world never ends, and nobody who joins one is too late. What you have built stays. Each round, a building that nobody comes to wears one step further,
+from soot and cracks to a cave to a mound. Come back to it and the wearing pauses. You can have it back just as you built it, for a little wood and stone at your claim stone. Only what nobody ever comes back to is lost.
 
 ![What two rounds of the darkness have left of a stronghold, and the same place once it is mended](docs/mending.png)
 
@@ -138,15 +138,14 @@ Choose what your world is, then **Play** or **Let others in**. Or **Join somebod
 | **Normal** | you keep all you carry | your claim stone protects it: nobody but you and your team can break anything on its land |
 | **Hardcore** | all you carry stays where you fell, for anyone to take | can be broken into, chests and all, one claim stone at a time. Bandits do it too |
 
-You have one world of each kind, and can go back and forth between them. Each is made from a seed of its own, so no two worlds are alike. The darkness wears down what is built in both, and it can be mended in both. [Playing together](docs/hosting.md) says how to host
+You have one world of each kind, and can go back and forth between them. Each is made from a seed of its own, so no two worlds are alike. The darkness wears down what is built in both when nobody comes to it, and it can be mended in both. [Playing together](docs/hosting.md) says how to host
 on your own computer or on a server online.
 
 | | |
 |---|---|
 | A D, Space, Shift | walk, jump, run |
 | W S | up and down a ladder |
-| Q E | have something in mind |
-| R | hold on to it as you walk |
+| Q E | have something in mind, then walk |
 | N | snap the place you are in. The picture turns into a card, and goes into your deck |
 | F | take out your cards. Q and E flip through them, and Enter or a click holds one up. Then walk, either way, to the place on it. Esc puts it away, and F goes back to the others |
 | Left click, right click | dig, build |

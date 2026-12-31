@@ -35,7 +35,7 @@ internal sealed class MenuPanel(Pen pen) : IPanel
     private static readonly (string Keys, string Does)[] KeyList =
     [
         ("A D", "walk"), ("Space", "jump"), ("Shift", "run"), ("W S", "ladder"), (Pen.LeftButton, "dig, strike"), (Pen.RightButton, "build, open, press"), ("1 2 3", "what is in your hand"),
-        ("Shift Ctrl Alt", "with 1 to 0: more belt"), ("X", "weapon"), ("C", "claim stone"), ("Q E", "have something in mind"), ("R", "hold on to it as you walk"), ("N", "make a card of this place"),
+        ("Shift Ctrl Alt", "with 1 to 0: more belt"), ("X", "weapon"), ("C", "claim stone"), ("Q E", "have in mind, then walk"), ("N", "make a card of this place"),
         ("F", "cards"), ("I", "pack"), ("T", "make things"), ("K", "you"), ("P", "team"), ("J", "jobs"), ("M", "messages"), ("V", "talk, open, press"), ("Z", "pick things up"), ("B", "mend"), ("Enter", "say something"), ("F11", "full screen"), ("Esc", "back"),
     ];
 

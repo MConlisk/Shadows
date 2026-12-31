@@ -13,12 +13,14 @@ internal sealed class Stage : IDisposable
     private readonly People _people;
     private readonly Herds _herds;
     private readonly Cards _cards;
+    private readonly Warp _warp;
     private RenderTarget2D? _frame, _large;
 
     public Stage(GraphicsDevice device)
     {
         _device = device;
         _batch = new SpriteBatch(device);
+        _warp = new Warp(device, _batch);
         _sheet = new Sheet(device);
         _art = new Art(device);
         Glass = new Glass(_batch);
@@ -84,7 +86,8 @@ internal sealed class Stage : IDisposable
     }
 
     /// <summary>Puts the picture of the land in the window. Whatever is drawn from then on goes on the glass in front of it.</summary>
-    public void Show()
+    /// <param name="warpSince">How long ago the ripple through shadow began, if one is to be drawn over the picture.</param>
+    public void Show(double warpSince = double.PositiveInfinity)
     {
         var isWhole = View.Zoom == (int)View.Zoom;
         if (!isWhole)
@@ -93,12 +96,28 @@ internal sealed class Stage : IDisposable
             Blow(Frame, _large!.Bounds, SamplerState.PointClamp);
         }
         Clear(Color.Black);
-        Blow(isWhole ? Frame : _large!, View.Frame, isWhole ? SamplerState.PointClamp : SamplerState.LinearClamp);
+        var picture = isWhole ? (Texture2D)Frame : _large!;
+        var how = isWhole ? SamplerState.PointClamp : SamplerState.LinearClamp;
+        var isWarping = Warp.IsOn(warpSince);
+        if (isWarping && _warp.HasShader) _warp.Draw(_batch, picture, View.Frame, how, View, warpSince);
+        else
+        {
+            Blow(picture, View.Frame, how);
+            if (isWarping) PlainWarp(Warp.PlainShare(warpSince));
+        }
 
         void Blow(Texture2D what, Rectangle to, SamplerState how)
         {
             _batch.Begin(SpriteSortMode.Deferred, BlendState.Opaque, how);
             _batch.Draw(what, to, Color.White);
+            _batch.End();
+        }
+
+        // A computer that can't run the shader gets a glow that fades, so that a new dimension is still marked.
+        void PlainWarp(float share)
+        {
+            _batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
+            _batch.Draw(_sheet.Texture, new Rectangle(0, 0, _device.Viewport.Width, _device.Viewport.Height), Sheet.White, new Color(255, 226, 160) * (0.35f * share * share));
             _batch.End();
         }
     }
@@ -114,6 +133,7 @@ internal sealed class Stage : IDisposable
     {
         _frame?.Dispose();
         _large?.Dispose();
+        _warp.Dispose();
         Scene.Dispose();
         Pen.Dispose();
         _people.Dispose();

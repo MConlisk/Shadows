@@ -27,7 +27,7 @@ public class DecayTests
             Realm.Lands.Change(Id, X + 11, Floor - 1, Tile.ClaimStone);
             if (isClaimed) Assert.Equal(ClaimOutcome.Granted, Realm.Claims.Place("ash", Id, X + 11, Floor - 1));
             Realm.Told += (t, notice) => { if (t == Ash) Told.Add(notice); };
-            Stand(Ash);
+            Stand(Ash, off: -30);
         }
 
         public Lands Lands => Realm.Lands;
@@ -66,26 +66,26 @@ public class DecayTests
     {
         var home = new Home(isClaimed: false);
         home.Lands.Change(home.Id, home.X + 11, home.Floor - 1, Tile.Air);
-        Assert.Equal((Whole, 0), (home.Count(Tile.Wood), home.Built.Wear));
+        Assert.Equal((Whole, 0, 0), (home.Count(Tile.Wood), home.Built.Decay, home.Built.Stale));
 
         // Once, and it is all there still. It only shows.
         var before = Rows(home);
         home.Round();
-        Assert.Equal((Whole, 1), (home.Count(Tile.Wood), home.Built.Wear));
+        Assert.Equal((Whole, 1, 1), (home.Count(Tile.Wood), home.Built.Decay, home.Built.Stale));
         Assert.Equal(before, Rows(home));
         Assert.All(House.Squares(), s => Assert.Equal(s.Tile == Tile.Wood, home.Lands.At(home.Id, home.X + s.C).IsWorn(home.Floor - House.Plan.Length + 1 + s.R)));
 
         // Twice, and it is what is seen of it two clicks away: some of the wood, in a mound with a cave in it.
         home.Round();
-        Assert.Equal(2, home.Built.Wear);
+        Assert.Equal((2, 2), (home.Built.Decay, home.Built.Stale));
         Assert.InRange(home.Count(Tile.Wood), Whole * 0.2, Whole * 0.7);
         Assert.True(home.Lands.At(home.Id, home.X + 11).Surface < home.Floor - 6);
         Assert.Equal(0, home.Realm.Edits.CountIn(home.Id));
         home.Round();
-        Assert.Equal((0, 3), (home.Count(Tile.Wood), home.Built.Wear));
+        Assert.Equal((0, 3, 3), (home.Count(Tile.Wood), home.Built.Decay, home.Built.Stale));
         Assert.Contains(Enumerable.Range(home.Floor - 8, 8), row => home.Lands.At(home.Id, home.X + 11)[row] == Tile.Air);
         home.Round();
-        Assert.Equal((0, 4), (home.Count(Tile.Wood), home.Built.Wear));
+        Assert.Equal((0, 4, 4), (home.Count(Tile.Wood), home.Built.Decay, home.Built.Stale));
         Assert.True(home.Lands.At(home.Id, home.X + 11).Surface < home.Floor);
 
         // And then nobody was ever here.
@@ -97,23 +97,65 @@ public class DecayTests
         static Tile[][] Rows(Home home) => [.. Enumerable.Range(home.X - 5, House.Wide + 10).Select(x => home.Lands.At(home.Id, x).Raw.ToArray())];
     }
 
-    /// <summary>What was not overtaken is left alone, whichever way the round ends for everybody else.</summary>
+    /// <summary>A building is fresh while somebody comes to it, and grows stale and decays while nobody does.</summary>
     [Fact]
-    public void Nothing_is_the_worse_for_a_round_unless_the_corruption_had_got_to_it()
+    public void A_visit_keeps_a_building_fresh_and_a_long_absence_grows_its_stale_and_decay()
     {
         var home = new Home();
-        var reach = Enumerable.Range(1, Blight.Most - 1).First(n => { home.Lands.Blight.Reach = n; return home.Lands.Blight.HarmAt(home.Id, home.Built.Middle) > 0; });
-        home.Realm.DarknessKept = new DarknessState(new BlightState(0, 0), 1);
-        var before = home.Packed;
-        home.Round(reach - 1);
-        Assert.Equal(before, home.Packed);
-        Assert.Equal(0, home.Built.Wear);
-        // As far as it got is what counts, and not how far it had been driven back by the time it was beaten.
-        home.Realm.DarknessKept = new DarknessState(new BlightState(reach, reach), 1);
-        home.Realm.DarknessKept = home.Realm.DarknessKept with { Blight = home.Lands.Blight.State with { Reach = 1 }, Health = 1e-9 };
+        Assert.Equal((0, 0), (home.Built.Decay, home.Built.Stale));
+        // The visit is kept even when an edit moves the building's first piece before the cycle ends.
+        var corner = home.Built.Corner;
+        home.Stand(home.Ash);
+        home.Lands.Change(home.Id, corner.X + 2, corner.Row - 1, Tile.Wood);
+        home.Round();
+        Assert.Equal((0, 0), (home.Built.Decay, home.Built.Stale));
+        home.Stand(home.Ash, off: -30);
+        home.Round();
+        Assert.Equal((1, 1), (home.Built.Decay, home.Built.Stale));
+        home.Round();
+        Assert.Equal((2, 2), (home.Built.Decay, home.Built.Stale));
+        // Coming back clears stale without mending decay, and keeps it fresh for the next cycle.
+        home.Stand(home.Ash);
         home.Realm.Step();
-        home.Realm.HurtHeart(5, "ash");
-        Assert.Equal(1, home.Built.Wear);
+        Assert.Equal((2, 0), (home.Built.Decay, home.Built.Stale));
+        home.Round();
+        Assert.Equal((2, 0), (home.Built.Decay, home.Built.Stale));
+        // Leaving it again lets decay go on from where it was.
+        home.Stand(home.Ash, off: -30);
+        home.Round();
+        Assert.Equal((3, 1), (home.Built.Decay, home.Built.Stale));
+    }
+
+    /// <summary>An edit can move the building's first piece, but its state stays with it.</summary>
+    [Fact]
+    public void Editing_a_worn_building_keeps_its_state()
+    {
+        var home = new Home();
+        home.Round();
+        var old = home.Built;
+        var corner = old.Corner;
+        Assert.Equal((1, 1), (old.Decay, old.Stale));
+        // Add a block on the roof, so the building's first piece is elsewhere.
+        home.Lands.Change(home.Id, corner.X + 2, corner.Row - 1, Tile.Wood);
+        var edited = home.Built;
+        Assert.NotEqual(corner, edited.Corner);
+        Assert.Equal((1, 1), (edited.Decay, edited.Stale));
+        Assert.Equal((1, 1), (edited.State!.Decay, edited.State.Stale));
+        Assert.Single(home.Realm.Edits.StatesIn(home.Id));
+        // What it takes to mend is what stands now, not what stood before the edit.
+        Assert.Equal(Whole + 1, Assert.Single(Mend.On(home.Land, home.Lands)).Squares);
+        // It also keeps its state when every piece is built of something else.
+        foreach (var at in edited.Placed.Select(p => p.At).ToArray())
+            if (home.Lands.At(home.Id, at.X)[at.Row] == Tile.Wood) home.Lands.Change(home.Id, at.X, at.Row, Tile.Brick);
+        var rebuilt = home.Built;
+        Assert.Equal((1, 1), (rebuilt.Decay, rebuilt.Stale));
+        Assert.Single(home.Realm.Edits.StatesIn(home.Id));
+        Assert.Equal(Whole + 1, Assert.Single(Mend.On(home.Land, home.Lands)).Squares);
+        // The next unvisited cycle moves the same state on.
+        home.Round();
+        var fallen = Assert.Single(home.Realm.Edits.StatesIn(home.Id));
+        Assert.Equal((2, 2), (fallen.Decay, fallen.Stale));
+        Assert.Equal((2, 2), (home.Built.Decay, home.Built.Stale));
     }
 
     [Fact]
@@ -128,7 +170,7 @@ public class DecayTests
         Assert.Equal(0, home.Count(Tile.Wood, next));
         home.Round();
         home.Round();
-        Assert.Equal(4, home.Built.Wear);
+        Assert.Equal(4, home.Built.Decay);
         var alone = new Lands(new Land(home.Realm.Seed), new EditBook(), new ClaimBook());
         Assert.All(Enumerable.Range(home.X - 40, House.Wide + 80), x => Assert.True(alone.At(next, x).Raw.SequenceEqual(home.Lands.At(next, x).Raw)));
     }
@@ -162,7 +204,7 @@ public class DecayTests
         Assert.Equal(new Notice(NoticeKind.Mended), home.Told[^1]);
         Assert.Equal((2, 0), (pack[Tile.Wood], pack[Tile.Stone]));
         Assert.Equal(before, home.Packed);
-        Assert.Equal((Whole, 0), (home.Count(Tile.Wood), home.Built.Wear));
+        Assert.Equal((Whole, 0, 0), (home.Count(Tile.Wood), home.Built.Decay, home.Built.Stale));
         Assert.False(Mend.IsAnyOn(home.Land, home.Lands));
         // There is nothing left to pay for.
         home.Realm.Mend(home.Ash, mend.At);
@@ -188,7 +230,7 @@ public class DecayTests
         home.Realm.Mend(home.Ash, mend.At);
         var each = mend.Needs[0].Count;
         Assert.Equal((40 - each, 0, 41 - each, 9), (home.Ash.Journey.Pack[Tile.Wood], home.Ash.Journey.Pack[Tile.Stone], chest.Holds[Tile.Stone], chest.Holds[Tile.Gold]));
-        Assert.Equal(0, home.Built.Wear);
+        Assert.Equal((0, 0), (home.Built.Decay, home.Built.Stale));
     }
 
     [Fact]
@@ -209,14 +251,14 @@ public class DecayTests
         home.Stand(home.Ash, off: 12);
         Assert.Null(home.Ash.Journey.AtStone);
         home.Realm.Mend(home.Ash, at);
-        Assert.Equal((1, 20, 20), (home.Built.Wear, home.Ash.Journey.Pack[Tile.Wood], birch.Journey.Pack[Tile.Wood]));
+        Assert.Equal((1, 20, 20), (home.Built.Decay, home.Ash.Journey.Pack[Tile.Wood], birch.Journey.Pack[Tile.Wood]));
         home.Realm.TeamUp(home.Ash, "birch");
         home.Realm.TeamUp(birch, "ash");
         home.Told.Clear();
         home.Realm.Mend(birch, at with { X = at.X + 1 });
-        Assert.Equal(1, home.Built.Wear);
+        Assert.Equal(1, home.Built.Decay);
         home.Realm.Mend(birch, at);
-        Assert.Equal(0, home.Built.Wear);
+        Assert.Equal(0, home.Built.Decay);
         Assert.Equal([new Notice(NoticeKind.Mended, "birch")], home.Told);
     }
 
@@ -238,9 +280,9 @@ public class DecayTests
         pack.Add(Tile.Wood, 40);
         pack.Add(Tile.Stone, 40);
         home.Realm.Mend(home.Ash, Assert.Single(Mend.On(home.Land, home.Lands)).At);
-        Assert.Equal((1, 1), (pack[Tile.Brick], pack[Tile.Lamp]));
+        Assert.Equal((1, 1, 1, 1, 1), (pack[Tile.Brick], pack[Tile.Lamp], pack[Part.Button], pack[Part.Wire], pack[Part.BackWall]));
         Assert.Equal((Tile.Chest, Tile.Stone, Tile.Air), (Of(4, -1), Of(28, -4), Of(6, -2)));
-        Assert.Equal(Fitting.Of(Part.Button, hasWire: true, hasWall: true), home.Lands.At(home.Id, x + 5).FittingAt(row - 3));
+        Assert.True(home.Lands.At(home.Id, x + 5).FittingAt(row - 3).IsNothing);
         Assert.Equal(Whole, home.Count(Tile.Wood));
 
         Tile Of(int off, int down) => home.Lands.At(home.Id, x + off)[row + down];
@@ -303,6 +345,7 @@ public class DecayTests
 
         void Round()
         {
+            room.Stand(room.Ash, -100);
             room.Realm.DarknessKept = new DarknessState(new BlightState(95, 95), 1e-9);
             room.Realm.Step();
             Assert.True(room.Realm.HurtHeart(5, "ash"));
@@ -322,7 +365,7 @@ public class DecayTests
         for (var c = 0; c < 9; c++) for (var r = 0; r < 7; r++) home.Lands.Change(home.Id, x + c, floor - r, c is 0 or 8 || r is 0 or 6 ? Tile.Brick : Tile.Air);
         var before = home.Realm.Edits.In(home.Id).OrderBy(e => (e.X, e.Row)).ToArray();
         home.Round();
-        Assert.Equal([1, 3], home.Lands.BuildingsIn(home.Id).Select(b => b.Wear).Order());
+        Assert.Equal([1, 3], home.Lands.BuildingsIn(home.Id).Select(b => b.Decay).Order());
         Assert.Equal(before, home.Realm.Edits.In(home.Id).OrderBy(e => (e.X, e.Row)));
     }
 
@@ -356,7 +399,7 @@ public class DecayTests
             ash.Journey.Body.State = new BodyState(x + 0.5, ground, 0, 0, true, 1);
             ash.Journey.Pack.Add(Tile.Wood, 5000);
             ash.Journey.Pack.Add(Tile.Stone, 5000);
-            // Packed and unpacked, it is the same as it was, relics and all.
+            // Packed and unpacked, it is the same as it was, building states and all.
             var copy = new EditBook();
             Assert.True(copy.TryUnpack(Any.Middle, realm.Edits.Pack(Any.Middle)));
             Assert.Equal(realm.Edits.Pack(Any.Middle), copy.Pack(Any.Middle));
@@ -392,7 +435,7 @@ public class DecayTests
     }
 
     [Fact]
-    public void Changes_with_worn_squares_and_relics_in_them_are_refused_if_they_are_damaged()
+    public void Changes_with_building_state_in_them_are_refused_if_they_are_damaged()
     {
         var home = new Home();
         home.Round();
@@ -401,12 +444,13 @@ public class DecayTests
         var good = home.Packed;
         Assert.True(new EditBook().TryUnpack(home.Id, good));
         for (var n = 0; n < good.Length; n += 1 + n / 50) Assert.False(new EditBook().TryUnpack(home.Id, good[..n]));
-        // How far gone it is comes right after how many there are. Nothing that still stands is a relic, and nothing further gone is there at all.
-        var step = Array.FindIndex(good, 12 + 2 * 5 + 4, b => b == 2);
+        // The state follows the changes and fittings: decay, stale, then its squares and walls.
+        var at = 20 + 5 * home.Realm.Edits.In(home.Id).Count();
+        Assert.Equal((2, 2), (good[at], good[at + 1]));
         foreach (var wrong in new byte[] { 0, 1, 5 })
         {
             var bad = good.ToArray();
-            bad[step] = wrong;
+            bad[at] = wrong;
             Assert.False(new EditBook().TryUnpack(home.Id, bad));
         }
     }
