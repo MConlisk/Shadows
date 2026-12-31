@@ -35,8 +35,8 @@ public sealed class SiteBook
     /// <summary>Whether there are bandits in a hold who would come and raid somebody.</summary>
     public bool Stands(Site site) => site.IsHold && !HasFallen(site);
 
-    /// <summary>What keeps anyone from claiming a column, if there is such a thing.</summary>
-    internal Site? Bars(DimensionId id, int x) => At(id, x) is { } site && !HasFallen(site) ? site : null;
+    /// <summary>What keeps anyone from claiming a column at a row, if there is such a thing.</summary>
+    internal Site? Bars(DimensionId id, int x, int row) => At(id, x) is { } site && site.IsAtDepth(row) && !HasFallen(site) ? site : null;
 
     /// <summary>The holds nobody has beaten yet that are no more than a click away from somewhere. The nearest is first.</summary>
     public IEnumerable<Site> HoldsBeside(DimensionId id) => Sites.Beside(id).SelectMany(In).Where(Stands);

@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using Shadows.Core.Dimensions;
 using Shadows.Core.Generation;
 using Shadows.Core.Play;
 using Shadows.Core.Worlds;
@@ -18,7 +19,7 @@ internal sealed class PlayScreen : IScreen
     private const double FlyTime = 1.1;
     /// <summary>Lines of what was said and what happened that can still be read in the menu.</summary>
     private const int Remembered = 300;
-    /// <summary>Seconds that what they have in mind is shown once they have chosen it, fading at the end.</summary>
+    /// <summary>Seconds that what they have in mind is shown after it has been chosen, before it fades.</summary>
     private const double MindTime = 1.6;
 
     private readonly Shell _shell;
@@ -34,6 +35,14 @@ internal sealed class PlayScreen : IScreen
     private float _swingWay;
     private bool _begun, _hintedWeapon, _isNew, _isLeaving;
     private double _mindAt = double.NegativeInfinity;
+    /// <summary>When the ripple through shadow began, for as long as there is anything of it to be seen.</summary>
+    private double _warpAt = double.NegativeInfinity;
+    /// <summary>Whether all there was to see was one dimension, the last time they were looked at.</summary>
+    private bool _wasWhole;
+    /// <summary>The dimension that was last all there was to see.</summary>
+    private DimensionId _realized;
+    /// <summary>Where they stood a tick ago, so that being put somewhere else is not taken for a walk through shadow.</summary>
+    private double _lastX;
     private Trade? _talking;
     /// <summary>The vendor they are talking to, by the number of the visit.</summary>
     private int? _hailed;
@@ -161,9 +170,17 @@ internal sealed class PlayScreen : IScreen
     private PlayScreen Finish(Guest guest, Journey journey)
     {
         var mind = _controls.Dial;
+        var wasWalking = _controls.IsWalkingShadow || _controls.Card is not null || journey.CardInHand is not null;
         _want = _controls.Read(Stage.View, _draft is not null ? Busy.Typing : Panel is MenuPanel or { IsWhole: true } ? Busy.Away : _talking is not null ? Busy.Talking : Panel is DeckPanel or VendorPanel ? Busy.Flipping : Panel is not null || journey.Opened is not null ? Busy.Choosing : Busy.No, journey, guest.Belt);
-        if (_controls.Dial != mind || _want.Turning is not null) _mindAt = _time;
+        if (_controls.Dial != mind || _controls.IsWalkingShadow) _mindAt = _time;
         guest.Act(_want);
+        // A new dimension has fully come into view while walking through shadow. It shows what has changed, and shadow rests until another choice.
+        // The step is measured the short way round the ring, so one across the edge of the world still counts as walking.
+        var curtain = journey.Curtain;
+        if (curtain.IsWhole && !_wasWhole && wasWalking && journey.Here != _realized && Math.Abs(Land.Between(_lastX, journey.Body.X)) < 2) _warpAt = _time;
+        if (curtain.IsWhole) _realized = journey.Here;
+        _wasWhole = curtain.IsWhole;
+        _lastX = journey.Body.X;
         Notice(guest, journey);
         if (_isNew && !Stage.Creator.IsOpen) _lessons.Learn(_want, isInMenu: Panel is MenuPanel);
         if ((_messageLeft -= Journey.Tick) <= 0) _message = null;
@@ -196,7 +213,7 @@ internal sealed class PlayScreen : IScreen
             Vendor: Stage.VendorPanel.IsOpen || _talking is not null ? null : VendorNear(guest, journey)?.Id, HasNames: _shell.Profile.Shows[Shown.Names], HasKeys: _shell.Profile.Shows[Shown.Keys],
             Flights: [.. guest.Flights], Snares: guest.Snares, You: you));
         if (_isSnapping) Photograph(journey);
-        Stage.Show();
+        Stage.Show(_time - _warpAt);
         Stage.Scene.DrawTags(glass, pen, view);
 
         var card = journey.Deck[_controls.Card];
@@ -225,6 +242,10 @@ internal sealed class PlayScreen : IScreen
         _isNew = Home(guest) is null && guest.Quests is { Finished: 0, Taken.Count: 0 };
         _healthBefore = guest.Journey!.Health;
         _round = guest.Rounds.Now;
+        _wasWhole = guest.Journey.Curtain.IsWhole;
+        _realized = guest.Journey.Here;
+        _lastX = guest.Journey.Body.X;
+        _warpAt = double.NegativeInfinity;
         foreach (var panel in Stage.Panels) panel.Close();
         Stage.Pictures.Open(_sitting.CardsPath);
         Stage.DeckPanel.Show(0);

@@ -264,7 +264,7 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
         {
             var x = edge + way * past;
             if (people.Any(p => p.Here.ClicksTo(land.Dimension) <= Dimensions.Sight.Reach && Math.Abs(Land.Between(p.Body.X, x)) <= Curtain.Reach + 4)) continue;
-            if (claims.At(land.Dimension, x) is not null || lands.Sites.At(land.Dimension, x) is not null || lands.Town.Covers(land.Dimension, x)) return null;
+            if (claims.At(land.Dimension, x) is not null || lands.Sites.At(land.Dimension, x) is { IsUnder: false } || lands.Town.Covers(land.Dimension, x)) return null;
             if (lands.At(land.Dimension, x) is var column && column[column.Surface - 1] != Tile.Water) return x;
         }
         return null;

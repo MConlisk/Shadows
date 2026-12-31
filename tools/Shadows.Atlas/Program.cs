@@ -54,6 +54,8 @@ static (byte, byte, byte) Ink(Column c, int row) => c[row] switch
     Tile.Gold => (250, 206, 60),
     Tile.Crystal => (160, 96, 240),
     Tile.Water => (58, 112, 190),
+    Tile.Obsidian => (26, 22, 38),
+    Tile.Lava => (232, 92, 26),
     Tile.Trunk => c.TreeKind switch { Trees.Cactus => (60, 140, 70), Trees.Cap => (200, 90, 90), Trees.Crystal => (150, 220, 250), Trees.Willow => (90, 110, 50), Trees.Pine => (30, 80, 60), _ => (92, 62, 40) },
     _ => (255, 0, 255),
 };

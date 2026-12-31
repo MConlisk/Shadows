@@ -22,6 +22,8 @@ public sealed class Journey
     /// <summary>How far off a claim stone can be for what is on its land to be mended there, in squares to either side and up or down.</summary>
     private const int MendsAcross = 6, MendsUp = Building.Skirt;
     private const double LieStill = 3.5, Unhurt = 0.34, UnhurtByBeasts = 0.7, BeforeHealing = 6, HealingRate = 5;
+    /// <summary>Health a second that lava takes from whoever is in it. Armor is no help against fire.</summary>
+    public const double Scald = 12;
 
     private readonly Lands _lands;
     private readonly ClaimBook _claims;
@@ -30,8 +32,9 @@ public sealed class Journey
     private double _dug, _sinceHurt = BeforeHealing, _sinceSwing = 1, _swingTime = 1;
 
     /// <param name="chests">What is in every chest. A guest has none of it: they are told what is in the one they open.</param>
-    public Journey(string name, Lands lands, ClaimBook claims, DimensionId start, int x, ChestBook? chests = null)
-        : this(name, lands, claims, start, x + 0.5, StandingAt(lands, start, x), new Pack(), chests: chests) { }
+    /// <param name="feet">The row to stand on, if it is not the ground there: for scenes under the bottom fold.</param>
+    public Journey(string name, Lands lands, ClaimBook claims, DimensionId start, int x, ChestBook? chests = null, int? feet = null)
+        : this(name, lands, claims, start, x + 0.5, (double?)feet ?? StandingAt(lands, start, x), new Pack(), chests: chests) { }
 
     internal Journey(string name, Lands lands, ClaimBook claims, DimensionId start, double x, double feet, Pack pack, double? health = null, ChestBook? chests = null, Character? character = null)
     {
@@ -126,6 +129,7 @@ public sealed class Journey
             return;
         }
         if ((_sinceHurt += dt) > BeforeHealing) Health = Math.Min(Character.FullHealth, Health + HealingRate * dt);
+        InLava(dt);
         Dig(want.Dig, dt);
         if (want.Place is { } spot) TryPlace(spot, want.Holding, isApart: want.Down);
         if (Opened is { } chest && !IsStillOpen(chest)) Opened = null;
@@ -176,6 +180,14 @@ public sealed class Journey
         Body.Step(PassableAt, Machinery.BoxesNear(_lands, Here, Body.X), want.Walk, want.Run, want.Jump, dt, want.Down);
         CardInHand = Deck[want.Card];
         Curtain.Follow(Body.Column, want.Turning, CardInHand?.Dimension);
+    }
+
+    /// <summary>Lava burns whoever is in it. Nobody heals while it does, and armor is no help.</summary>
+    private void InLava(double dt)
+    {
+        if (TileAt(Body.Column, (int)Math.Floor(Body.Waist)) != Tile.Lava && TileAt(Body.Column, (int)Math.Floor(Body.Feet - 0.1)) != Tile.Lava) return;
+        (Health, _sinceHurt) = (Math.Max(0, Health - Scald * dt), 0);
+        if (Health <= 0) Fallen = LieStill;
     }
 
     /// <summary>What corrupted land does to whoever is on it. It has none of the force of a blow, but nobody heals while it goes on, and armor is no help.</summary>
@@ -333,7 +345,8 @@ public sealed class Journey
 
     private bool CanSet(Spot spot, Tile tile, bool isApart)
     {
-        if (!tile.IsPlaceable() || Has(tile) == 0 || (tile.IsSolid() && Body.Covers(spot)) || !TileAt(spot.X, spot.Row).IsOpen()) return false;
+        // A block can be set in lava as it can in water, so a lake of it can be bridged.
+        if (!tile.IsPlaceable() || Has(tile) == 0 || (tile.IsSolid() && Body.Covers(spot)) || TileAt(spot.X, spot.Row) is var at && !at.IsOpen() && at != Tile.Lava) return false;
         if (Machinery.IsInUse(_lands, Curtain.At(spot.X), spot)) return false;
         if (!isApart && JointAt(spot, tile) is not null) return true;
         // Nothing goes in front of a button or in the way of whatever runs on a track. Behind anything else there is only a wall.

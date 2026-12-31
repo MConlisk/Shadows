@@ -17,6 +17,12 @@ public enum SiteKind : byte
     Fortress,
     /// <summary>Bandits live here.</summary>
     Hold,
+    /// <summary>A keep of black glass raised in the bottom fold by whatever held the dark before anyone came.</summary>
+    DemonFortress,
+    /// <summary>The halls of the kingdom of chaos, under the bottom fold of the dimension where the darkness lives.</summary>
+    KingdomOfChaos,
+    /// <summary>Where the throne of darkness stands, in that same fold, in a lot of its own.</summary>
+    ThroneOfDarkness,
 }
 
 /// <summary>
@@ -58,8 +64,11 @@ public sealed class Site
 
     public bool IsHold => Kind == SiteKind.Hold;
 
-    /// <summary>It goes a long way down, and things have moved in.</summary>
-    public bool IsDeep => Kind is SiteKind.Mine or SiteKind.Fortress;
+    /// <summary>It was built under the bottom fold, in an island of obsidian, and the land above it is left as it was.</summary>
+    public bool IsUnder => Kind is SiteKind.DemonFortress or SiteKind.KingdomOfChaos or SiteKind.ThroneOfDarkness;
+
+    /// <summary>It goes a long way down, and things have moved in. So does every keep under the bottom fold.</summary>
+    public bool IsDeep => IsUnder || Kind is SiteKind.Mine or SiteKind.Fortress;
 
     /// <summary>The column in front of the way in.</summary>
     public int Door => Land.Around(First + _drawing.Value.Door);
@@ -86,19 +95,47 @@ public sealed class Site
 
     public bool IsNear(int x, int within) => Land.Around(x - First + within) < Wide + 2 * within;
 
+    /// <summary>The row of the top of what was built, and the row of the bottom.</summary>
+    public int Top => Level + _drawing.Value.Sketch.Top;
+    public int Bottom => Level + _drawing.Value.Sketch.Bottom;
+
+    /// <summary>Whether this stands at a row: a keep under the bottom fold only at its own depth, and anything else at every row.</summary>
+    public bool IsAtDepth(int row, int within = 0) => !IsUnder || row >= Top - within && row <= Bottom + within;
+
+    /// <summary>Whether somebody at a square is near it. A keep under the bottom fold is only near to somebody at its own depth.</summary>
+    public bool IsNear(int x, int row, int within) => IsNear(x, within) && IsAtDepth(row, within);
+
     /// <summary>What was put in a square when it was built, or null if that is still as the land made it.</summary>
     internal Tile? this[Spot at] => _drawing.Value.Sketch[Land.Around(at.X - First), at.Row - Level]?.Tile is { } tile ? Made(tile) : null;
 
     /// <summary>Whether a square is in one of its rooms.</summary>
     internal bool IsInside(Spot at) => Covers(at.X) && _drawing.Value.Sketch[Land.Around(at.X - First), at.Row - Level] is { IsRoom: true };
 
-    /// <summary>Where the ground is in a column that was levelled for it, or null for one that wasn't.</summary>
-    internal int? GroundAt(int x) => Land.Around(x - First) - _drawing.Value.Yard.First is >= 0 and var c && c < _ground.Value.Length ? _ground.Value[c] : null;
+    /// <summary>Where the ground is in a column that was levelled for it, or null for one that wasn't, or for one under the bottom fold.</summary>
+    internal int? GroundAt(int x) => IsUnder ? null : Within(x) is { } c ? _ground.Value[c] : null;
+
+    /// <summary>Which column of the levelled yard a column is, if it is in it.</summary>
+    private int? Within(int x)
+    {
+        var c = Land.Around(x - First) - _drawing.Value.Yard.First;
+        return c >= 0 && c < _drawing.Value.Yard.Wide ? c : null;
+    }
 
     /// <summary>Builds as much of it as there is in a freshly made column.</summary>
     internal void Lay(Column column)
     {
-        if (GroundAt(column.X) is { } ground)
+        if (IsUnder && Within(column.X) is { } at)
+        {
+            // Cut the top of the island level for the yard, and carry it down in rock so the keep stands in the island.
+            var ground = _ground.Value[at];
+            for (var row = ground - 1; row > 0 && column[row].IsSolid(); row--) column.Set(row, Tile.Air);
+            for (var row = ground - Headroom; row < ground; row++) column.Set(row, Tile.Air);
+            var bottom = Math.Max(ground, Level + _drawing.Value.Sketch.Bottom);
+            for (var row = ground; row <= bottom; row++)
+                if (row < ground + Footing || !column[row].IsSolid()) column.Set(row, row < ground + Footing ? Tile.Obsidian : Tile.Deepstone);
+            for (var row = bottom + 1; row < Column.Height - 6 && !column[row].IsSolid(); row++) column.Set(row, Tile.Deepstone);
+        }
+        else if (!IsUnder && GroundAt(column.X) is { } ground)
         {
             // The same as is on top of it here already.
             var (cover, earthy) = (Country.Of(column.Ground.Biome).Cover, Country.Of(column.Ground.Biome).Earthy);
@@ -157,6 +194,8 @@ public sealed class Sites(Land land)
     private const float Ruined = 0.16f;
     /// <summary>How likely there is to be a hold in a dimension, in most of shadow and in the parts of it that belong to bandits. How much of it does.</summary>
     private const float Few = 0.008f, Many = 0.32f, Lawless = 0.25f;
+    /// <summary>How likely there is to be a demon fortress in a lot of the bottom fold that has nothing else in it.</summary>
+    private const float Fortressed = 0.14f;
     /// <summary>Clicks from the town that no bandit comes any nearer than.</summary>
     public const int Peaceful = 4;
     private const int Remembered = 4096;
@@ -252,15 +291,119 @@ public sealed class Sites(Land land)
 
     private IEnumerable<Site> Find(DimensionId id)
     {
-        if (land.IsWild || IsRazed(id)) yield break;
-        var (far, hold) = (id.ClicksTo(Town.Dimension), HoldLotOf(id));
-        Survey? survey = null;
+        if (land.IsWild) yield break;
+        var taken = new HashSet<int>();
+        if (!IsRazed(id))
+        {
+            var (far, hold) = (id.ClicksTo(Town.Dimension), HoldLotOf(id));
+            Survey? survey = null;
+            for (var lot = 0; lot < Lots; lot++)
+            {
+                var dice = new Dice(land.Seed, id, lot);
+                if (lot != hold && !dice.Chance(Ruined)) continue;
+                var kind = lot == hold ? SiteKind.Hold : Which(dice.Next(100), far);
+                if (Settle(survey ??= land.Survey(id), kind, lot, dice) is { } site)
+                {
+                    taken.Add(LotOf(site));
+                    yield return site;
+                }
+            }
+        }
+        foreach (var site in FindDeep(id, taken)) yield return site;
+    }
+
+    private static int LotOf(Site site) => Land.Around(site.First) / Lot;
+
+    /// <summary>
+    /// The keeps under the bottom fold. Each has a lot of its own, with nothing above it, and the kingdom and its throne are
+    /// only in the dimension the heart of the darkness is in.
+    /// </summary>
+    private IEnumerable<Site> FindDeep(DimensionId id, HashSet<int> claimed)
+    {
+        var survey = land.Survey(id);
+        if (id == DimensionId.Bottom)
+        {
+            var dice = new Dice(land.Seed, id, 3 * Lots);
+            var start = dice.Next(Lots);
+            foreach (var kind in new[] { SiteKind.KingdomOfChaos, SiteKind.ThroneOfDarkness })
+            {
+                if (SettleDeep(survey, kind, start, claimed, Lots) is { } site)
+                {
+                    claimed.Add(LotOf(site));
+                    yield return site;
+                }
+            }
+        }
         for (var lot = 0; lot < Lots; lot++)
         {
-            var dice = new Dice(land.Seed, id, lot);
-            if (lot != hold && !dice.Chance(Ruined)) continue;
-            var kind = lot == hold ? SiteKind.Hold : Which(dice.Next(100), far);
-            if (Settle(survey ??= land.Survey(id), kind, lot, dice) is { } site) yield return site;
+            if (claimed.Contains(lot)) continue;
+            var dice = new Dice(land.Seed, id, 4 * Lots + lot);
+            if (!dice.Chance(id == DimensionId.Bottom ? Fortressed * 1.5f : Fortressed)) continue;
+            if (SettleDeep(survey, SiteKind.DemonFortress, lot, claimed, 1) is { } site)
+            {
+                claimed.Add(lot);
+                yield return site;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Looks for a long enough stretch of island in the bottom fold, level enough to build on. The kingdom and the throne try
+    /// every lot from the one chosen for them, and so there is always one; a demon fortress has only its own.
+    /// </summary>
+    private Site? SettleDeep(Survey survey, SiteKind kind, int fromLot, HashSet<int> taken, int lotsToTry)
+    {
+        var wide = Blueprints.WideOf(kind);
+        (int Steep, int First, int Level, int Lot)? best = null;
+        for (var n = 0; n < lotsToTry; n++)
+        {
+            var lot = (fromLot + n) % Lots;
+            if (taken.Contains(lot)) continue;
+            var place = new Dice(land.Seed, survey.Id, 5 * Lots + (int)kind * Lots + lot);
+            for (var t = 0; t < Tries; t++)
+            {
+                var first = lot * Lot + 4 + place.Next(Lot - wide - 8);
+                List<int> tops = [];
+                for (var c = 0; c < wide; c += 4)
+                {
+                    if (land.IslandTop(survey, first + Math.Min(c, wide - 1)) is not { } top) { tops.Clear(); break; }
+                    tops.Add(top);
+                }
+                if (tops.Count == 0) continue;
+                tops.Sort();
+                var steep = tops[^1] - tops[0];
+                var westEdge = land.IslandTop(survey, first - 1) ?? tops[tops.Count / 2];
+                var eastEdge = land.IslandTop(survey, first + wide) ?? tops[tops.Count / 2];
+                var level = (int)MathF.Round((westEdge + eastEdge) / 2f);
+                // The ground at each end meets the island in a slope that has to be climbed to get in.
+                if (steep > 60 || ApronStep(westEdge, eastEdge, level) > 3 || steep >= (best?.Steep ?? int.MaxValue)) continue;
+                best = (steep, first, level, lot);
+                if (steep <= 6) break;
+            }
+            if (best is { Steep: <= 6 }) break;
+        }
+        if (best is not var (_, west, ground, at)) return null;
+        Drawing Draw() => Blueprints.Of(kind, new Dice(land.Seed, survey.Id, 7 * Lots + (int)kind * Lots + at));
+        var dead = new Dice(land.Seed, survey.Id, 9 * Lots + (int)kind * Lots + at);
+        return new Site(kind, survey.Id, west, ground, Tile.Crystal, Draw, dead, x => land.IslandTop(survey, x) ?? ground);
+
+        // The biggest rise or fall between two columns at either end of the levelled yard.
+        static int ApronStep(int west, int east, int level)
+        {
+            var (most, previous) = (0, west);
+            for (var n = 0; n < Blueprints.Apron; n++)
+            {
+                var at = (int)MathF.Round(west + (level - west) * ((n + 1) / (Blueprints.Apron + 1f)));
+                (most, previous) = (Math.Max(most, Math.Abs(at - previous)), at);
+            }
+            most = Math.Max(most, Math.Abs(level - previous));
+            previous = east;
+            for (var n = 0; n < Blueprints.Apron; n++)
+            {
+                var at = (int)MathF.Round(east + (level - east) * ((n + 1) / (Blueprints.Apron + 1f)));
+                (most, previous) = (Math.Max(most, Math.Abs(at - previous)), at);
+            }
+            return Math.Max(most, Math.Abs(level - previous));
         }
     }
 

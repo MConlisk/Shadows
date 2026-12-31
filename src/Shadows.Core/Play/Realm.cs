@@ -231,7 +231,7 @@ public sealed class Realm
         _machinery = new Machinery(Lands, Claims, _engines);
         _missiles = new Missiles(Lands);
         _traps = new Traps(Lands, _missiles);
-        var fighters = new Fighters(Lands, Claims, _missiles, random);
+        var fighters = new Fighters(Lands, Claims, _missiles, random, Chests);
         _bandits = new Bandits(Lands, Claims, _herd, Chests, fighters, Sealed, random, Tell, Leave);
         _haunts = new Haunts(Lands, _herd, fighters, _missiles, random, Tell);
         _critters = new Critters(Lands, Claims, _herd, random);
@@ -277,6 +277,9 @@ public sealed class Realm
 
     /// <summary>Where someone new arrives: the town square, unless the realm says otherwise.</summary>
     public (DimensionId Id, int X)? Arrivals { get; init; }
+
+    /// <summary>The row to arrive at, when that is not the ground: for scenes under the bottom fold.</summary>
+    public int? ArrivalRow { get; init; }
 
     /// <summary>A claim stone that stands where people arrive and is nobody's yet. Whoever comes first has it, and begins beside it.</summary>
     public Spot? Homestead { get; init; }
@@ -353,7 +356,7 @@ public sealed class Realm
         else
         {
             var (id, x) = Arrivals ?? (Town.Dimension, Town.Middle);
-            journey = new Journey(clean, Lands, Claims, id, x, Chests);
+            journey = new Journey(clean, Lands, Claims, id, x, Chests, ArrivalRow);
             if (Homestead is { } stone && Claims.At(id, stone.X) is null && Claims.Place(clean, id, stone.X, stone.Row) == ClaimOutcome.Granted) journey.GoHome();
             foreach (var (item, count) in Gifts) journey.Gain(item, count);
             journey.Character.Learn(Schooling);
@@ -443,6 +446,7 @@ public sealed class Realm
         _herd.Step(_journeys, dt);
         _traps.Step(_journeys, dt);
         _missiles.Step(_journeys, dt);
+        foreach (var t in standing) _decay.Visit(t.Journey.Here, t.Journey.Body.X, t.Journey.Body.Feet);
         Spread(standing, dt);
         foreach (var t in standing)
             if (t.Journey.Fallen > 0) Fall(t);
@@ -926,8 +930,8 @@ public sealed class Realm
     }
 
     /// <summary>
-    /// The darkness has the town, or its heart is beaten. Whatever it had overtaken is a step further gone, and it draws back
-    /// to where it came from. If it was the town that fell, everyone falls with it, and the land is laid waste.
+    /// The darkness has the town, or its heart is beaten. Every building nobody came to is a step further gone, and it
+    /// draws back to where it came from. If it was the town that fell, everyone falls with it, and the land is laid waste.
     /// </summary>
     private void EndRound(Outcome how, string by = "")
     {

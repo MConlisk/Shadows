@@ -82,9 +82,9 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
 
     public void Step(IReadOnlyCollection<Journey> people, double dt)
     {
-        foreach (var beast in _all) Live(beast, people, dt);
         // Whoever has come out raiding is seen to by whoever sent them.
         _all.RemoveAll(b => b.Health <= 0 || b.Duty?.Raid is null && !people.Any(p => IsAbout(p, b.Dimension, b.Body.X)));
+        foreach (var beast in _all) Live(beast, people, dt);
         if ((_untilArrival -= dt) > 0) return;
         _untilArrival = BetweenArrivals;
         foreach (var person in people) if (person.Fallen <= 0) Arrive(person, people);
@@ -126,7 +126,7 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
         var column = lands.At(id, x);
         var depth = (int)person.Body.Feet - lands.At(person.Here, person.Body.Column).Surface;
         // Whatever has moved into a ruin has done so where it goes deep enough to be a cave.
-        if (lands.Sites.At(id, x) is { } site && !(site.IsDeep && depth >= Bestiary.Below)) return;
+        if (lands.Sites.At(id, x) is { } site && !(site.IsUnder && depth < Bestiary.Below) && !(site.IsDeep && depth >= Bestiary.Below)) return;
         var row = depth < Bestiary.Below ? column.Surface : FloorNear(column, (int)person.Body.Feet);
         if (row is null || column[row.Value - 1] == Tile.Water) return;
         var kinds = Bestiary.LivingIn(id, column.Ground.Biome, row.Value - column.Surface).ToArray();

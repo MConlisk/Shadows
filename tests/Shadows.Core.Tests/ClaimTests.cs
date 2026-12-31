@@ -182,6 +182,25 @@ public class ClaimTests
         Assert.True(Wooden());
     }
 
+    [Fact]
+    public void A_keep_under_the_bottom_fold_does_not_bar_or_hem_surface_claims_above_it()
+    {
+        var keep = Any.Under(SiteKind.DemonFortress, 1)[0];
+        var realm = Any.NewRealm(keep.Dimension, 0);
+        var claims = realm.Claims;
+        // A stone right above it at the surface is not barred by it, and can grow across its columns.
+        Assert.Equal(ClaimOutcome.Granted, claims.Place("ash", keep.Dimension, keep.Middle, 300));
+        claims.Grow("ash", 200);
+        var land = claims.StrongholdOf("ash")!;
+        Assert.Contains(Enumerable.Range(keep.First, keep.Wide), x => land.Covers(x));
+        // A stone just outside it at the surface is not hemmed by it either.
+        var other = Any.NewRealm(keep.Dimension, 0);
+        Assert.Equal(ClaimOutcome.Granted, other.Claims.Place("birch", keep.Dimension, Land.Around(keep.First - 2), 300));
+        // At its own depth it still bars claims.
+        Assert.True(claims.Remove("ash"));
+        Assert.Equal(ClaimOutcome.Ruined, claims.Place("ash", keep.Dimension, keep.Middle, keep.Level - 1));
+    }
+
     private static void Settle(Journey journey)
     {
         for (var n = 0; n < 60; n++) journey.Step(new Intent(), Tick);

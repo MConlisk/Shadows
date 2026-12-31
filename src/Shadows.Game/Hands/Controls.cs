@@ -34,9 +34,15 @@ internal sealed class Controls(Input input)
     /// <summary>The empty place that was last reached for, if it was one.</summary>
     private int _empty = Belt.UsualRow * Belt.Across;
     private Grip _before;
+    /// <summary>The dimension ahead when they chose what is in mind, so that one turn and no more is walked for it.</summary>
+    private DimensionId _chosenFrom;
+    /// <summary>Whether everything in sight was one dimension the last time they were looked at.</summary>
+    private bool _wasWhole;
 
-    /// <summary>What they have in mind, which changes as they walk for as long as they hold on to it.</summary>
+    /// <summary>What they have in mind, which turns once as they walk, until a new dimension is all they can see.</summary>
     public Dial Dial { get; private set; } = Dial.Grass;
+    /// <summary>They have chosen something in mind, and it has not yet fully come into view.</summary>
+    public bool IsWalkingShadow { get; private set; }
     /// <summary>Which row of the belt the keys reach just now.</summary>
     public int Row { get; private set; } = Belt.UsualRow;
     public Grip Held { get; private set; }
@@ -45,11 +51,21 @@ internal sealed class Controls(Input input)
     public Spot? Aim { get; private set; }
 
     /// <summary>Holds up a card, or with none, puts away whichever is.</summary>
-    public void HoldUp(int? card) => Card = card;
+    public void HoldUp(int? card)
+    {
+        Card = card;
+        // A card is another way through shadow, so what was in mind is let go.
+        if (card is not null) IsWalkingShadow = false;
+    }
 
     public Intent Read(View view, Busy busy, Journey journey, Belt belt)
     {
         Keep(journey, belt);
+        var whole = journey.Curtain.IsWhole;
+        // Shadow lets go of a choice once its notch has turned and the new dimension fills the view, or when they fall.
+        // A newer choice made while the last one is still coming into view is kept, and walks its own notch.
+        if (journey.Fallen > 0 || (IsWalkingShadow && whole && !_wasWhole && journey.Curtain.Heading != _chosenFrom)) IsWalkingShadow = false;
+        _wasWhole = whole;
         // A hand comes free of a card as soon as it is wanted for anything else.
         if (journey.Fallen > 0 || journey.Deck[Card] is null || (busy is Busy.No && input.Tapped(Keys.R))) Card = null;
         Row = Belt.UsualRow;
@@ -58,8 +74,8 @@ internal sealed class Controls(Input input)
         Row = input.Row;
         if (busy != Busy.Flipping)
         {
-            if (input.Tapped(Keys.Q)) Dial = Next(-1);
-            if (input.Tapped(Keys.E)) Dial = Next(1);
+            if (input.Tapped(Keys.Q)) Choose(Next(-1), journey);
+            if (input.Tapped(Keys.E)) Choose(Next(1), journey);
             if (busy is Busy.No && input.TappedPlace is { } place) Reach(belt, place);
             if (input.Tapped(Keys.X)) Hold(NextWeapon(journey));
             if (input.Tapped(Keys.C)) Hold(Held.Item == Tile.ClaimStone && Card is null ? _before : Grip.On(Tile.ClaimStone));
@@ -71,13 +87,15 @@ internal sealed class Controls(Input input)
         var arrows = busy is not (Busy.Choosing or Busy.Flipping);
         // Wire goes on with the left button and off with the right. Everything else is the other way about.
         var isWiring = Held.Item == Item.Cutter;
+        // One notch of what is in mind is walked for each choice, and then shadow leaves the walker be as the world catches up.
+        var isTurning = IsWalkingShadow && journey.Curtain.Heading == _chosenFrom;
         return new Intent
         {
             Walk = (input.Down(Keys.D) || (arrows && input.Down(Keys.Right)) ? 1 : 0) - (input.Down(Keys.A) || (arrows && input.Down(Keys.Left)) ? 1 : 0),
             Run = input.Down(Keys.LeftShift, Keys.RightShift) && arrows,
             Jump = input.Down(Keys.Space, Keys.W) || (arrows && input.Down(Keys.Up)),
             Down = input.Down(Keys.S) || (arrows && input.Down(Keys.Down)),
-            Turning = input.Down(Keys.R) ? Dial : null,
+            Turning = isTurning ? Dial : null,
             Dig = (isWiring ? input.Right : input.Left) && !Held.Fights ? Aim : null,
             Strike = input.Left && Held.Fights ? Aim : null,
             // You lay a row of squares by holding the button, but set the claim stone down once.
@@ -148,6 +166,15 @@ internal sealed class Controls(Input input)
         if (grip == Held) return;
         if (!Held.Fights && Held.Item != Tile.ClaimStone) _before = Held;
         Held = grip;
+    }
+
+    /// <summary>Takes something in mind. It turns once as they walk, and then shadow leaves them be until they choose again.</summary>
+    private void Choose(Dial dial, Journey journey)
+    {
+        Dial = dial;
+        if (Card is not null || journey.Fallen > 0) return;
+        IsWalkingShadow = true;
+        _chosenFrom = journey.Curtain.Heading;
     }
 
     private Dial Next(int way) => (Dial)(((int)Dial + way + DimensionId.Dials) % DimensionId.Dials);

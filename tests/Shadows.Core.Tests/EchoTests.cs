@@ -203,6 +203,113 @@ public class EchoTests(ITestOutputHelper output)
         Assert.False(lands.At(Any.Middle, x + 10).IsIndoors(floor - 14));
     }
 
+    /// <summary>The state is one thing: decay at home is the same ladder as an echo that many clicks further away.</summary>
+    [Fact]
+    public void Decay_at_home_and_echoes_use_the_same_decay_plus_distance()
+    {
+        var realm = Any.NewRealm();
+        var lands = realm.Lands;
+        var x = House.LevelGround(lands, Any.Middle);
+        var floor = House.Build(lands, Any.Middle, x);
+        var whole = House.Squares().Count(s => s.Tile == Tile.Wood);
+        var ash = Any.Enter(realm, "ash");
+        var next = Any.Middle.Turn(Dial.Grass, 1);
+        Assert.Equal(whole, LookAt(lands, next, x, floor).Wood);
+
+        Round();
+        var built = Assert.Single(lands.BuildingsIn(Any.Middle));
+        Assert.Equal((1, 1), (built.Decay, built.Stale));
+        Assert.InRange(LookAt(lands, next, x, floor).Wood, 1, whole - 1);
+
+        Round();
+        Assert.Equal((2, 2), (built.Decay, built.Stale));
+        var beside = LookAt(lands, next, x, floor);
+        Assert.Equal(0, beside.Wood);
+        Assert.True(beside.Roomy > 0);
+        var further = LookAt(lands, Any.Middle.Turn(Dial.Grass, 2), x, floor);
+        Assert.Equal((0, 0), (further.Wood, further.Roomy));
+        Assert.True(further.Rise > 1.5);
+
+        void Round()
+        {
+            realm.DarknessKept = new DarknessState(new BlightState(0, 0), 1e-9);
+            realm.Step();
+            Assert.True(realm.HurtHeart(5, "ash"));
+        }
+    }
+
+    [Fact]
+    public void A_keep_under_the_bottom_fold_does_not_hide_echoes_at_the_surface_above_it()
+    {
+        var keep = Any.Under(SiteKind.DemonFortress, 1)[0];
+        var realm = Any.NewRealm(keep.Dimension, 0);
+        var lands = realm.Lands;
+        var next = keep.Dimension.Turn(Dial.Grass, 1);
+        var floor = lands.At(next, keep.Middle).Surface;
+        for (var c = -3; c <= 3; c++)
+            for (var up = 1; up <= 4; up++) lands.Change(next, keep.Middle + c, floor - up, Tile.Wood);
+        Assert.Contains(Enumerable.Range(keep.Middle - 10, 21), c => lands.At(keep.Dimension, c).Raw.Contains(Tile.Wood));
+    }
+
+    /// <summary>An edit at home reaches every echo at once, while the building is fresh and while it is decayed.</summary>
+    [Fact]
+    public void Editing_a_building_at_home_updates_every_echo_fresh_and_decayed()
+    {
+        var realm = Any.NewRealm();
+        var lands = realm.Lands;
+        var home = Any.Middle;
+        var x = House.LevelGround(lands, home);
+        var floor = House.Build(lands, home, x);
+        var ash = Any.Enter(realm, "ash");
+        ash.Journey.Curtain.Jump(home, x - 30);
+        ash.Journey.Body.State = new BodyState(x - 29.5, lands.At(home, x - 30).Surface, 0, 0, true, 1);
+
+        DimensionId Away(int clicks) => home.Turn(Dial.Grass, clicks);
+        Tile[][] Shot(int clicks) => [.. Enumerable.Range(x - 28, House.Wide + 56).Select(c => lands.At(Away(clicks), c).Raw.Slice(floor - 28, 40).ToArray())];
+        static int Changes(Tile[][] before, Tile[][] after) => Enumerable.Range(0, before.Length).Sum(c => Enumerable.Range(0, before[c].Length).Count(r => before[c][r] != after[c][r]));
+
+        var fresh = Enumerable.Range(0, 6).Select(Shot).ToArray();
+        // Add a stone tower with glass and a brick cap, right of the roof.
+        for (var r = 0; r < 5; r++)
+            for (var c = 15; c <= 16; c++)
+                lands.Change(home, x + c, floor - 10 - r, r == 2 ? Tile.Glass : Tile.Stone);
+        for (var c = 14; c <= 17; c++) lands.Change(home, x + c, floor - 15, Tile.Brick);
+        var built = Enumerable.Range(0, 6).Select(Shot).ToArray();
+        foreach (var clicks in Enumerable.Range(0, 5))
+            Assert.True(Changes(fresh[clicks], built[clicks]) > 0, $"fresh echo {clicks} did not change");
+        Assert.Equal(0, Changes(fresh[5], built[5]));
+        // The nearest echo is the same building, so it has the same new bricks.
+        Assert.Equal(4, Enumerable.Range(x - 28, House.Wide + 56).Sum(c => Enumerable.Range(floor - 28, 40).Count(r => lands.At(Away(1), c)[r] == Tile.Brick)));
+
+        // One unvisited cycle leaves it worn at home, and every echo a step further down.
+        Round();
+        var worn = Assert.Single(lands.BuildingsIn(home));
+        Assert.Equal((1, 1), (worn.Decay, worn.Stale));
+        var decayed = Enumerable.Range(0, 6).Select(Shot).ToArray();
+        var corner = worn.Corner;
+        // Add a brick spire above the corner while it is decayed.
+        lands.Change(home, corner.X + 1, corner.Row - 1, Tile.Brick);
+        lands.Change(home, corner.X + 2, corner.Row - 1, Tile.Brick);
+        lands.Change(home, corner.X + 1, corner.Row - 2, Tile.Brick);
+        var edited = Assert.Single(lands.BuildingsIn(home));
+        Assert.NotEqual(corner, edited.Corner);
+        Assert.Equal((1, 1), (edited.Decay, edited.Stale));
+        Assert.Single(realm.Edits.StatesIn(home));
+        var rebuilt = Enumerable.Range(0, 6).Select(Shot).ToArray();
+        foreach (var clicks in Enumerable.Range(0, 4))
+            Assert.True(Changes(decayed[clicks], rebuilt[clicks]) > 0, $"decayed echo {clicks} did not change");
+        Assert.Equal(0, Changes(decayed[4], rebuilt[4]));
+        Assert.Equal(0, Changes(decayed[5], rebuilt[5]));
+
+        void Round()
+        {
+            realm.DarknessKept = new DarknessState(new BlightState(Blight.Most - 1, Blight.Most - 1), 1e-9);
+            realm.Step();
+            Assert.True(realm.HurtHeart(5, "ash"));
+            realm.DarknessKept = new DarknessState(new BlightState(0, 0), 1);
+        }
+    }
+
     [Fact]
     public void Whatever_shape_is_built_nothing_breaks() =>
         Gen.Select(Any.Id, Gen.Int[0, 100_000]).Sample((id, seed) =>

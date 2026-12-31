@@ -241,8 +241,9 @@ public sealed class Lands
         var site = Sites.At(id, x);
         if (Town.Covers(id, x)) Town.Lay(column);
         else site?.Lay(column);
+        var surfaceSite = site is { IsUnder: false } ? site : null;
         if (isTurned) foreach (ref var tile in column.Raw) if (tile.IsOre()) tile = Tile.Umbrite;
-        if (site is null && _claims.At(id, x) is null)
+        if (surfaceSite is null && _claims.At(id, x) is null)
         {
             // The furthest first, so that where two echoes meet the nearer one covers the other.
             var built = _edits.TouchedNear(x, Building.Skirt);
@@ -251,15 +252,21 @@ public sealed class Lands
                 .Select(from => (From: from, Clicks: from.ClicksTo(id))).Where(s => s.Clicks is > 0 and <= EchoReach)
                 .OrderByDescending(s => s.Clicks).ThenBy(s => s.From.Code);
             foreach (var (from, clicks) in sources)
-                foreach (var building in BuildingsIn(from)) building.Echo(column, clicks + building.Wear, GroundAt);
+                foreach (var building in BuildingsIn(from)) building.Show(column, clicks, GroundAt);
         }
         var own = BuildingsIn(id);
-        // What has worn down is where it always was, whoever's land that is.
-        if (site is null && !Town.Covers(id, x)) foreach (var building in own) if (building.Relic is not null) building.Echo(column, building.Wear, GroundAt);
+        // What has fallen is where it always was, whoever's land that is. Home is distance 0, so it shows at its decay.
+        if (surfaceSite is null && !Town.Covers(id, x)) foreach (var building in own) if (building.IsFallen) building.Show(column, 0, GroundAt);
         // Someone may have dug here before the town was thought of.
         if (!Town.Covers(id, x)) _edits.Restore(column);
-        // The town says for itself which of it are rooms.
-        if (!Town.Covers(id, x)) foreach (var building in own) if (building.Relic is null) building.Shelter(column);
+        // A building that still stands stays real. Its wear and shelter are shown over what was placed.
+        if (!Town.Covers(id, x))
+            foreach (var building in own)
+                if (!building.IsFallen)
+                {
+                    building.Show(column, 0, GroundAt);
+                    building.Shelter(column);
+                }
         foreach (var machine in Machines.In(id)) if (machine.IsShown) Lay(machine, column);
         return column;
     }
@@ -292,8 +299,25 @@ public sealed class Lands
     {
         if (_buildings.TryGetValue(id, out var known)) return known;
         var standing = Building.FindAll(id == Town.Dimension ? _edits.In(id).Concat(Town.Squares) : _edits.In(id), id, GroundAt);
-        if (_edits.HasWorn(id)) foreach (var building in standing) building.Wear = building.Placed.Any(p => _edits.IsWorn(id, p.At.X, p.At.Row)) ? 1 : 0;
-        return _buildings[id] = [.. standing, .. _edits.RelicsIn(id).Select(r => r.Shape ??= Building.Of(r, id, GroundAt))];
+        var states = _edits.StatesIn(id);
+        var loose = states.Where(s => s.Decay == BuildingState.First).ToList();
+        foreach (var building in standing)
+        {
+            if (loose.Count == 0) break;
+            // An edit can change its tiles and move its corner, so match by where the state was and the building now stands.
+            var state = loose
+                .Select(s => (State: s, Shared: s.Shape.Squares.Count(p => building.Holds(p.At))))
+                .Where(m => m.Shared > 0)
+                .OrderByDescending(m => m.Shared)
+                .Select(m => m.State)
+                .FirstOrDefault();
+            if (state is null) continue;
+            loose.Remove(state);
+            building.Attach(state);
+        }
+        // A state whose building has been dug away has nothing left to mend or to echo.
+        foreach (var orphan in loose) _edits.RemoveState(id, orphan);
+        return _buildings[id] = [.. standing, .. states.Where(s => s.Decay >= 2).Select(s => s.Geometry ??= Building.Of(s, id, GroundAt))];
     }
 
     /// <summary>What is in a square of a ruin, without the work of making the column it is in. No echo gets into one, so it is as it was built or as somebody left it.</summary>

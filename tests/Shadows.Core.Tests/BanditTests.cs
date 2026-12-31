@@ -54,7 +54,7 @@ public class BanditTests(ITestOutputHelper output)
 
         static bool IsLevel(Lands lands, DimensionId id, int west)
         {
-            if (lands.Sites.In(id).Any(s => s.IsNear(west + 40, 150)) || lands.Town.IsNear(west + 40, 300)) return false;
+            if (lands.Sites.In(id).Any(s => !s.IsUnder && s.IsNear(west + 40, 150)) || lands.Town.IsNear(west + 40, 300)) return false;
             var rows = Enumerable.Range(west - 20, 120).Where(x => x % 5 == 0).Select(x => lands.At(id, x)).ToArray();
             return rows.Max(c => c.Surface) - rows.Min(c => c.Surface) <= 12 && rows.All(c => c[c.Surface - 1] != Tile.Water);
         }

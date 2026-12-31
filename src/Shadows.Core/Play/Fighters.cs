@@ -8,7 +8,7 @@ namespace Shadows.Core.Play;
 /// How anyone on two legs who isn't a player gets about and fights: up and down ladders, over what is in the way or through it, and
 /// with a sword or a bow. What they do it for is up to whoever sent them (<see cref="Bandits"/>, <see cref="Haunts"/>).
 /// </summary>
-internal sealed class Fighters(Lands lands, ClaimBook claims, Missiles missiles, Random random)
+internal sealed class Fighters(Lands lands, ClaimBook claims, Missiles missiles, Random random, ChestBook chests)
 {
     private const double ArrowSpeed = 30, BetweenArrows = 1.7;
     private const double Reach = 3.4, BetweenBlows = 0.85, Winds = 0.18;
@@ -130,6 +130,12 @@ internal sealed class Fighters(Lands lands, ClaimBook claims, Missiles missiles,
         var takes = lands.At(one.Dimension, wall.X)[wall.Row].DigTime() is { } time ? time * ClaimBook.SiegeSlowness / (one.IsCorrupted ? 1.5 : 1) : double.PositiveInfinity;
         if ((duty.Broken += dt) < takes) return;
         duty.Breaking = null;
+        var tile = lands.At(one.Dimension, wall.X)[wall.Row];
+        if (tile.IsChest())
+        {
+            duty.Loot.AddRange(chests.Break(one.Dimension, wall.X, wall.Row, tile));
+            if (tile.OtherHalf() is { } off && lands.At(one.Dimension, wall.X + off)[wall.Row].OtherHalf() == -off) lands.Change(one.Dimension, wall.X + off, wall.Row, Tile.Chest);
+        }
         lands.Change(one.Dimension, wall.X, wall.Row, Tile.Air);
     }
 

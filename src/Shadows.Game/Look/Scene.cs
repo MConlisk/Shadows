@@ -368,7 +368,7 @@ internal sealed class Scene : IDisposable
             if (!tile.IsSolid() || tile is Tile.Door or Tile.Glass or Tile.Platform)
             {
                 if (column.IsIndoors(row) || column.FittingAt(row).HasWall) DrawWall(view, before, column, after, x, row);
-                else if (depth >= 0 && tile != Tile.Water) Lay(view, _art.Back(x, row), x, row, Color.Lerp(cave, abyss, Math.Clamp(depth / 60f, 0, 1)));
+                else if (depth >= 0 && tile != Tile.Water && tile != Tile.Lava) Lay(view, _art.Back(x, row), x, row, Color.Lerp(cave, abyss, Math.Clamp(depth / 60f, 0, 1)));
             }
             // The edge of it doesn't fill its square, and it isn't the sky that is behind that.
             else if (isUnder) Lay(view, _art.Back(x, row), x, row, Color.Lerp(cave, abyss, Math.Clamp(depth / 60f, 0, 1)));
@@ -413,7 +413,7 @@ internal sealed class Scene : IDisposable
         DrawSprig();
 
         // Whether ground is as it grew, so that it is drawn as one piece and not in blocks.
-        bool IsGround(Tile tile) => tile.IsSolid() && tile is Tile.Turf or Tile.Dirt or Tile.Stone or Tile.Deepstone or Tile.Bedrock || tile.IsLoose() || tile.IsOre();
+        bool IsGround(Tile tile) => tile.IsSolid() && tile is Tile.Turf or Tile.Dirt or Tile.Stone or Tile.Deepstone or Tile.Bedrock or Tile.Obsidian || tile.IsLoose() || tile.IsOre();
 
         Column Of(int off) => off < 0 ? before : off > 0 ? after : column;
 
@@ -687,7 +687,7 @@ internal sealed class Scene : IDisposable
         new((float)Math.Floor(x * U * View.Fine) / View.Fine - view.Corner.X, (float)Math.Round(feet * U * View.Fine) / View.Fine - view.Corner.Y);
 
     /// <summary>Whether a column is part of a ruin that the corruption has, or of a hold. All of that is black, whichever pieces of the land are.</summary>
-    private static bool HasSiteGone(Journey journey, Lands lands, int x) => lands.Sites.At(journey.Curtain.At(x), x) is { } site && lands.HasGone(site);
+    private static bool HasSiteGone(Journey journey, Lands lands, int x) => lands.Sites.At(journey.Curtain.At(x), x) is { } site && site.IsAtDepth((int)journey.Body.Feet, 90) && lands.HasGone(site);
 
     /// <summary>Vendors wait where they are, and look round now and then.</summary>
     private void DrawVendor(Sighting who, VendorKind trade, float clarity, View view, double time) =>

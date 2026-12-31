@@ -65,7 +65,7 @@ internal sealed class Critters(Lands lands, ClaimBook claims, Herd herd, Random 
         if (site is { IsDeep: false } && isBelow) return;
         if ((isBelow ? Herd.FloorNear(column, (int)person.Body.Feet) : column.Surface) is not { } row || Herd.IsSeen(people, id, x, row)) return;
         // Nothing gets in where there is a roof on. Over the top of it, though, is anybody's.
-        var kinds = Bestiary.SmallOnes(isBelow, isWet: column[row - 1] == Tile.Water || site is not null && !isBelow);
+        var kinds = Bestiary.SmallOnes(isBelow, isWet: column[row - 1] == Tile.Water || site is { IsUnder: false } && !isBelow);
         // Whichever there are fewest of, so that wherever anybody goes there are some of each.
         var kind = kinds.MinBy(k => 10 * near.Count(b => b.Dimension == id && b.Kind == k) + random.Next(10));
         Add(kind, id, x + 0.5, row - (Bestiary.Of(kind).Flies ? isBelow ? 1 : 5 : 0), isCorrupted);

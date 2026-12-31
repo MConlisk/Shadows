@@ -25,7 +25,7 @@ internal static class House
     public static int LevelGround(Lands lands, DimensionId id, int from = 20) =>
         Enumerable.Range(from, 3000).First(x =>
         {
-            if (lands.Sites.In(id).Any(s => s.IsNear(x, 60))) return false;
+            if (lands.Sites.In(id).Any(s => !s.IsUnder && s.IsNear(x, 60))) return false;
             var rows = Enumerable.Range(x - 6, Wide + 12).Select(c => lands.At(id, c)).ToArray();
             return rows.Max(c => c.Surface) - rows.Min(c => c.Surface) <= 2 && rows.All(c => c[c.Surface].IsSolid() && c[c.Surface - 1] != Tile.Water);
         });
