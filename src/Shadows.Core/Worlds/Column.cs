@@ -10,8 +10,8 @@ namespace Shadows.Core.Worlds;
 /// </summary>
 public sealed class Column(DimensionId dimension, int x)
 {
-    /// <summary>Squares from sky to bedrock. Row 0 is the top.</summary>
-    public const int Height = 1024;
+    /// <summary>Squares from sky to bedrock. Row 0 is the top. There are three folds of a thousand and twenty-four rows.</summary>
+    public const int Height = Folds.Count * Folds.Height;
 
     private readonly Tile[] _tiles = new Tile[Height];
     // Most columns have neither, so most columns don't pay for them.
@@ -30,6 +30,11 @@ public sealed class Column(DimensionId dimension, int x)
 
     /// <summary>What kind of country it is part of.</summary>
     public Ground Ground { get; internal set; }
+
+    /// <summary>Which kind of under-country the first fold has in this column.</summary>
+    public DeepBiome Deep0 { get; internal set; }
+    /// <summary>Which kind of under-country the second fold has in this column. The bottom fold is always lava.</summary>
+    public DeepBiome Deep1 { get; internal set; }
 
     /// <summary>Which of the <see cref="Trees"/> grows here, if one does.</summary>
     public byte TreeKind { get; internal set; }
@@ -68,7 +73,10 @@ public sealed class Column(DimensionId dimension, int x)
     /// <summary>The corruption has had what somebody put here. It still stands, but it won't a second time.</summary>
     public bool IsWorn(int row) => _worn is not null && row is >= 0 and < Height && _worn[row];
 
-    internal void SetWorn(int row) => (_worn ??= new BitArray(Height))[row] = true;
+    internal void SetWorn(int row)
+    {
+        if (row is >= 0 and < Height) (_worn ??= new BitArray(Height))[row] = true;
+    }
 
     /// <summary>Puts down something real.</summary>
     internal void Set(int row, Tile tile)
@@ -117,7 +125,7 @@ public sealed class Column(DimensionId dimension, int x)
     /// <summary>A column that can be changed without changing this one.</summary>
     internal Column Copy()
     {
-        var copy = new Column(Dimension, X) { Surface = Surface, TreeKind = TreeKind, Ground = Ground };
+        var copy = new Column(Dimension, X) { Surface = Surface, TreeKind = TreeKind, Ground = Ground, Deep0 = Deep0, Deep1 = Deep1 };
         _tiles.CopyTo(copy._tiles, 0);
         return copy;
     }

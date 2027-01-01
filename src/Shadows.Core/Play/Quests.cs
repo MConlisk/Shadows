@@ -25,6 +25,11 @@ public sealed class QuestLog
     public const int OffersEach = 3;
 
     private readonly List<(Quest Quest, int Slain)> _taken = [];
+    private ulong _offerWorld;
+    private string? _offerPlayer;
+    private Trade _offerFrom;
+    private int _offerFinished = -1;
+    private IReadOnlyList<Quest>? _offers;
 
     public IReadOnlyList<(Quest Quest, int Slain)> Taken => _taken;
 
@@ -43,7 +48,14 @@ public sealed class QuestLog
     /// </summary>
     public IReadOnlyList<Quest> Offers(ulong world, string player, Trade from)
     {
-        if (from == Trade.Lore) return [];
+        // The screen asks again every frame while somebody talks, and the answer only changes when a quest is handed in.
+        if (_offers is not null && _offerFinished == Finished && _offerFrom == from && _offerWorld == world && _offerPlayer == player) return _offers;
+        if (from is Trade.Lore or Trade.Insurance)
+        {
+            _offers = [];
+            (_offerWorld, _offerPlayer, _offerFrom, _offerFinished) = (world, player, from, Finished);
+            return _offers;
+        }
         var seed = unchecked(14695981039346656037UL ^ world * 0x9E3779B97F4A7C15UL);
         foreach (var letter in player) seed = unchecked((seed ^ letter) * 1099511628211UL);
         int Roll(int slot, int what, int sides) => (int)(Noise.Hash(seed, Finished, (int)from * 16 + slot, what) % (uint)sides);
@@ -67,7 +79,9 @@ public sealed class QuestLog
                 offers.Add(new Quest(null, tile, few + few * Math.Min(tier, 12) / 6 + Roll(slot, 3, 3), 0, Math.Min(10, 3 + n / 2 + tier / 4), 2 + tier / 3));
             }
         }
-        return offers;
+        _offers = offers;
+        (_offerWorld, _offerPlayer, _offerFrom, _offerFinished) = (world, player, from, Finished);
+        return _offers;
     }
 
     internal bool TryTake(Quest quest)

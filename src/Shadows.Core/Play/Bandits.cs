@@ -264,7 +264,7 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
         {
             var x = edge + way * past;
             if (people.Any(p => p.Here.ClicksTo(land.Dimension) <= Dimensions.Sight.Reach && Math.Abs(Land.Between(p.Body.X, x)) <= Curtain.Reach + 4)) continue;
-            if (claims.At(land.Dimension, x) is not null || lands.Sites.At(land.Dimension, x) is not null || lands.Town.Covers(land.Dimension, x)) return null;
+            if (claims.At(land.Dimension, x) is not null || lands.Sites.At(land.Dimension, x) is { IsUnder: false } || lands.Town.Covers(land.Dimension, x)) return null;
             if (lands.At(land.Dimension, x) is var column && column[column.Surface - 1] != Tile.Water) return x;
         }
         return null;
@@ -342,7 +342,16 @@ internal sealed class Bandits(Lands lands, ClaimBook claims, Herd herd, ChestBoo
         var (body, duty) = (bandit.Body, bandit.Duty!);
         duty.Reload -= dt;
         bandit.SinceSwing += dt;
-        var prey = people.Where(p => herd.IsFair(p, bandit.Dimension) && Math.Abs(Land.Between(body.X, p.Body.X)) < Sees && Math.Abs(p.Body.Feet - body.Feet) < SeesTall && IsTheirs(p)).MinBy(p => Math.Abs(Land.Between(body.X, p.Body.X)));
+        Journey? prey = null;
+        var closest = double.MaxValue;
+        foreach (var p in people)
+        {
+            if (!herd.IsFair(p, bandit.Dimension)) continue;
+            var apart = Math.Abs(Land.Between(body.X, p.Body.X));
+            if (apart >= Sees || Math.Abs(p.Body.Feet - body.Feet) >= SeesTall || !IsTheirs(p) || apart >= closest) continue;
+            closest = apart;
+            prey = p;
+        }
         Fighters.Connect(bandit, duty, prey, dt);
 
         if (duty.IsLeaving && duty.Raid is { } raid)

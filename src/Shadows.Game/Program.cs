@@ -15,7 +15,7 @@ using Shadows.Net;
 //   --visit <code> [column]            any dimension, with plenty to build with; nothing is kept
 //   --yard                             a house full of buildings that move, and parts to make more; nothing is kept
 //   --darkness                         beside the heart of the darkness, armed to fight it; nothing is kept
-//   --ruin <kind>                      outside a fountain, shrine, watchtower, mine, fortress or hold, armed; nothing is kept
+//   --ruin <kind>                      outside a ruin or hold, or in the bottom fold a deep keep, armed; nothing is kept
 //   --raided                           at home, just before bandits come; nothing is kept
 //   --worn <rounds>                    at home, in what that many rounds of the darkness have left of it; nothing is kept
 //   --corrupted                        with --ruin or --raided: the darkness has got to it first. With --worn: it is about to take the town

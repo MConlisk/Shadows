@@ -9,13 +9,28 @@ namespace Shadows.Core.Tests;
 /// <summary>What the corruption does to a ruin once it has it, and to the ore in the ground.</summary>
 public class HauntTests(ITestOutputHelper output)
 {
-    private static readonly Site[] Ruins =
-        [.. Enum.GetValues<SiteKind>().Where(k => k != SiteKind.Hold).SelectMany(kind => Enumerable.Range(0, 2).Select(n => new Sites(Any.Land).Somewhere(Town.Dimension, 8, 20, s => s.Kind == kind, 40 + n))).OfType<Site>().DistinctBy(s => s.Key)];
+    private static readonly Site[] Ruins = Gather();
+
+    private static Site[] Gather()
+    {
+        var sites = new Sites(Any.Land);
+        var found = new List<Site>();
+        foreach (var kind in Enum.GetValues<SiteKind>().Where(k => k != SiteKind.Hold))
+        {
+            if (kind is SiteKind.DemonFortress or SiteKind.KingdomOfChaos or SiteKind.ThroneOfDarkness)
+            {
+                found.AddRange(Any.Under(kind, 1, (int)kind));
+                continue;
+            }
+            found.AddRange(Enumerable.Range(0, 2).Select(n => sites.Somewhere(Town.Dimension, 8, 20, s => s.Kind == kind, 40 + n)).OfType<Site>());
+        }
+        return [.. found.DistinctBy(s => s.Key)];
+    }
 
     /// <summary>Somebody outside a ruin, with as little of the corruption about as it takes for that to have the ruin.</summary>
     private static (Realm Realm, Traveller Ash, List<Notice> Told) Beside(Site ruin, bool isCorrupted = true)
     {
-        var realm = Any.NewRealm(ruin.Dimension, ruin.First - 30);
+        var realm = new Realm(random: new Random(7)) { Arrivals = (ruin.Dimension, ruin.First - 30), ArrivalRow = ruin.IsUnder ? ruin.Level : null };
         for (var reach = 0; isCorrupted && !realm.Lands.HasGone(ruin); reach++) realm.Lands.Blight.Reach = reach;
         var ash = Any.Enter(realm, "ash");
         var told = new List<Notice>();
@@ -40,12 +55,13 @@ public class HauntTests(ITestOutputHelper output)
     [Fact]
     public void Nobody_is_in_a_ruin_until_the_corruption_has_it_and_then_it_is_guarded_from_top_to_bottom()
     {
-        Assert.Equal(5, Ruins.Select(r => r.Kind).Distinct().Count());
+        Assert.Equal(Enum.GetValues<SiteKind>().Count(k => k != SiteKind.Hold), Ruins.Select(r => r.Kind).Distinct().Count());
         foreach (var ruin in Ruins)
         {
             var (quiet, _, _) = Beside(ruin, isCorrupted: false);
             Run(quiet, quiet.Here[0], 1.5);
-            Assert.Empty(Dead(quiet));
+            // Some deep keeps are so near the darkness that it has them from the start.
+            if (!quiet.Lands.HasGone(ruin)) Assert.Empty(Dead(quiet));
 
             var (realm, ash, _) = Beside(ruin);
             Run(realm, ash, 0.6);
@@ -62,6 +78,23 @@ public class HauntTests(ITestOutputHelper output)
             Assert.Contains(ruin.Posts, p => Math.Abs(p.At.X - best.X) <= 8 && Math.Abs(p.At.Row - best.Row) <= 4);
         }
         Assert.True(Ruins.Where(r => r.Kind == SiteKind.Fortress).Min(r => r.Posts.Count) > Ruins.Where(r => r.Kind == SiteKind.Fountain).Max(r => r.Posts.Count));
+    }
+
+    [Fact]
+    public void A_keep_under_the_bottom_fold_does_not_wake_for_somebody_on_the_surface_above_it()
+    {
+        var ruin = Any.Under(SiteKind.DemonFortress, 1)[0];
+        var above = new Realm(random: new Random(7)) { Arrivals = (ruin.Dimension, ruin.First - 30) };
+        for (var reach = 0; !above.Lands.HasGone(ruin); reach++) above.Lands.Blight.Reach = reach;
+        var top = Any.Enter(above, "ash");
+        Run(above, top, 0.6);
+        Assert.Empty(Dead(above));
+
+        var deep = new Realm(random: new Random(7)) { Arrivals = (ruin.Dimension, ruin.First - 30), ArrivalRow = ruin.Level };
+        for (var reach = 0; !deep.Lands.HasGone(ruin); reach++) deep.Lands.Blight.Reach = reach;
+        var low = Any.Enter(deep, "ash");
+        Run(deep, low, 0.6);
+        Assert.NotEmpty(Dead(deep));
     }
 
     [Fact]
@@ -225,9 +258,9 @@ public class HauntTests(ITestOutputHelper output)
         var made = Craft.All.Where(r => r.Makes.AsGear is var (_, grade) && grade is Grade.Umbrite or Grade.EnhancedUmbrite).ToArray();
         Assert.Equal(16, made.Length);
         Assert.All(made.Where(r => r.Makes.AsGear!.Value.Grade == Grade.Umbrite), r => Assert.Contains(r.Needs, n => n.Item == Tile.Umbrite));
-        // Wood won't hold it. Only skeletons leave bone, and they are only where the corruption is.
+        // Wood won't hold it. Bones come from beasts, the dead among them.
         Assert.All(made.Where(r => r.Makes.AsGear is var (gear, grade) && grade == Grade.Umbrite && gear is Gear.Pick or Gear.Axe or Gear.Shovel or Gear.Sword or Gear.Spear), r => Assert.Contains(r.Needs, n => n.Item == Good.Bone));
-        Assert.Equal([BeastKind.Skeleton], Enum.GetValues<BeastKind>().Where(k => Bestiary.Of(k).Leaves.What == Good.Bone && Bestiary.Of(k).Leaves.Count > 0));
+        Assert.Contains(Bestiary.Of(BeastKind.Skeleton).Leaves, l => l.What == Good.Bone && l.Count > 0);
         foreach (var other in Enum.GetValues<Grade>().Where(g => g < Grade.Umbrite)) Assert.True(other.Making().Harm < Grade.Umbrite.Making().Harm && other.Making().Speed < Grade.Umbrite.Making().Speed && other.Making().Armor < Grade.Umbrite.Making().Armor);
     }
 }

@@ -138,8 +138,10 @@ public class ManualTests
     public void It_says_all_that_each_vendor_may_have()
     {
         var rows = Rows("vendor-table").ToDictionary(r => r[0], r => r[1]);
-        Assert.Equal(Enum.GetValues<VendorKind>().Select(Words.Of).Order(), rows.Keys.Order());
-        foreach (var kind in Enum.GetValues<VendorKind>())
+        // The insurance agent's people come when sent for, and never trade, so no household ever has one.
+        var kinds = Enum.GetValues<VendorKind>().Where(k => k is not (VendorKind.Appraiser or VendorKind.Salesman)).ToArray();
+        Assert.Equal(kinds.Select(Words.Of).Order(), rows.Keys.Order());
+        foreach (var kind in kinds)
             foreach (var thing in Enumerable.Range(0, 200).SelectMany(visit => Wares.Of(1, kind, visit)).Select(d => Words.Of(d.Gives)).Distinct()) Assert.Contains(thing, rows[Words.Of(kind)], StringComparison.Ordinal);
     }
 
@@ -149,7 +151,7 @@ public class ManualTests
     [Fact]
     public void It_says_what_each_beast_is_like() => Says("beast-table",
         from beast in Enum.GetValues<BeastKind>() where !beast.IsBandit() let nature = Bestiary.Of(beast)
-        select new[] { Words.Of(beast), null, Words.Some(nature.Leaves.What, nature.Leaves.Count) is var some && nature.Leaves.Count == 1 ? $"1 {some}" : some, $"{nature.Health}", $"{nature.Harm}" });
+        select new[] { Words.Of(beast), null, string.Join(", ", nature.Leaves.Where(l => l.Count > 0).Select(l => $"{l.Count} {Words.Of((Item)l.What)}")), $"{nature.Health}", $"{nature.Harm}" });
 
     [Fact]
     public void It_says_what_bandits_are_like() => Says("bandit-table",
@@ -158,7 +160,8 @@ public class ManualTests
     [Fact]
     public void It_says_what_every_ruin_and_every_trap_is()
     {
-        Assert.Equal(Enum.GetValues<Shadows.Core.Generation.SiteKind>().SkipLast(1).Select(k => $"{k}".ToLowerInvariant()), Rows("ruin-table").Select(r => r[0]));
+        Assert.Equal(Enum.GetValues<Shadows.Core.Generation.SiteKind>().Where(k => k != Shadows.Core.Generation.SiteKind.Hold).Select(k => Spaced($"{k}")), Rows("ruin-table").Select(r => r[0]));
+        static string Spaced(string name) => string.Concat(name.Select((c, n) => n > 0 && char.IsUpper(c) ? $" {char.ToLowerInvariant(c)}" : $"{char.ToLowerInvariant(c)}"));
         Says("trap-table", from tile in Enum.GetValues<Tile>() where tile.IsTrap() select new[] { Words.Of(tile) });
     }
 

@@ -74,7 +74,7 @@ public class EyeshotTests
 
     /// <summary>The same worked out another way: every line that would have to be clear, against every dark square there is.</summary>
     [Fact]
-    public void Whatever_stands_in_the_way_exactly_what_a_line_reaches_is_seen()
+    public void A_line_sees_exactly_what_it_reaches()
     {
         const int wide = 11, tall = 8, left = -4, top = 300;
         var part = 0;

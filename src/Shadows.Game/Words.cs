@@ -105,6 +105,14 @@ internal static class Words
         NoticeKind.HomeWorn => $"{(n.B == 1 ? "The darkness has worn what you built." : "Some of what you built is gone.")} B at your claim stone mends it.",
         NoticeKind.Mended => n.Who.Length > 0 ? $"{n.Who} has mended something on your team's land." : "As good as new.",
         NoticeKind.MendLacks => $"That takes {(n.A > 0 ? $"{n.A} more wood" : "")}{(n.A > 0 && n.B > 0 ? " and " : "")}{(n.B > 0 ? $"{n.B} more stone" : "")}.",
+        NoticeKind.InsuranceAsked => "The insurance agent has been asked. Go to the building you want appraised, and the assessor will come.",
+        NoticeKind.AppraisalStarted => "An insurance assessor has come to look over your building.",
+        NoticeKind.InsuranceQuoted => $"The insurance salesman is here. Insuring your building costs {n.A} paper money. Talk to him to pay.",
+        NoticeKind.InsuranceLacks => $"Insuring it takes {n.A} more paper money.",
+        NoticeKind.InsuranceLapsed when n.A == 1 => "The building was gone before the appraisal was done.",
+        NoticeKind.InsuranceLapsed => "The insurance salesman has gone.",
+        NoticeKind.Insured => "Your building is insured. The insurance card is in your pack.",
+        NoticeKind.Rebuilt => n.Who.Length > 0 ? $"{n.Who} has rebuilt an insured building." : "Your insurance has put the building back just as it was.",
         NoticeKind.HoldFallen => "Their chief is dead. Nobody will raid from here again.",
         NoticeKind.NoFuel => $"The cart needs {n.A} more coal. Right click puts it in.",
         NoticeKind.Noticing => (Part)n.A switch
@@ -198,9 +206,12 @@ internal static class Words
         { AsGear: var (gear, grade) } => $"{Of(grade)} {gear.ToString().ToLowerInvariant()}",
         { AsGood: Good.Dust } => "glow dust",
         { AsGood: Good.Fiber } => "plant fiber",
+        { AsGood: Good.Money } => "paper money",
+        { AsGood: Good.Meat } => "meat",
         { AsGood: { } good } => good.ToString().ToLowerInvariant(),
         { AsTile: { } tile } => Of(tile),
         { AsPart: { } part } => Of(part),
+        { AsPolicy: not null } => "insurance card",
         { AsSealed: not null } => "sealed card",
         _ => "",
     };
@@ -211,7 +222,7 @@ internal static class Words
         var name = Of(item);
         var counted = item.AsGear is var (gear, grade) ? gear != Gear.Boots && (gear != Gear.Mail || grade.Making().Stuff == Good.Hide)
             : item.AsPart is { } part ? part != Part.Wire && !part.IsTrack()
-            : item.AsTile is Tile.Platform or Tile.Cart or Tile.Lamp or Tile.Brick or Tile.BoundBrick or Tile.Door or Tile.Ladder or Tile.ClaimStone || item.AsTile?.IsFurniture() == true || item.AsSealed is not null;
+            : item.AsTile is Tile.Platform or Tile.Cart or Tile.Lamp or Tile.Brick or Tile.BoundBrick or Tile.Door or Tile.Ladder or Tile.ClaimStone || item.AsTile?.IsFurniture() == true || item.AsSealed is not null || item.AsPolicy is not null;
         return !counted ? count == 1 ? name : $"{count} {name}" : count > 1 ? $"{count} {name}s" : $"{("aeiou".Contains(name[0]) ? "an" : "a")} {name}";
     }
 
@@ -282,7 +293,16 @@ internal static class Words
     {
         if (item == Item.Cutter) return "lays wire and takes it up, and lets you see it";
         if (item.AsSealed is not null) return "for anyone's deck: F takes out your cards";
-        if (item.AsGood == Good.Bone) return "to haft umbrite with, since wood won't hold it";
+        if (item.AsPolicy is not null) return "when your building is lost, B at your claim stone puts it back as it was";
+        if (item.AsGood is { } good)
+            return good switch
+            {
+                Good.Hide => "for armor, at an armor bench",
+                Good.Bone => "to haft umbrite with, and for buttons, at a builder's bench",
+                Good.Meat => "for a lamp, at a builder's bench",
+                Good.Money => "what every vendor takes",
+                _ => "",
+            };
         if (item.AsPart is { } part)
             return part switch
             {
@@ -363,6 +383,7 @@ internal static class Words
         { AsPart: Part.FloorSpinner } => "On a floor or a ceiling, what you build on it goes round, and lets anyone through.",
         { AsPart: Part.Button } => "On a wall, wired to whatever it should set off.",
         { AsPart: Part.Detector } => "On a wall, wired to whatever it should set off. Right click changes what it looks for.",
+        { AsPolicy: not null } => "B at your claim stone rebuilds the building it covers, once. Then the card is spent.",
         _ => null,
     };
 
@@ -553,7 +574,7 @@ internal static class Words
         "A chest on your own land opens only to you and your team. Put two side by side and they're one big one. Out in the wild, anybody can help themselves.",
         "Each metal breaks the next one down: stone for copper, copper for iron, iron for silver, silver for gold, gold for crystal, and crystal for umbrite.",
         "Nobody ever found umbrite until the darkness came. Once it has the ore somewhere, all of that turns, coal and gold alike. It makes the best there is of anything, but a wooden haft won't hold it. It takes bone.",
-        "There are people who wander about with things to trade. Have a room ready on your land, with walls all round, a door and a lamp, and sooner or later one will stay in it. They never stay long, and they don't say when they're off.",
+        "There are people who wander about with things to sell, and they take paper money for it. Beasts leave paper money, meat, hide and bone. Have a room ready on your land, with walls all round, a door and a lamp, and sooner or later one will stay in it. They never stay long, and they don't say when they're off.",
         "A card in your deck is no use to anybody else. If you want to give one away, there are cryptographers who can seal a copy. Finding one is the trick.",
         "Far off from here, as far as there is, lives the darkness. There's only the one, and it spreads. Grass goes black, then the trees, then the ground under them, with green lightning in it.",
         share < 0.05 ? "They say the darkness is hardly awake yet. I'd use the time, if I were you."
@@ -576,7 +597,7 @@ internal static class Words
         "A cart goes nowhere on an empty belly. Put coal in it, and it's a hundred squares for every lump.",
         "What you build throws echoes. Close by it's all still there, a little further and it's half a cave, and then there's nothing. Follow an echo and you'll find who built it.",
         "Anyone you can see through isn't quite where you are. The fainter they are, the further off.",
-        "Armor wants hide, and tuskers and hounds have it. Shell comes from snails and husks. Whatever you carry, you're wearing the best of it you're able to.",
+        "Armor wants hide, and tuskers, hounds and rabbits have it. Shell comes from snails and husks. Meat makes lamps burn, bone hafts umbrite and makes buttons, and every beast leaves paper money. Whatever you carry, you're wearing the best of it you're able to.",
         "Beasts can't follow you out of the world they're in. They won't come into town either.",
         "Do a job for Marrow or Tansy and your claim holds more land. Hang the lamps they give you where you dig.",
     ];
@@ -584,10 +605,16 @@ internal static class Words
     public static string Greeting(Trade trade, bool anyTaken) => trade switch
     {
         Trade.Hunting => anyTaken ? "Still breathing? Good. Come back when it's done." : "Something is always eating something it shouldn't. Pick one.",
+        Trade.Insurance => "A building of your own? I can have it appraised, and insured against the darkness, a raid, or not being about for a while. Ask me, then go and stand at your building.",
         _ => anyTaken ? "Shelves won't fill themselves. What have you got?" : "We are short of everything. Pick something you can carry.",
     };
 
-    public static string Of(VendorKind kind) => kind.ToString().ToLowerInvariant();
+    public static string Of(VendorKind kind) => kind switch
+    {
+        VendorKind.Appraiser => "insurance assessor",
+        VendorKind.Salesman => "insurance salesman",
+        _ => kind.ToString().ToLowerInvariant(),
+    };
 
     /// <summary>What a vendor has to say for themselves, and how long they mean to stay.</summary>
     /// <param name="isPassing">They are only passing through the town.</param>
@@ -598,6 +625,8 @@ internal static class Words
             VendorKind.Prospector => "Metal, all of it dug by hand. Mostly my hands.",
             VendorKind.Trapper => "Everything here used to run faster than you do.",
             VendorKind.Gardener => "Mind the lamps, they're still growing.",
+            VendorKind.Appraiser => "I'm only here to look over what you would insure.",
+            VendorKind.Salesman => "Insuring this building is what I'm here for. Have the price ready, and talk to me.",
             _ => "If it whirrs, turns or rattles, I made it.",
         }} {(isPassing ? "I'm only passing through. If somebody had a room for me, with a door and a lamp, I'd stop a while."
             : stall.Stays switch
@@ -626,8 +655,8 @@ internal static class Words
 
     private static string Times(int n) => n switch { 1 => "once", 2 => "twice", _ => $"{n} times" };
 
-    /// <summary>What is left to see of something that wants mending.</summary>
-    public static string Of(Mend mend) => mend.Step switch
+    /// <summary>What is left to see of something that wants mending, or of what an insurance card brings back.</summary>
+    public static string Of(Mend mend) => mend.IsInsured ? "Insured: put back as it was built" : mend.Step switch
     {
         1 => "It still stands, with soot on it",
         2 => "A cave, with timbers in it",

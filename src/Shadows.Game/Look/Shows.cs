@@ -17,7 +17,7 @@ internal enum Shown : byte
     Names,
     /// <summary>A key over whatever it would do something with.</summary>
     Keys,
-    /// <summary>A small picture of what they have in mind, while they are choosing it or holding on to it.</summary>
+    /// <summary>A small picture of what they have in mind, while they are choosing it and walking it through shadow.</summary>
     Mind,
     /// <summary>How much there is left of the heart of the darkness, while they fight it.</summary>
     Heart,

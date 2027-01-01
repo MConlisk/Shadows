@@ -547,7 +547,7 @@ public class MachineTests
     /// anything, and it all comes back from a save as it was.
     /// </summary>
     [Fact]
-    public void Whatever_is_built_nothing_is_lost_nobody_is_crushed_and_a_save_brings_it_back() =>
+    public void Machines_are_saved_without_loss_or_crushing() =>
         Gen.Select(Gen.Int[0, 7], Gen.Int[0, Room.Kit.Length], Gen.Int[0, 11], Gen.Int[0, 7], Gen.Bool).Array[20, 90].Sample(acts =>
         {
             var room = new Room();

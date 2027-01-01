@@ -22,8 +22,8 @@ public sealed class MachineBook
 
     internal void Add(Machine machine)
     {
-        Remove(machine.Number);
-        _all[machine.Number] = machine;
+        _last = Math.Max(_last, machine.Number);
+        _all.Add(machine.Number, machine);
         if (!_byDimension.TryGetValue(machine.Dimension, out var here)) _byDimension[machine.Dimension] = here = [];
         here.Add(machine);
     }

@@ -61,6 +61,8 @@ internal sealed class Blocks(SpriteBatch batch, Sheet sheet, Art art)
             // It is thinner than a square, and is stood on along the top of it.
             case Tile.Platform: Piece(art["platform"], Color.White, isHung: true); break;
             case Tile.Cart: Layer(Sheet.Cart, Color.White); break;
+            case Tile.Lava: Layer(Sheet.Lava(roll + (uint)(Time * 3)), Color.White); break;
+            case Tile.Obsidian: Layer(Sheet.Obsidian(roll), Color.White); break;
             case Tile.ClaimStone: Piece(art["claim"], Color.White); break;
             case Tile.Chest: Piece(art["chest"], Color.White); break;
             case Tile.ChestWest: Piece(art["chest/west"], Color.White); break;

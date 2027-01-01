@@ -86,6 +86,7 @@ public sealed class Curtain
             Mix(_held is { } dial ? (ulong)dial + 1 : 0);
             Mix(_toward is { } card ? card.Code + 1 : 0);
             Mix(Heading.Code);
+            Mix(HeldByClaim ? 1UL : 0UL);
             foreach (var stamp in _stamps) Mix(stamp.Code);
             return print;
         }

@@ -60,7 +60,7 @@ internal sealed class Engines(Lands lands, ChestBook chests)
         {
             Part.WindGenerator => !IsUnderSky(column, at.Row, t => t.IsSolid()) ? Idle.Covered : at.Row > column.Surface - Upkeep.Windy ? Idle.TooLow : Idle.None,
             Part.SolarPanel => !IsUnderSky(column, at.Row, t => t.IsDark()) ? Idle.Covered : Sun.IsUp(id) ? Idle.None : Idle.TooDark,
-            Part.WaterWheel => Around(at).Append(at).Any(s => lands.At(id, s.X)[s.Row] == Tile.Water) ? Idle.None : Idle.Dry,
+            Part.WaterWheel => IsWet(lands, id, at) ? Idle.None : Idle.Dry,
             Part.Grinder => lands.LayoutOf(id).CircuitAt(at) is { } circuit && SailsOn(lands, id, circuit) > 0 ? Idle.None : Idle.Still,
             _ => Idle.None,
         };
@@ -134,12 +134,15 @@ internal sealed class Engines(Lands lands, ChestBook chests)
     {
         var turning = new HashSet<(DimensionId, Spot)>();
         foreach (var id in lands.Machines.All.Where(m => m is { Kind: MachineKind.Wheel, IsSettled: false }).Select(m => m.Dimension).Distinct().ToArray())
-            foreach (var circuit in lands.LayoutOf(id).Grinders.Select(lands.LayoutOf(id).CircuitAt).OfType<Circuit>().Distinct())
+        {
+            var layout = lands.LayoutOf(id);
+            foreach (var circuit in layout.Grinders.Select(layout.CircuitAt).OfType<Circuit>().Distinct())
             {
-                var (sails, grinders) = (SailsOn(lands, id, circuit), circuit.Parts.Where(p => lands.LayoutOf(id).PartAt(p.X, p.Row) == Part.Grinder).ToArray());
+                var (sails, grinders) = (SailsOn(lands, id, circuit), circuit.Parts.Where(p => layout.PartAt(p.X, p.Row) == Part.Grinder).ToArray());
                 foreach (var at in grinders)
                     if (sails > 0 && TryGrind(id, at, dt * sails / grinders.Length)) turning.Add((id, at));
             }
+        }
         foreach (var id in peopled.Concat(turning.Select(t => t.Item1)).Distinct()) foreach (var at in lands.LayoutOf(id).Grinders) Switch(id, at, turning.Contains((id, at)));
     }
 
@@ -202,9 +205,15 @@ internal sealed class Engines(Lands lands, ChestBook chests)
     }
 
     /// <summary>How many blocks the wind has hold of on some wire: all but the middle one of every windmill that is going round in the open.</summary>
-    private static int SailsOn(Lands lands, DimensionId id, Circuit circuit) =>
-        lands.Machines.In(id).Where(m => m is { Kind: MachineKind.Wheel, IsSettled: false, Motion.IsTurned: true } && lands.LayoutOf(id).CircuitAt(m.Motion.At) == circuit
-            && lands.At(id, m.Motion.At.X) is var column && m.Motion.At.Row < column.Surface && IsUnderSky(column, m.Motion.At.Row, t => t.IsSolid())).Sum(m => m.Pieces.Count - 1);
+    private static int SailsOn(Lands lands, DimensionId id, Circuit circuit)
+    {
+        var layout = lands.LayoutOf(id);
+        var sails = 0;
+        foreach (var m in lands.Machines.In(id))
+            if (m is { Kind: MachineKind.Wheel, IsSettled: false, Motion.IsTurned: true } && layout.CircuitAt(m.Motion.At) == circuit
+                && lands.At(id, m.Motion.At.X) is var column && m.Motion.At.Row < column.Surface && IsUnderSky(column, m.Motion.At.Row, t => t.IsSolid())) sails += m.Pieces.Count - 1;
+        return sails;
+    }
 
     /// <summary>Nothing stands over a square that stops the wind, or the light. What only moves by is no matter.</summary>
     private static bool IsUnderSky(Column column, int row, Func<Tile, bool> stops)
@@ -213,5 +222,7 @@ internal sealed class Engines(Lands lands, ChestBook chests)
         return true;
     }
 
-    private static IEnumerable<Spot> Around(Spot s) => [s with { X = s.X - 1 }, s with { X = s.X + 1 }, s with { Row = s.Row - 1 }, s with { Row = s.Row + 1 }];
+    private static bool IsWet(Lands lands, DimensionId id, Spot at) =>
+        lands.At(id, at.X)[at.Row] == Tile.Water || lands.At(id, at.X - 1)[at.Row] == Tile.Water || lands.At(id, at.X + 1)[at.Row] == Tile.Water
+        || lands.At(id, at.X)[at.Row - 1] == Tile.Water || lands.At(id, at.X)[at.Row + 1] == Tile.Water;
 }

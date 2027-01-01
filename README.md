@@ -3,7 +3,7 @@
 A side-on survival, crafting and building game about walking in shadows.
 
 There is more than one world out there. Beside the land you start in there is another, and beside that another, more of them than anyone could ever visit. Each is
-a real place that is the same for everyone who finds it, with country of its own: dunes, marshes, snow, fungus as tall as trees, fields of crystal. How to walk from one to the next is for you to find out.
+a real place that is the same for everyone who finds it, with country of its own: dunes, marshes, snow, fungus as tall as trees, fields of crystal. How to walk from one to the next is for you to find out. Under each are three folds of the deep world: crystal caves, a giant geode, a roofed sea, great caverns dry and flooded, and at the bottom a lake of lava with islands of obsidian standing in it.
 
 ![Six kinds of country: dunes with cactus, snow and pines, giant fungus, a marsh, red badlands and crystals](docs/country.png)
 
@@ -12,8 +12,8 @@ the water there, and at last, after 24 hours of play, the town. Then nobody live
 
 ![The heart of the darkness, black and streaked with green, throwing lightning over land that glows violet](docs/darkness.png)
 
-Either way it draws back, and in time it comes again. A world never ends, and nobody who joins one is too late. What you have built stays. If the darkness had got to it, it is a step further gone each
-time, from soot and cracks to a cave to a mound, but you can have it back just as you built it, for a little wood and stone at your claim stone. Only what nobody ever comes back to is lost.
+Either way it draws back, and in time it comes again. A world never ends, and nobody who joins one is too late. What you have built stays. Each round, a building that nobody comes to wears one step further,
+from soot and cracks to a cave to a mound. Come back to it and the wearing pauses. You can have it back just as you built it, for a little wood and stone at your claim stone. Only what nobody ever comes back to is lost.
 
 ![What two rounds of the darkness have left of a stronghold, and the same place once it is mended](docs/mending.png)
 
@@ -28,7 +28,7 @@ Hold a card up and walk, left or right, and shadow brings you to the place on it
 Cards are yours alone, until a cryptographer seals a copy for you to trade. Vendors like that wander from place to place. Build a room for one and they will stay with you, but only for a
 couple of hours, so keep looking in:
 
-![A tinker, with four things to trade and what they want for each](docs/vendor.png)
+![A tinker, with four things to sell and what they cost](docs/vendor.png)
 
 You see only what your character can see. Walls, hills and shut doors hide what is behind them, people and beasts too:
 
@@ -38,7 +38,7 @@ Whatever you have seen stays in the fog as a blurred picture of how it was, unti
 
 ![On the way down into an old mine, with the room above blurred and grey](docs/fog.png)
 
-People were out there before you, and left ruins: a dry fountain, a watchtower, a fortress that goes down floor below floor. Nothing breaks their walls, so there is no way in but the door. The
+People were out there before you, and left ruins: a dry fountain, a watchtower, a fortress that goes down floor below floor. Under the bottom fold there are demon fortresses of black glass, and only where the darkness lives the kingdom of chaos and its throne. Nothing breaks their walls, so there is no way in but the door. The
 traps still work, and nobody has been to the chests yet:
 
 ![A hall deep in a fortress, with a chest in it and fire coming out of the floor](docs/fortress.png)
@@ -138,15 +138,14 @@ Choose what your world is, then **Play** or **Let others in**. Or **Join somebod
 | **Normal** | you keep all you carry | your claim stone protects it: nobody but you and your team can break anything on its land |
 | **Hardcore** | all you carry stays where you fell, for anyone to take | can be broken into, chests and all, one claim stone at a time. Bandits do it too |
 
-You have one world of each kind, and can go back and forth between them. Each is made from a seed of its own, so no two worlds are alike. The darkness wears down what is built in both, and it can be mended in both. [Playing together](docs/hosting.md) says how to host
+You have one world of each kind, and can go back and forth between them. Each is made from a seed of its own, so no two worlds are alike. The darkness wears down what is built in both when nobody comes to it, and it can be mended in both. [Playing together](docs/hosting.md) says how to host
 on your own computer or on a server online.
 
 | | |
 |---|---|
 | A D, Space, Shift | walk, jump, run |
 | W S | up and down a ladder |
-| Q E | have something in mind |
-| R | hold on to it as you walk |
+| Q E | have something in mind, then walk |
 | N | snap the place you are in. The picture turns into a card, and goes into your deck |
 | F | take out your cards. Q and E flip through them, and Enter or a click holds one up. Then walk, either way, to the place on it. Esc puts it away, and F goes back to the others |
 | Left click, right click | dig, build |
@@ -160,7 +159,7 @@ on your own computer or on a server online.
 | Left click and right click, with a wire cutter in hand | lay wire, take it up. Point at wire to see how much power is on it |
 | Right click on a generator | see how much power it makes, or why it doesn't |
 | S, held while building | keep a block from joining whatever moves beside it |
-| V | talk to whoever is beside you: in town for work or advice, and to a vendor to trade. Talking to somebody who gave you work hands in what you have done |
+| V | talk to whoever is beside you: in town for work or advice, and to a vendor to buy with paper money. Talking to somebody who gave you work hands in what you have done |
 | B, or right click on your claim stone | by the stone, mend what the darkness has worn down |
 | G | in a normal world, be let out of someone else's land |
 | P | your team, and who else is here. Ask someone to team up, or say yes to them. L there leaves the team |
@@ -198,7 +197,7 @@ To fight the heart of the darkness, armed for it and with most of the world corr
 dotnet run -c Release --project src/Shadows.Game -- --darkness
 ```
 
-To begin at the door of a ruin, armed for it (nothing is saved). It can be a fountain, shrine, watchtower, mine, fortress or hold:
+To begin at the door of a ruin, armed for it (nothing is saved). It can be a fountain, shrine, watchtower, mine, fortress or hold, or a demon fortress, kingdom of chaos or throne of darkness under the bottom fold:
 
 ```
 dotnet run -c Release --project src/Shadows.Game -- --ruin mine

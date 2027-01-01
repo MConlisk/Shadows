@@ -94,18 +94,14 @@ internal sealed class Vision(GraphicsDevice device) : IDisposable
             var column = journey.ColumnAt(at.X + cx);
             // The first solid thing under the open sky, whether that is the ground or a roof.
             var deep = -1;
-            for (var row = at.Y - 40; row < at.Y; row++) Sink(row);
+            for (var row = at.Y - 40; row < at.Y; row++)
+                if (deep >= 0 || column[row].IsSolid() || column.IsIndoors(row) || column.FittingAt(row).HasWall || row >= column.Surface) deep++;
             for (var cy = 0; cy < at.Height; cy++)
             {
                 var (tile, spot) = (column[at.Y + cy], new Spot(at.X + cx, at.Y + cy));
-                Sink(spot.Row);
+                if (deep >= 0 || column[spot.Row].IsSolid() || column.IsIndoors(spot.Row) || column.FittingAt(spot.Row).HasWall || spot.Row >= column.Surface) deep++;
                 _outline[cy * at.Width + cx] = deep < 0 ? Outlines[0] : column.IsIndoors(spot.Row) && spot.Row < column.Surface ? Within : deep < Outlines.Length ? Outlines[deep] : 0;
                 _dark[cy * at.Width + cx] = (tile.IsDark() && !(tile == Tile.Door && isAjar(spot)) && !_sails.Contains(spot)) || _passing.Contains(spot);
-            }
-
-            void Sink(int row)
-            {
-                if (deep >= 0 || column[row].IsSolid() || column.IsIndoors(row) || column.FittingAt(row).HasWall || row >= column.Surface) deep++;
             }
         }
         _eyes.Look(journey.Body.X, journey.Body.Eyes, at.X, at.Y, at.Width, at.Height, _dark);
@@ -169,7 +165,7 @@ internal sealed class Vision(GraphicsDevice device) : IDisposable
     public static Tile? Plain(Tile face) => face switch
     {
         Tile.Turf or Tile.Dirt or Tile.Snow or Tile.Ash => Tile.Dirt,
-        Tile.Sand or Tile.Clay or Tile.Stone or Tile.Deepstone or Tile.Bedrock => face,
+        Tile.Sand or Tile.Clay or Tile.Stone or Tile.Deepstone or Tile.Bedrock or Tile.Obsidian => face,
         _ when face.IsOre() => Tile.Stone,
         _ => null,
     };

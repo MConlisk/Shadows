@@ -58,7 +58,11 @@ public sealed class Machine
     /// <summary>The block that anything on track was built on. It goes with the last of the others, or takes them all with it.</summary>
     internal static readonly (int Dx, int Dy) First = (0, 0);
 
+    private static readonly (int Dx, int Dy)[] Steps = [(-1, 0), (1, 0), (0, -1), (0, 1)];
+
     private readonly Dictionary<(int Dx, int Dy), Tile> _pieces;
+    private (int Dx, int Dy)[]? _sweep;
+    private (int West, int East)? _reach;
 
     internal Machine(int number, MachineKind kind, DimensionId dimension, bool isUpright, Motion motion, IEnumerable<((int Dx, int Dy) Off, Tile Tile)> pieces)
     {
@@ -123,7 +127,14 @@ public sealed class Machine
     /// <summary>Whether its blocks are in anyone's way. A gate that is open has them edge on.</summary>
     internal bool IsShown => IsSettled && !(Kind == MachineKind.Gate && Motion.IsTurned);
 
-    internal (int West, int East) Reach => (_pieces.Keys.Min(p => p.Dx), _pieces.Keys.Max(p => p.Dx));
+    internal (int West, int East) Reach
+    {
+        get
+        {
+            if (!_reach.HasValue) _reach = (_pieces.Keys.Min(p => p.Dx), _pieces.Keys.Max(p => p.Dx));
+            return _reach.Value;
+        }
+    }
 
     /// <summary>The square a block fills when the machine rests where it now is.</summary>
     public Spot SquareOf((int Dx, int Dy) piece, Layout layout) => SquareOf(piece, layout, Motion.At, Motion.IsTurned ? Motion.Way : 0);
@@ -156,23 +167,43 @@ public sealed class Machine
     /// </summary>
     internal IEnumerable<(int Dx, int Dy)> Sweep()
     {
-        if (Kind != MachineKind.Wheel) return _pieces.Keys.Concat(_pieces.Keys.Select(p => IsUpright ? (-p.Dx, p.Dy) : (p.Dx, -p.Dy))).Distinct();
+        if (_sweep is not null) return _sweep;
+        if (Kind != MachineKind.Wheel)
+        {
+            (int Dx, int Dy)[] all = [.. _pieces.Keys.Concat(_pieces.Keys.Select(p => IsUpright ? (-p.Dx, p.Dy) : (p.Dx, -p.Dy))).Distinct()];
+            _sweep = all;
+            return all;
+        }
         // A little less than its corners reach, or it would want squares that it hardly touches.
-        var (reach, far) = (Math.Sqrt(_pieces.Keys.Max(p => p.Dx * p.Dx + p.Dy * p.Dy)) + 0.4, WheelReach + 1);
-        return from dx in Enumerable.Range(-far, 2 * far + 1) from dy in Enumerable.Range(-far, 2 * far + 1) where Math.Sqrt(Nearest(dx) + Nearest(dy)) < reach select (dx, dy);
+        var reach = Math.Sqrt(_pieces.Keys.Max(p => p.Dx * p.Dx + p.Dy * p.Dy)) + 0.4;
+        var (limit, far) = (reach * reach, WheelReach + 1);
+        var swept = new List<(int Dx, int Dy)>();
+        for (var dx = -far; dx <= far; dx++)
+            for (var dy = -far; dy <= far; dy++)
+                if (Nearest(dx) + Nearest(dy) < limit) swept.Add((dx, dy));
+        (int Dx, int Dy)[] reachable = [.. swept];
+        _sweep = reachable;
+        return reachable;
 
         static double Nearest(int off) => Math.Pow(Math.Max(0, Math.Abs(off) - 0.5), 2);
     }
 
     internal static (int Dx, int Dy) Turned((int Dx, int Dy) piece, int turn) => turn switch { > 0 => (-piece.Dy, piece.Dx), < 0 => (piece.Dy, -piece.Dx), _ => piece };
 
-    internal void Add((int Dx, int Dy) off, Tile tile) => _pieces.Add(off, tile);
+    internal void Add((int Dx, int Dy) off, Tile tile)
+    {
+        _pieces.Add(off, tile);
+        _sweep = null;
+        _reach = null;
+    }
 
     /// <summary>Takes one block off, and whatever only hung on by it.</summary>
     internal IReadOnlyList<((int Dx, int Dy) Off, Tile Tile)> Take((int Dx, int Dy) off)
     {
         var gone = new List<((int, int), Tile)>();
         if (!_pieces.Remove(off, out var tile)) return gone;
+        _sweep = null;
+        _reach = null;
         gone.Add((off, tile));
         var held = Held();
         foreach (var (piece, loose) in _pieces.Where(p => !held.Contains(p.Key)).ToArray())
@@ -196,8 +227,11 @@ public sealed class Machine
         var held = new HashSet<(int Dx, int Dy)>(_pieces.Keys.Where(p => IsRoot(Kind, IsUpright, p)));
         var queue = new Queue<(int Dx, int Dy)>(held);
         while (queue.TryDequeue(out var at))
-            foreach (var next in new[] { (at.Dx - 1, at.Dy), (at.Dx + 1, at.Dy), (at.Dx, at.Dy - 1), (at.Dx, at.Dy + 1) })
+            foreach (var step in Steps)
+            {
+                var next = (at.Dx + step.Dx, at.Dy + step.Dy);
                 if (_pieces.ContainsKey(next) && (Kind != MachineKind.Cart || at.Dy == 0 || next.Item1 == at.Dx) && held.Add(next)) queue.Enqueue(next);
+            }
         return held;
     }
 

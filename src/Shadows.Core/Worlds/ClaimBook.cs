@@ -130,13 +130,13 @@ public sealed class ClaimBook
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(player);
         if (_byHolder.ContainsKey(player)) return (ClaimOutcome.StoneInUse, null);
-        if (Sites?.Bars(id, x) is { } site) return (Barred(site), null);
+        if (Sites?.Bars(id, x, row) is { } site) return (Barred(site), null);
         var stone = new Claim(player, id, Land.Around(x), row, 0, 0);
         var here = At(id, x);
         var beside = _byDimension.GetValueOrDefault(id)?.Find(l => IsTheirs(player, l) && l.HasPlaceAt(x, row));
         var isWild = here is null && beside is null;
         if (here is not null && here != beside) return (IsTheirs(player, here) ? ClaimOutcome.Apart : ClaimOutcome.TooClose, null);
-        if (Share(stone, beside) is not var (west, east)) return (beside is not null && RoomAround(beside).InAll <= LeastReach ? ClaimOutcome.Widest : isWild && Hemming(id, x) is { } near ? Barred(near) : ClaimOutcome.TooClose, null);
+        if (Share(stone, beside) is not var (west, east)) return (beside is not null && RoomAround(beside).InAll <= LeastReach ? ClaimOutcome.Widest : isWild && Hemming(id, x, row) is { } near ? Barred(near) : ClaimOutcome.TooClose, null);
         stone = stone with { West = west, East = east };
         return (ClaimOutcome.Granted, beside?.With(stone) ?? new Stronghold([stone]));
     }
@@ -182,7 +182,7 @@ public sealed class ClaimBook
     private static ClaimOutcome Barred(Site site) => site.IsHold ? ClaimOutcome.Lawless : ClaimOutcome.Ruined;
 
     /// <summary>A ruin or a hold that is too near for there to be room for a stone.</summary>
-    private Site? Hemming(DimensionId id, int x) => Sites?.In(id).FirstOrDefault(s => s.IsNear(x, LeastReach) && !Sites.HasFallen(s));
+    private Site? Hemming(DimensionId id, int x, int row) => Sites?.In(id).FirstOrDefault(s => s.IsNear(x, row, LeastReach) && !Sites.HasFallen(s));
 
     /// <summary>Puts back a stronghold from a save, or from a host. False if any of it is somebody's already.</summary>
     internal bool Restore(Stronghold land)
@@ -246,7 +246,8 @@ public sealed class ClaimBook
     {
         var (west, east) = (Land.Width, Land.Width);
         foreach (var other in _byDimension.GetValueOrDefault(land.Dimension) ?? []) if (other != land) Near(other.First, other.Wide);
-        foreach (var site in Sites?.In(land.Dimension) ?? []) if (!Sites!.HasFallen(site)) Near(site.First, site.Wide);
+        foreach (var site in Sites?.In(land.Dimension) ?? [])
+            if (!Sites!.HasFallen(site) && (!site.IsUnder || land.Claims.Any(c => site.IsAtDepth(c.Row)))) Near(site.First, site.Wide);
         return (west, east, Stronghold.MostWide - land.Wide);
 
         void Near(int first, int wide)

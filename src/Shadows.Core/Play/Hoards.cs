@@ -52,7 +52,7 @@ internal static class Hoards
     {
         var rich = RichnessOf(id) + (kind == BeastKind.BanditChief ? 4 : 0) + (isCorrupted ? 3 : 0);
         var dice = new Dice((ulong)random.NextInt64(), id, 0);
-        var holds = new List<(Item, int)> { (MetalFor(rich, dice), dice.Between(1, 3)) };
+        var holds = new List<(Item, int)> { (MetalFor(rich, dice), dice.Between(1, 3)), (Good.Money, dice.Between(2, 4) + rich / 2) };
         if (dice.Chance(kind == BeastKind.BanditChief ? 1 : isCorrupted ? 0.16f : 0.08f)) holds.Add((GearFor(rich, dice), 1));
         if (kind == BeastKind.BanditChief) holds.Add((Tile.Gold, dice.Between(4, 8) + rich));
         return holds;

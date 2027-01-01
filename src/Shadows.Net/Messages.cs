@@ -58,6 +58,8 @@ public abstract record Ask
     public sealed record Unseal(Item Item) : Ask;
     /// <summary>Put this thing on my land right again. It is known by its first square.</summary>
     public sealed record Mend(Spot At) : Ask;
+    /// <summary>Pay the insurance salesman here and take the card for what was appraised.</summary>
+    public sealed record Insure : Ask;
 }
 
 /// <summary>Something the host says to a guest.</summary>
@@ -107,6 +109,8 @@ public abstract record Tell
     public sealed record StallIs(Stall? Stall) : Tell;
     /// <summary>What is on a sealed card that you have, or can see in the chest you have open.</summary>
     public sealed record SealedIs(int Number, SealedCard On) : Tell;
+    /// <summary>What is on an insurance card that you have, or can see in the chest you have open.</summary>
+    public sealed record PolicyIs(int Number, Policy On) : Tell;
     public sealed record PackIs(IReadOnlyCollection<(Item Item, int Count)> Pack) : Tell;
     /// <summary>What is in the chest you have open, or null if you no longer have one open.</summary>
     public sealed record ChestIs(Chest? Chest) : Tell;
@@ -120,7 +124,7 @@ public abstract record Tell
 public static class Wire
 {
     /// <summary>Bump this whenever a message changes. Guests and hosts that don't match are told so.</summary>
-    public const int Protocol = 18;
+    public const int Protocol = 21;
     /// <summary>The most ticks a guest may send at once.</summary>
     public const int MostWants = 32;
     public const int LongestSaying = 200;
@@ -165,6 +169,7 @@ public static class Wire
             case Ask.Seal m: w.Write((byte)27); w.Write((byte)m.Which); break;
             case Ask.Unseal m: w.Write((byte)28); w.Write(m.Item.Code); break;
             case Ask.Mend m: w.Write((byte)29); w.Write(m.At.X); w.Write(m.At.Row); break;
+            case Ask.Insure: w.Write((byte)30); break;
             default: throw new ArgumentOutOfRangeException(nameof(ask));
         }
     });
@@ -199,6 +204,7 @@ public static class Wire
             case Tell.StallIs m: w.Write((byte)24); w.Write(m.Stall is not null); if (m.Stall is { } stall) Put(w, stall); break;
             case Tell.SealedIs m: w.Write((byte)25); SavedRealm.WriteSealed(w, m.Number, m.On); break;
             case Tell.HoldsFell m: w.Write((byte)26); SavedRealm.WriteSites(w, m.Holds); break;
+            case Tell.PolicyIs m: w.Write((byte)27); SavedRealm.WritePolicy(w, m.Number, m.On); break;
             default: throw new ArgumentOutOfRangeException(nameof(tell));
         }
     });
@@ -234,6 +240,7 @@ public static class Wire
         27 => new Ask.Seal(r.ReadByte()),
         28 => new Ask.Unseal(Thing(r)),
         29 => new Ask.Mend(Place(r)),
+        30 => new Ask.Insure(),
         _ => throw new InvalidDataException("Nobody asks that."),
     });
 
@@ -265,6 +272,7 @@ public static class Wire
         24 => new Tell.StallIs(r.ReadBoolean() ? Stocked(r) : null),
         25 => SavedRealm.ReadSealed(r) is var (number, on) ? new Tell.SealedIs(number, on) : null!,
         26 => new Tell.HoldsFell(SavedRealm.ReadSites(r)),
+        27 => SavedRealm.ReadPolicy(r) is var (number, on) ? new Tell.PolicyIs(number, on) : null!,
         _ => throw new InvalidDataException("No host says that."),
     });
 
@@ -276,12 +284,9 @@ public static class Wire
         w.Write(want.Holding.Code);
         if (want.Turning is { } dial) w.Write((byte)dial);
         if (want.Card is { } card) w.Write((byte)card);
-        foreach (var spot in new[] { want.Dig, want.Place, want.Strike })
-        {
-            if (spot is not { } s) continue;
-            w.Write(s.X);
-            w.Write(s.Row);
-        }
+        if (want.Dig is { } dig) { w.Write(dig.X); w.Write(dig.Row); }
+        if (want.Place is { } place) { w.Write(place.X); w.Write(place.Row); }
+        if (want.Strike is { } strike) { w.Write(strike.X); w.Write(strike.Row); }
     }
 
     private static Intent Want(BinaryReader r)
@@ -358,7 +363,9 @@ public static class Wire
             }
             w.Write(o.Outfit.Held.Code);
             w.Write(o.Outfit.IsHoldingCard);
-            foreach (var worn in new[] { o.Outfit.Helm, o.Outfit.Mail, o.Outfit.Boots }) w.Write(worn is { } grade ? (byte)(grade + 1) : (byte)0);
+            w.Write(o.Outfit.Helm is { } helm ? (byte)(helm + 1) : (byte)0);
+            w.Write(o.Outfit.Mail is { } mail ? (byte)(mail + 1) : (byte)0);
+            w.Write(o.Outfit.Boots is { } boots ? (byte)(boots + 1) : (byte)0);
             w.Write(o.Looks.Code);
         }
         w.Write((ushort)m.Flights.Count);
@@ -396,7 +403,7 @@ public static class Wire
         {
             var (length, id) = (r.ReadByte(), SavedRealm.Id(r));
             if (length == 0 || stamps.Count + length > Curtain.Span) throw new InvalidDataException("That curtain doesn't fit.");
-            stamps.AddRange(Enumerable.Repeat(id, length));
+            for (var n = 0; n < length; n++) stamps.Add(id);
         }
         var (health, fallen) = ((float)Real(r.ReadSingle()), (float)Real(r.ReadSingle()));
         var heart = r.ReadBoolean() ? Beating(r) : null;

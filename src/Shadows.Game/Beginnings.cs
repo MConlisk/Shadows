@@ -222,19 +222,29 @@ internal static class Beginnings
     private static bool IsOverrun(Lands lands, Site site) => lands.Blight.HarmAt(site.Dimension, site.Middle) is > 0 and < 0.25 && lands.Blight.Has(site.Dimension, Dial.Ore, site.Middle);
 
     /// <summary>Some site, and the corruption has got to it if that is what is wanted.</summary>
-    private static Site Pick(Lands lands, bool isCorrupted, Func<Site, bool> isWanted, int what) =>
-        (isCorrupted ? Enumerable.Range(0, 30).Select(n => lands.Sites.Somewhere(Edge, 2, 24, s => isWanted(s) && IsOverrun(lands, s), what + 20 * n)).FirstOrDefault(s => s is not null) : lands.Sites.Somewhere(Town.Dimension, 5, 14, isWanted, what))
-        ?? throw new InvalidOperationException("There is nothing like that anywhere near.");
+    private static Site Pick(Lands lands, bool isCorrupted, Func<Site, bool> isWanted, int what, bool isUnder = false)
+    {
+        if (isUnder)
+        {
+            // The keeps under the bottom fold are near the heart of the darkness, and not the town.
+            return lands.Sites.In(DimensionId.Bottom).FirstOrDefault(isWanted)
+                ?? lands.Sites.Somewhere(DimensionId.Bottom, 0, 3, isWanted, what)
+                ?? throw new InvalidOperationException("There is nothing like that anywhere near.");
+        }
+        return (isCorrupted ? Enumerable.Range(0, 30).Select(n => lands.Sites.Somewhere(Edge, 2, 24, s => isWanted(s) && IsOverrun(lands, s), what + 20 * n)).FirstOrDefault(s => s is not null) : lands.Sites.Somewhere(Town.Dimension, 5, 14, isWanted, what))
+            ?? throw new InvalidOperationException("There is nothing like that anywhere near.");
+    }
 
     /// <summary>Outside a ruin of some kind, or a hold of bandits, armed for whatever is in it.</summary>
     /// <param name="isCorrupted">The corruption has got to it, and whoever is in there.</param>
     public static Realm Ruin(SiteKind kind, Mode mode, bool isCorrupted = false)
     {
         var corruption = isCorrupted ? Overrun : 0;
-        var site = Pick(new Realm(mode: mode) { Corruption = corruption }.Lands, isCorrupted, s => s.Kind == kind, (int)kind);
-        // Out in the open, on whichever side of it the door is.
-        var x = Land.Between(site.Middle, site.Door) < 0 ? site.First - (site.IsHold ? 24 : 6) : site.First + site.Wide + 5;
-        return new Realm(mode: mode) { Arrivals = (site.Dimension, x), Corruption = corruption, Gifts = Arms, Schooling = Schooled, Calling = CharacterClass.Fighter, Practice = Trained };
+        var isUnder = kind is SiteKind.DemonFortress or SiteKind.KingdomOfChaos or SiteKind.ThroneOfDarkness;
+        var site = Pick(new Realm(mode: mode) { Corruption = corruption }.Lands, isCorrupted, s => s.Kind == kind, (int)kind, isUnder);
+        // Out in the open, on whichever side of it the door is, or on the island under the bottom fold.
+        var x = site.IsUnder ? site.Door : Land.Between(site.Middle, site.Door) < 0 ? site.First - (site.IsHold ? 24 : 6) : site.First + site.Wide + 5;
+        return new Realm(mode: mode) { Arrivals = (site.Dimension, x), ArrivalRow = site.IsUnder ? site.Level : null, Corruption = corruption, Gifts = Arms, Schooling = Schooled, Calling = CharacterClass.Fighter, Practice = Trained };
     }
 
     /// <summary>At home in a stronghold of their own that has bandits for neighbours, who are about to come and see what there is to take.</summary>
@@ -279,7 +289,7 @@ internal static class Beginnings
     /// <summary>Where there is most room to build without moving a hill, well away from anything that was there already, and how high the ground is there.</summary>
     private static (int X, int Floor) Flattest(Lands lands, DimensionId home, int wide, bool highest = false)
     {
-        var x = Enumerable.Range(60, 3900).Where(at => !lands.Town.IsNear(at, 100) && !lands.Sites.In(home).Any(s => s.IsNear(at + wide / 2, wide / 2 + 120))).MinBy(at => Enumerable.Range(at - 14, wide + 28).Max(c => lands.At(home, c).Surface) - Enumerable.Range(at - 14, wide + 28).Min(c => lands.At(home, c).Surface));
+        var x = Enumerable.Range(60, 3900).Where(at => !lands.Town.IsNear(at, 100) && !lands.Sites.In(home).Any(s => !s.IsUnder && s.IsNear(at + wide / 2, wide / 2 + 120))).MinBy(at => Enumerable.Range(at - 14, wide + 28).Max(c => lands.At(home, c).Surface) - Enumerable.Range(at - 14, wide + 28).Min(c => lands.At(home, c).Surface));
         return (x, Enumerable.Range(x, wide).Select(c => lands.At(home, c).Surface).Order().ElementAt(highest ? 0 : wide / 2));
     }
 }

@@ -25,6 +25,11 @@ internal static class Icons
             DrawSealed(batch, sheet, place, fade);
             return;
         }
+        if (item.AsPolicy is not null)
+        {
+            DrawPolicy(batch, sheet, place, fade);
+            return;
+        }
         if (item.AsGood is { } good)
         {
             batch.Draw(sheet.Texture, place, Sheet.Good(good), Color.White * fade);
@@ -103,6 +108,18 @@ internal static class Icons
         Box(3, 6, 10, 3, new Color(92, 158, 84));
         batch.Draw(sheet.Texture, new Rectangle(place.X + 8, place.Y + 8, 7, 7), Sheet.Disc, Wax * fade);
         Box(10, 10, 2, 2, new Color(255, 178, 160));
+
+        void Box(int x, int y, int wide, int tall, Color ink) => batch.Draw(sheet.Texture, new Rectangle(place.X + x, place.Y + y, wide, tall), Sheet.White, ink * fade);
+    }
+
+    /// <summary>A card with a band of teal and a seal on it, for what the insurance agent hands over.</summary>
+    private static void DrawPolicy(SpriteBatch batch, Sheet sheet, Rectangle place, float fade)
+    {
+        Box(2, 1, 12, 14, new Color(238, 230, 208));
+        Box(3, 2, 10, 6, new Color(64, 150, 138));
+        Box(3, 8, 10, 2, new Color(196, 154, 58));
+        batch.Draw(sheet.Texture, new Rectangle(place.X + 8, place.Y + 9, 7, 7), Sheet.Disc, new Color(64, 150, 138) * fade);
+        Box(10, 11, 2, 2, new Color(238, 230, 208));
 
         void Box(int x, int y, int wide, int tall, Color ink) => batch.Draw(sheet.Texture, new Rectangle(place.X + x, place.Y + y, wide, tall), Sheet.White, ink * fade);
     }

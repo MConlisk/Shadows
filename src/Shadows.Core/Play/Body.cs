@@ -72,7 +72,7 @@ public sealed class Body(double x, double feet, Build build)
         if (ladder is not null) _half = SideOn;
         walk = Math.Clamp(walk, -1, 1);
         if (walk != 0) Facing = Math.Sign(walk);
-        Swimming = tileAt(Column, (int)Math.Floor(Feet - Build.Height * 0.4)) == Tile.Water;
+        Swimming = tileAt(Column, (int)Math.Floor(Feet - Build.Height * 0.4)) is Tile.Water or Tile.Lava;
         var climbing = ladder is not null;
 
         var want = walk * (Swimming ? Math.Min(SwimSpeed, Build.Walk) : run ? Build.Run : Build.Walk);

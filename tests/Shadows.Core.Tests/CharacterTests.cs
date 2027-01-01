@@ -170,7 +170,11 @@ public class CharacterTests
             Assert.Equal(learnt, ash.Journey.Character.Experience);
         }
         Assert.Contains(new Notice(NoticeKind.Levelled, A: 2), told);
-        Assert.Equal((0, (long)3 * told.Count(n => n.Kind == NoticeKind.Spoils)), (ash.Journey.Pack[Good.Hide], Any.Lying(realm, Good.Hide)));
+        var kills = told.Count(n => n.Kind == NoticeKind.Spoils && Item.TryRead((ushort)n.A, out var gained) && gained == Good.Hide);
+        Assert.Equal((0, (long)3 * kills), (ash.Journey.Pack[Good.Hide], Any.Lying(realm, Good.Hide)));
+        Assert.Equal((long)3 * kills, Any.Lying(realm, Good.Meat));
+        Assert.Equal((long)2 * kills, Any.Lying(realm, Good.Bone));
+        Assert.Equal((long)2 * kills, Any.Lying(realm, Good.Money));
         Assert.Equal(Character.PointsEach, ash.Journey.Character.Unspent);
     }
 

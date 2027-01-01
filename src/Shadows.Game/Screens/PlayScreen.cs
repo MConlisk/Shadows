@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using Shadows.Core.Dimensions;
 using Shadows.Core.Generation;
 using Shadows.Core.Play;
 using Shadows.Core.Worlds;
@@ -18,7 +19,7 @@ internal sealed class PlayScreen : IScreen
     private const double FlyTime = 1.1;
     /// <summary>Lines of what was said and what happened that can still be read in the menu.</summary>
     private const int Remembered = 300;
-    /// <summary>Seconds that what they have in mind is shown once they have chosen it, fading at the end.</summary>
+    /// <summary>Seconds that what they have in mind is shown after it has been chosen, before it fades.</summary>
     private const double MindTime = 1.6;
 
     private readonly Shell _shell;
@@ -34,6 +35,14 @@ internal sealed class PlayScreen : IScreen
     private float _swingWay;
     private bool _begun, _hintedWeapon, _isNew, _isLeaving;
     private double _mindAt = double.NegativeInfinity;
+    /// <summary>When the ripple through shadow began, for as long as there is anything of it to be seen.</summary>
+    private double _warpAt = double.NegativeInfinity;
+    /// <summary>Whether all there was to see was one dimension, the last time they were looked at.</summary>
+    private bool _wasWhole;
+    /// <summary>The dimension that was last all there was to see.</summary>
+    private DimensionId _realized;
+    /// <summary>Where they stood a tick ago, so that being put somewhere else is not taken for a walk through shadow.</summary>
+    private double _lastX;
     private Trade? _talking;
     /// <summary>The vendor they are talking to, by the number of the visit.</summary>
     private int? _hailed;
@@ -53,8 +62,19 @@ internal sealed class PlayScreen : IScreen
     private (Microsoft.Xna.Framework.Graphics.Texture2D Picture, Microsoft.Xna.Framework.Rectangle From, double At)? _snapped;
     private bool _isGiven = true;
     private readonly HashSet<Item> _explained = [];
+    private readonly List<string> _told = [];
+    private readonly List<(Sighting Who, float Clarity)> _sight = [];
+    private readonly List<(string Who, string Words, float Fade)> _saidShown = [];
+    private readonly List<(Item What, int Count, float Fade)> _gainsShown = [];
+    private readonly (Keys Key, IPanel Panel)[] _panelKeys;
+    private static readonly (Keys Key, MenuRow Row)[] MenuKeys = [(Keys.J, MenuRow.Jobs), (Keys.M, MenuRow.Messages), (Keys.H, MenuRow.Keys)];
+    private static readonly Trade[] NoReady = [];
 
-    private PlayScreen(Shell shell, Sitting sitting) => (_shell, _sitting, _controls) = (shell, sitting, new Controls(shell.Input));
+    private PlayScreen(Shell shell, Sitting sitting)
+    {
+        (_shell, _sitting, _controls) = (shell, sitting, new Controls(shell.Input));
+        _panelKeys = [(Keys.T, Stage.Workshop), (Keys.I, Stage.PackPanel), (Keys.K, Stage.CharacterPanel), (Keys.P, Stage.TeamPanel), (Keys.F, Stage.DeckPanel)];
+    }
 
     /// <summary>Sits down to play, or says on the title screen why it couldn't.</summary>
     public static IScreen Open(Shell shell, Func<Sitting> sit)
@@ -66,7 +86,14 @@ internal sealed class PlayScreen : IScreen
 
     private Stage Stage => _shell.Stage;
     /// <summary>Whatever a key has opened over the land.</summary>
-    private IPanel? Panel => Stage.Panels.FirstOrDefault(p => p.IsOpen);
+    private IPanel? Panel
+    {
+        get
+        {
+            foreach (var panel in Stage.Panels) if (panel.IsOpen) return panel;
+            return null;
+        }
+    }
 
     public IScreen? Step()
     {
@@ -102,9 +129,9 @@ internal sealed class PlayScreen : IScreen
             else if (_shell.Input.Tapped(Keys.Enter)) _draft = "";
             // With a wire cutter in hand, that is for taking up wire.
             else if (_shell.Input.RightClicked && _controls.Held.Item != Item.Cutter) TryUse(guest, journey, Stage.View.SpotAt(_shell.Input.Mouse));
-            foreach (var (key, opens) in new (Keys, IPanel)[] { (Keys.T, Stage.Workshop), (Keys.I, Stage.PackPanel), (Keys.K, Stage.CharacterPanel), (Keys.P, Stage.TeamPanel), (Keys.F, Stage.DeckPanel) })
+            foreach (var (key, opens) in _panelKeys)
                 if (_shell.Input.Tapped(key) && journey.Fallen <= 0) Turn(guest, journey, opens);
-            foreach (var (key, row) in new[] { (Keys.J, MenuRow.Jobs), (Keys.M, MenuRow.Messages), (Keys.H, MenuRow.Keys) })
+            foreach (var (key, row) in MenuKeys)
             {
                 if (!_shell.Input.Tapped(key)) continue;
                 var wasThere = Stage.Menu.IsAt(row);
@@ -161,9 +188,17 @@ internal sealed class PlayScreen : IScreen
     private PlayScreen Finish(Guest guest, Journey journey)
     {
         var mind = _controls.Dial;
+        var wasWalking = _controls.IsWalkingShadow || _controls.Card is not null || journey.CardInHand is not null;
         _want = _controls.Read(Stage.View, _draft is not null ? Busy.Typing : Panel is MenuPanel or { IsWhole: true } ? Busy.Away : _talking is not null ? Busy.Talking : Panel is DeckPanel or VendorPanel ? Busy.Flipping : Panel is not null || journey.Opened is not null ? Busy.Choosing : Busy.No, journey, guest.Belt);
-        if (_controls.Dial != mind || _want.Turning is not null) _mindAt = _time;
+        if (_controls.Dial != mind || _controls.IsWalkingShadow) _mindAt = _time;
         guest.Act(_want);
+        // A new dimension has fully come into view while walking through shadow. It shows what has changed, and shadow rests until another choice.
+        // The step is measured the short way round the ring, so one across the edge of the world still counts as walking.
+        var curtain = journey.Curtain;
+        if (curtain.IsWhole && !_wasWhole && wasWalking && journey.Here != _realized && Math.Abs(Land.Between(_lastX, journey.Body.X)) < 2) _warpAt = _time;
+        if (curtain.IsWhole) _realized = journey.Here;
+        _wasWhole = curtain.IsWhole;
+        _lastX = journey.Body.X;
         Notice(guest, journey);
         if (_isNew && !Stage.Creator.IsOpen) _lessons.Learn(_want, isInMenu: Panel is MenuPanel);
         if ((_messageLeft -= Journey.Tick) <= 0) _message = null;
@@ -189,17 +224,33 @@ internal sealed class PlayScreen : IScreen
         var aim = _controls.Aim is { } a && Near(journey, a) && !_controls.Held.Fights && !_isSnapping ? _controls.Aim : null;
         // Before a claim stone is set down, what it would do can be seen.
         var claim = aim is { } set && _want.Holding == Tile.ClaimStone ? journey.ForeseeClaim(set) : null;
-        Stage.Scene.Draw(Stage.Frame, view, new Sights(journey, guest.Claims, lands, [.. journey.InSight(guest.Others)], aim,
+        _sight.Clear();
+        foreach (var one in journey.InSight(guest.Others)) _sight.Add(one);
+        Stage.Scene.Draw(Stage.Frame, view, new Sights(journey, guest.Claims, lands, _sight, aim,
             journey.Swing < 1 ? (_swingWay, (float)journey.Swing) : null, Ready(guest.Quests, journey),
             _talking is null && journey.Fallen <= 0 ? lands.Town.Beside(journey.Here, journey.Body.X, journey.Body.Feet)?.Trade : null, _time - _hurtAt < 0.14, _time, claim?.Land,
             aim is { } on && !_want.Down && journey.WouldRide(on, _want.Holding), Seen: _sitting.Seen, Heart: guest.Heart,
             Vendor: Stage.VendorPanel.IsOpen || _talking is not null ? null : VendorNear(guest, journey)?.Id, HasNames: _shell.Profile.Shows[Shown.Names], HasKeys: _shell.Profile.Shows[Shown.Keys],
             Flights: [.. guest.Flights], Snares: guest.Snares, You: you));
         if (_isSnapping) Photograph(journey);
-        Stage.Show();
+        Stage.Show(_time - _warpAt);
         Stage.Scene.DrawTags(glass, pen, view);
 
         var card = journey.Deck[_controls.Card];
+        _saidShown.Clear();
+        for (var n = Math.Max(0, _said.Count - 12); n < _said.Count; n++)
+        {
+            var said = _said[n];
+            var fade = _draft is not null ? 1f : (float)Math.Clamp(SaidTime - (_time - said.At), 0, 1);
+            if (fade > 0) _saidShown.Add((said.Who, said.Words, fade));
+        }
+        _gainsShown.Clear();
+        for (var n = Math.Max(0, _gains.Count - 8); n < _gains.Count; n++)
+        {
+            var gain = _gains[n];
+            var fade = (float)Math.Clamp((GainTime - (_time - gain.At)) / 0.6, 0, 1);
+            if (fade > 0) _gainsShown.Add((gain.What, gain.Count, fade));
+        }
         Stage.Hud.Draw(journey, glass, new HudState
         {
             Shows = _shell.Profile.Shows, Mind = (_controls.Dial, (float)Math.Clamp((MindTime - (_time - _mindAt)) / 0.5, 0, 1)), Belt = guest.Belt, Row = _controls.Row, Held = _controls.Held, Place = _controls.PlaceInHand(guest.Belt), Mode = guest.Mode, Panel = Panel, Chest = journey.Opened is null ? null : Stage.ChestPanel, Quests = guest.Quests,
@@ -207,10 +258,10 @@ internal sealed class PlayScreen : IScreen
             Flying = _snapped is var (picture, from, at) && (_time - at) / FlyTime is < 1 and var flown ? (picture, glass.Over(view, from), (float)flown) : null,
             Over = glass.Over(view, new Vector2((float)(you.X * Sheet.Unit), (float)((you.Feet - Build.Person.Height) * Sheet.Unit)) - view.From),
             Talk = _talking is { } trade ? Conversation(trade, guest, lands.Town) : null,
-            Said = [.. _said.TakeLast(12).Select(s => (s.Who, s.Words, _draft is not null ? 1f : (float)Math.Clamp(SaidTime - (_time - s.At), 0, 1))).Where(s => s.Item3 > 0)],
-            Draft = _draft, Waiting = Waiting(guest, journey), CanMend = journey.AtStone is { } mine && Mend.IsAnyOn(mine, lands), FelledBy = _felledBy, Where = WhereIs(guest, journey),
+            Said = _saidShown,
+            Draft = _draft, Waiting = Waiting(guest, journey), CanMend = journey.AtStone is { } mine && Mend.IsAnyOn(mine, lands, guest.Policies, guest.Named, journey.Pack), FelledBy = _felledBy, Where = WhereIs(guest, journey),
             Message = claim is var (outcome, land) ? (Words.Foreseen(outcome, land, guest.Named), 1) : _message is { } words ? (words, (float)Math.Clamp(_messageLeft / 0.6, 0, 1)) : AboutWire(journey, aim) is { } wire ? (wire, 1) : null,
-            Gains = [.. _gains.TakeLast(8).Select(g => (g.What, g.Count, (float)Math.Clamp((GainTime - (_time - g.At)) / 0.6, 0, 1))).Where(g => g.Item3 > 0)],
+            Gains = _gainsShown,
             Lessons = _isNew && !Stage.Creator.IsOpen ? _lessons.Left : [],
             Speed = $"{1 / _frameTime:0} frames a second. Column {journey.Body.Column}, row {journey.Body.Feet:0}. Put right {guest.Corrections} times.",
         }, Stage.Scene.PaletteAt(journey.Body.Column), dt);
@@ -225,6 +276,10 @@ internal sealed class PlayScreen : IScreen
         _isNew = Home(guest) is null && guest.Quests is { Finished: 0, Taken.Count: 0 };
         _healthBefore = guest.Journey!.Health;
         _round = guest.Rounds.Now;
+        _wasWhole = guest.Journey.Curtain.IsWhole;
+        _realized = guest.Journey.Here;
+        _lastX = guest.Journey.Body.X;
+        _warpAt = double.NegativeInfinity;
         foreach (var panel in Stage.Panels) panel.Close();
         Stage.Pictures.Open(_sitting.CardsPath);
         Stage.DeckPanel.Show(0);
@@ -372,7 +427,7 @@ internal sealed class PlayScreen : IScreen
                 mending.Close();
                 return;
             }
-            mending.Know(Mend.On(land, guest.Lands!));
+            mending.Know(Mend.On(land, guest.Lands!, guest.Policies, guest.Named, journey.Pack));
             if (mending.Step(_shell.Input, Stage.Glass) is { } mend) guest.Mend(mend.At);
         }
         else if (panel is TeamPanel team)
@@ -446,11 +501,28 @@ internal sealed class PlayScreen : IScreen
     private static Claim? Home(Guest guest) => guest.Claims.HomeOf(guest.Named);
 
     /// <summary>The vendor who is close enough to talk to.</summary>
-    private static Sighting? VendorNear(Guest guest, Journey journey) => journey.Fallen > 0 ? null :
-        guest.Others.Where(o => o.Vendor is not null && o.Dimension == journey.Here && Math.Abs(o.X - journey.Body.X) <= Town.EarShot && Math.Abs(o.Feet - journey.Body.Feet) <= Town.EarShot).MinBy(o => Math.Abs(o.X - journey.Body.X));
+    private static Sighting? VendorNear(Guest guest, Journey journey)
+    {
+        if (journey.Fallen > 0) return null;
+        Sighting? best = null;
+        var bestGap = double.MaxValue;
+        foreach (var o in guest.Others)
+        {
+            if (o.Vendor is not { } kind || kind == VendorKind.Appraiser || o.Dimension != journey.Here) continue;
+            var gap = Math.Abs(o.X - journey.Body.X);
+            if (gap > Town.EarShot || Math.Abs(o.Feet - journey.Body.Feet) > Town.EarShot || gap >= bestGap) continue;
+            (best, bestGap) = (o, gap);
+        }
+        return best;
+    }
 
     private void Converse(Guest guest, Journey journey, Town town)
     {
+        if (Panel is { } open && open is not VendorPanel)
+        {
+            if (_hailed is not null) { _hailed = null; guest.Hail(null); }
+            return;
+        }
         var beside = journey.Fallen > 0 ? null : town.Beside(journey.Here, journey.Body.X, journey.Body.Feet);
         var vendor = VendorNear(guest, journey);
         if (Stage.VendorPanel.IsOpen)
@@ -480,6 +552,12 @@ internal sealed class PlayScreen : IScreen
             return;
         }
         if (!_shell.Input.Tapped(Keys.V)) return;
+        if (vendor?.Vendor == VendorKind.Salesman)
+        {
+            PutAway(guest, journey);
+            guest.Insure();
+            return;
+        }
         // Whoever is nearer, if there are two of them.
         if (vendor is not null && !(beside is not null && Math.Abs(Land.Between(journey.Body.X, beside.X + 0.5)) < Math.Abs(vendor.X - journey.Body.X)))
         {
@@ -526,7 +604,8 @@ internal sealed class PlayScreen : IScreen
     {
         while (guest.TryGetSaying(out var said)) Hear(said.Who, said.Words);
         if (guest.Rounds.Now != _round) (_round, _turned) = (guest.Rounds.Now, (guest.Rounds, _time));
-        var told = new List<string>();
+        var told = _told;
+        told.Clear();
         while (guest.TryGetNotice(out var notice))
         {
             var words = Words.Of(notice, guest.Named);
@@ -584,11 +663,23 @@ internal sealed class PlayScreen : IScreen
         _gains.RemoveAll(g => _time - g.At > GainTime);
     }
 
-    private static Trade[] Ready(QuestLog quests, Journey journey) =>
-        [.. quests.Taken.Where(t => QuestLog.Progress(t.Quest, t.Slain, journey.Pack) >= t.Quest.Count).Select(t => t.Quest.From).Distinct()];
+    private static Trade[] Ready(QuestLog quests, Journey journey)
+    {
+        List<Trade>? ready = null;
+        foreach (var t in quests.Taken)
+            if (QuestLog.Progress(t.Quest, t.Slain, journey.Pack) >= t.Quest.Count && !(ready?.Contains(t.Quest.From) ?? false))
+            {
+                if (ready is null) ready = [];
+                ready.Add(t.Quest.From);
+            }
+        return ready?.ToArray() ?? NoReady;
+    }
 
-    private static bool Near(Journey journey, Spot s) =>
-        Math.Pow(s.X + 0.5 - journey.Body.X, 2) + Math.Pow(s.Row + 0.5 - journey.Body.Waist, 2) <= Journey.ArmsLength * Journey.ArmsLength;
+    private static bool Near(Journey journey, Spot s)
+    {
+        var (dx, dy) = (s.X + 0.5 - journey.Body.X, s.Row + 0.5 - journey.Body.Waist);
+        return dx * dx + dy * dy <= Journey.ArmsLength * Journey.ArmsLength;
+    }
 
     private void Say(string words)
     {
@@ -599,6 +690,7 @@ internal sealed class PlayScreen : IScreen
     private void Hear(string who, string words)
     {
         Remember(who, words);
+        if (_said.Count >= 12) _said.RemoveAt(0);
         _said.Add((who, words, _time));
     }
 

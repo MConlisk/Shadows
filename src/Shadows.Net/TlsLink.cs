@@ -50,13 +50,14 @@ public sealed class TlsLink : ILink
     {
         ArgumentNullException.ThrowIfNull(known);
         var socket = new TcpClient();
+        SslStream? stream = null;
         try
         {
             await socket.ConnectAsync(host, port, cancel).ConfigureAwait(false);
             socket.NoDelay = true;
             byte[] seen = [];
             var trusted = false;
-            var stream = new SslStream(socket.GetStream(), false, (_, certificate, _, _) =>
+            stream = new SslStream(socket.GetStream(), false, (_, certificate, _, _) =>
             {
                 if (certificate is null) return false;
                 seen = SHA256.HashData(certificate.GetRawCertData());
@@ -72,6 +73,7 @@ public sealed class TlsLink : ILink
         }
         catch
         {
+            stream?.Dispose();
             socket.Dispose();
             throw;
         }
@@ -84,8 +86,16 @@ public sealed class TlsLink : ILink
         ArgumentNullException.ThrowIfNull(certificate);
         socket.NoDelay = true;
         var stream = new SslStream(socket.GetStream(), false);
-        await stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate }, cancel).ConfigureAwait(false);
-        return new TlsLink(socket, stream, SHA256.HashData(certificate.RawData), MostFromGuest);
+        try
+        {
+            await stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate }, cancel).ConfigureAwait(false);
+            return new TlsLink(socket, stream, SHA256.HashData(certificate.RawData), MostFromGuest);
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
     }
 
     public void Send(byte[] message)
@@ -158,7 +168,7 @@ public sealed class TlsLink : ILink
                 await _stream.WriteAsync(message, _over.Token).ConfigureAwait(false);
                 if (_out.Reader.Count == 0) await _stream.FlushAsync(_over.Token).ConfigureAwait(false);
             }
-            await _stream.ShutdownAsync().ConfigureAwait(false);
+            await _stream.ShutdownAsync().WaitAsync(_over.Token).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException or InvalidOperationException) { }
         Drop("The connection was lost.");

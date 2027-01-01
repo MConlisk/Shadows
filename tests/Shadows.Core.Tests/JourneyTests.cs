@@ -44,6 +44,22 @@ public class JourneyTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Lava_burns_whoever_is_in_it()
+    {
+        var (journey, _, _, lands) = Any.NewJourney(Any.Middle, 0);
+        var x = journey.Body.Column;
+        var feet = (int)Math.Floor(journey.Body.Feet);
+        for (var row = feet - 4; row <= feet + 2; row++) lands.Change(Any.Middle, x, row, Tile.Lava);
+        var full = journey.Health;
+        for (var n = 0; n < 60; n++)
+        {
+            journey.Step(new Intent(), Tick);
+            Assert.True(journey.Body.Swimming, $"nobody swims in lava at {journey.Body.Feet:0.0}, column {journey.Body.Column}");
+        }
+        Assert.InRange(full - journey.Health, Journey.Scald * 0.6, Journey.Scald * 1.2);
+    }
+
+    [Fact]
     public void Holding_a_dial_while_standing_still_does_nothing()
     {
         var (journey, _, _, _) = Any.NewJourney();
@@ -126,7 +142,7 @@ public class JourneyTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Whatever_you_do_you_never_end_up_inside_the_ground() =>
+    public void Walking_never_leaves_you_inside_the_ground() =>
         Gen.Select(Any.Id, Gen.Int[0, 100_000]).Sample((id, seed) =>
         {
             var random = new Random(seed);

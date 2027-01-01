@@ -102,15 +102,45 @@ public sealed class Layout
     }
 
     /// <summary>The generators that have anything to do with a square, and all they feed.</summary>
-    public Mains? MainsAt(Spot at) => CircuitAt(at)?.Mains ?? _mains.Find(m => m.Generators.Contains(Track.Folded(at)));
+    public Mains? MainsAt(Spot at)
+    {
+        if (CircuitAt(at)?.Mains is { } mains) return mains;
+        at = Track.Folded(at);
+        foreach (var each in _mains) if (each.Generators.Contains(at)) return each;
+        return null;
+    }
 
     /// <summary>What is being made on some wires, and what all the lamps on them that are switched on would take.</summary>
-    public (int Made, int Asked) PowerOf(Mains mains) =>
-        (mains.Generators.Sum(g => _edits.FittingAt(_id, g.X, g.Row) is { IsOn: true } running ? running.Part.Power() : 0), mains.Circuits.Sum(c => LampsOn(c).Count()));
+    public (int Made, int Asked) PowerOf(Mains mains)
+    {
+        var (made, asked) = (0, 0);
+        foreach (var g in mains.Generators)
+            if (_edits.FittingAt(_id, g.X, g.Row) is { IsOn: true } running) made += running.Part.Power();
+        foreach (var circuit in mains.Circuits)
+        {
+            if (HasSwitch(circuit) && !IsOn(circuit)) continue;
+            foreach (var spot in circuit.Squares) if (_edits.At(_id, spot.X, spot.Row) == Tile.Lamp) asked++;
+        }
+        return (made, asked);
+    }
 
     /// <summary>Every lamp on a wire, if it is switched on. With nothing on the wire to switch it, it always is.</summary>
-    internal IEnumerable<Spot> LampsOn(Circuit circuit) =>
-        circuit.Parts.Exists(p => PartAt(p.X, p.Row).IsSwitch()) && !IsOn(circuit) ? [] : circuit.Squares.Where(s => _edits.At(_id, s.X, s.Row) == Tile.Lamp);
+    internal IEnumerable<Spot> LampsOn(Circuit circuit)
+    {
+        if (HasSwitch(circuit) && !IsOn(circuit)) return [];
+        return Lamps(circuit);
+    }
+
+    private IEnumerable<Spot> Lamps(Circuit circuit)
+    {
+        foreach (var spot in circuit.Squares) if (_edits.At(_id, spot.X, spot.Row) == Tile.Lamp) yield return spot;
+    }
+
+    private bool HasSwitch(Circuit circuit)
+    {
+        foreach (var spot in circuit.Parts) if (PartAt(spot.X, spot.Row).IsSwitch()) return true;
+        return false;
+    }
 
     /// <summary>Whether a lamp with a wire behind it is switched on, and there is power enough to come as far as it. Where there isn't, some shine and the rest stay dark.</summary>
     public bool IsLit(Spot lamp)
@@ -120,7 +150,21 @@ public sealed class Layout
         {
             _litAt = _edits.Changes;
             _lit.Clear();
-            foreach (var mains in _mains) _lit.UnionWith(mains.Circuits.SelectMany(LampsOn).Take(PowerOf(mains).Made));
+            foreach (var mains in _mains)
+            {
+                var left = PowerOf(mains).Made;
+                if (left <= 0) continue;
+                foreach (var circuit in mains.Circuits)
+                {
+                    if (HasSwitch(circuit) && !IsOn(circuit)) continue;
+                    foreach (var spot in circuit.Squares)
+                    {
+                        if (_edits.At(_id, spot.X, spot.Row) != Tile.Lamp || !_lit.Add(spot)) continue;
+                        if (--left == 0) break;
+                    }
+                    if (left == 0) break;
+                }
+            }
         }
         return _lit.Contains(Track.Folded(lamp));
     }

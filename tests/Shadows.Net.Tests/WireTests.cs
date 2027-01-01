@@ -140,8 +140,17 @@ public class WireTests
             Assert.Equal(tell, Wire.ReadTell(Wire.Write(tell)));
         foreach (Tell tell in new Tell[] { new Tell.RoundsAre(new Rounds(1, 0, (Outcome)9)), new Tell.RoundsAre(new Rounds(1, -1, Outcome.Beaten)), new Tell.RoundsAre(new Rounds(1, 0)), new Tell.BlightIs(new(double.NaN, 0)), new Tell.BlightIs(new(-1.5, 0)), new Tell.SealedIs(7, new SealedCard(new Card(Table.Middle, 5000, 300), "ash")) })
             Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(tell)));
-        foreach (Ask ask in new Ask[] { new Ask.Hail(12), new Ask.Hail(null), new Ask.Barter(3), new Ask.Seal(200), new Ask.Unseal(Item.Sealed(5)), new Ask.Mend(new Spot(4095, 300)) })
+        foreach (Ask ask in new Ask[] { new Ask.Hail(12), new Ask.Hail(null), new Ask.Barter(3), new Ask.Seal(200), new Ask.Unseal(Item.Sealed(5)), new Ask.Mend(new Spot(4095, 300)), new Ask.Insure() })
             Assert.Equal(ask, Wire.ReadAsk(Wire.Write(ask)));
+
+        // An insurance card's plan arrives as it was sent, and one no building could have is refused.
+        var at = new Spot(10, 100);
+        var plan = new Policy("ash", Table.Middle, at, new BuildingShape([(at, Tile.Wood)], []));
+        var card = Assert.IsType<Tell.PolicyIs>(Wire.ReadTell(Wire.Write(new Tell.PolicyIs(3, plan))));
+        Assert.Equal((3, plan.Holder, plan.Dimension, plan.At), (card.Number, card.On.Holder, card.On.Dimension, card.On.At));
+        Assert.Equal(plan.Shape.Squares, card.On.Shape.Squares);
+        var empty = new Policy("ash", Table.Middle, at, new BuildingShape([(at, Tile.Air)], []));
+        Assert.Throws<InvalidDataException>(() => Wire.ReadTell(Wire.Write(new Tell.PolicyIs(3, empty))));
     }
 
     [Fact]

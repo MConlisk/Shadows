@@ -34,9 +34,15 @@ internal sealed class Controls(Input input)
     /// <summary>The empty place that was last reached for, if it was one.</summary>
     private int _empty = Belt.UsualRow * Belt.Across;
     private Grip _before;
+    /// <summary>The dimension ahead when they chose what is in mind, so that one turn and no more is walked for it.</summary>
+    private DimensionId _chosenFrom;
+    /// <summary>Whether everything in sight was one dimension the last time they were looked at.</summary>
+    private bool _wasWhole;
 
-    /// <summary>What they have in mind, which changes as they walk for as long as they hold on to it.</summary>
+    /// <summary>What they have in mind, which turns once as they walk, until a new dimension is all they can see.</summary>
     public Dial Dial { get; private set; } = Dial.Grass;
+    /// <summary>They have chosen something in mind, and it has not yet fully come into view.</summary>
+    public bool IsWalkingShadow { get; private set; }
     /// <summary>Which row of the belt the keys reach just now.</summary>
     public int Row { get; private set; } = Belt.UsualRow;
     public Grip Held { get; private set; }
@@ -45,11 +51,21 @@ internal sealed class Controls(Input input)
     public Spot? Aim { get; private set; }
 
     /// <summary>Holds up a card, or with none, puts away whichever is.</summary>
-    public void HoldUp(int? card) => Card = card;
+    public void HoldUp(int? card)
+    {
+        Card = card;
+        // A card is another way through shadow, so what was in mind is let go.
+        if (card is not null) IsWalkingShadow = false;
+    }
 
     public Intent Read(View view, Busy busy, Journey journey, Belt belt)
     {
         Keep(journey, belt);
+        var whole = journey.Curtain.IsWhole;
+        // Shadow lets go of a choice once its notch has turned and the new dimension fills the view, or when they fall.
+        // A newer choice made while the last one is still coming into view is kept, and walks its own notch.
+        if (journey.Fallen > 0 || (IsWalkingShadow && whole && !_wasWhole && journey.Curtain.Heading != _chosenFrom)) IsWalkingShadow = false;
+        _wasWhole = whole;
         // A hand comes free of a card as soon as it is wanted for anything else.
         if (journey.Fallen > 0 || journey.Deck[Card] is null || (busy is Busy.No && input.Tapped(Keys.R))) Card = null;
         Row = Belt.UsualRow;
@@ -58,8 +74,8 @@ internal sealed class Controls(Input input)
         Row = input.Row;
         if (busy != Busy.Flipping)
         {
-            if (input.Tapped(Keys.Q)) Dial = Next(-1);
-            if (input.Tapped(Keys.E)) Dial = Next(1);
+            if (input.Tapped(Keys.Q)) Choose(Next(-1), journey);
+            if (input.Tapped(Keys.E)) Choose(Next(1), journey);
             if (busy is Busy.No && input.TappedPlace is { } place) Reach(belt, place);
             if (input.Tapped(Keys.X)) Hold(NextWeapon(journey));
             if (input.Tapped(Keys.C)) Hold(Held.Item == Tile.ClaimStone && Card is null ? _before : Grip.On(Tile.ClaimStone));
@@ -71,13 +87,15 @@ internal sealed class Controls(Input input)
         var arrows = busy is not (Busy.Choosing or Busy.Flipping);
         // Wire goes on with the left button and off with the right. Everything else is the other way about.
         var isWiring = Held.Item == Item.Cutter;
+        // One notch of what is in mind is walked for each choice, and then shadow leaves the walker be as the world catches up.
+        var isTurning = IsWalkingShadow && journey.Curtain.Heading == _chosenFrom;
         return new Intent
         {
             Walk = (input.Down(Keys.D) || (arrows && input.Down(Keys.Right)) ? 1 : 0) - (input.Down(Keys.A) || (arrows && input.Down(Keys.Left)) ? 1 : 0),
             Run = input.Down(Keys.LeftShift, Keys.RightShift) && arrows,
             Jump = input.Down(Keys.Space, Keys.W) || (arrows && input.Down(Keys.Up)),
             Down = input.Down(Keys.S) || (arrows && input.Down(Keys.Down)),
-            Turning = input.Down(Keys.R) ? Dial : null,
+            Turning = isTurning ? Dial : null,
             Dig = (isWiring ? input.Right : input.Left) && !Held.Fights ? Aim : null,
             Strike = input.Left && Held.Fights ? Aim : null,
             // You lay a row of squares by holding the button, but set the claim stone down once.
@@ -96,15 +114,28 @@ internal sealed class Controls(Input input)
         return Held.Fights ? null : EmptyPlace(belt);
     }
 
-    private int? EmptyPlace(Belt belt) =>
-        _empty / Belt.Across == Row && belt[_empty].IsNothing ? _empty : Enumerable.Range(Row * Belt.Across, Belt.Across).Where(p => belt[p].IsNothing).Cast<int?>().FirstOrDefault();
+    private int? EmptyPlace(Belt belt)
+    {
+        if (_empty / Belt.Across == Row && belt[_empty].IsNothing) return _empty;
+        for (var place = Row * Belt.Across; place < (Row + 1) * Belt.Across; place++) if (belt[place].IsNothing) return place;
+        return null;
+    }
 
     /// <summary>Lets go of what isn't there any more. A thing that has run out stays in hand, for when there is more of it.</summary>
     private void Keep(Journey journey, Belt belt)
     {
-        var weapons = Weapons(journey);
+        Span<Grip> into = stackalloc Grip[2];
+        var count = Weapons(journey, into);
+        var weapons = into[..count];
         // It may just have been bettered, too, and have handed on its place.
-        if (Held.Fights && !weapons.Contains(Held) && (Held.Item.IsNothing || journey.Has(Held.Item) == 0 || belt.PlaceOf(Held.Item) is null)) Held = weapons.FirstOrDefault(w => w.Item.AsGear?.Gear == Held.Item.AsGear?.Gear, weapons[0]);
+        var isHeld = false;
+        foreach (var weapon in weapons) if (weapon == Held) { isHeld = true; break; }
+        if (Held.Fights && !isHeld && (Held.Item.IsNothing || journey.Has(Held.Item) == 0 || belt.PlaceOf(Held.Item) is null))
+        {
+            var wanted = Held;
+            Held = weapons[0];
+            foreach (var weapon in weapons) if (weapon.Item.AsGear?.Gear == wanted.Item.AsGear?.Gear) { Held = weapon; break; }
+        }
         if (IsGone(Held)) Held = Grip.Empty;
         if (IsGone(_before)) _before = Grip.Empty;
 
@@ -123,23 +154,40 @@ internal sealed class Controls(Input input)
     private void Roll(Belt belt, int way)
     {
         var (at, hands) = (PlaceInHand(belt), EmptyPlace(belt));
-        var stops = Enumerable.Range(Row * Belt.Across, Belt.Across).Where(p => !belt[p].IsNothing || p == hands).ToArray();
-        var now = Array.IndexOf(stops, at ?? -1);
-        var next = stops[now < 0 ? way > 0 ? 0 : stops.Length - 1 : (now + way + stops.Length) % stops.Length];
+        Span<int> stops = stackalloc int[Belt.Across];
+        var count = 0;
+        var first = Row * Belt.Across;
+        for (var place = first; place < first + Belt.Across; place++) if (!belt[place].IsNothing || place == hands) stops[count++] = place;
+        var wanted = at ?? -1;
+        var now = -1;
+        for (var n = 0; n < count; n++) if (stops[n] == wanted) { now = n; break; }
+        var next = stops[now < 0 ? way > 0 ? 0 : count - 1 : (now + way + count) % count];
         if (next != at) Reach(belt, next);
     }
 
     /// <summary>The best of each kind of weapon they can use, or fists.</summary>
-    private static Grip[] Weapons(Journey journey) =>
-        [.. new[] { Gear.Sword, Gear.Spear }.Where(g => journey.Best(g) is not null).Select(g => Grip.On(new Item(g, journey.Best(g)!.Value))).DefaultIfEmpty(Grip.Fists)];
+    private static int Weapons(Journey journey, Span<Grip> into)
+    {
+        var count = 0;
+        if (journey.Best(Gear.Sword) is { } sword) into[count++] = Grip.On(new Item(Gear.Sword, sword));
+        if (journey.Best(Gear.Spear) is { } spear) into[count++] = Grip.On(new Item(Gear.Spear, spear));
+        if (count == 0) into[count++] = Grip.Fists;
+        return count;
+    }
 
     /// <summary>Out come the weapons, one after another, and then away again for whatever was in hand before.</summary>
     private Grip NextWeapon(Journey journey)
     {
-        var weapons = Weapons(journey);
-        if (Card is not null) return Held.Fights ? Held : weapons[0];
-        var next = Held.Fights ? Array.FindIndex(weapons, w => w.Item.AsGear?.Gear == Held.Item.AsGear?.Gear) + 1 : 0;
-        return next < weapons.Length ? weapons[next] : _before;
+        Span<Grip> into = stackalloc Grip[2];
+        var count = Weapons(journey, into);
+        if (Card is not null) return Held.Fights ? Held : into[0];
+        var next = 0;
+        if (Held.Fights)
+        {
+            var wanted = Held.Item.AsGear?.Gear;
+            for (var n = 0; n < count; n++) if (into[n].Item.AsGear?.Gear == wanted) { next = n + 1; break; }
+        }
+        return next < count ? into[next] : _before;
     }
 
     private void Hold(Grip grip)
@@ -148,6 +196,15 @@ internal sealed class Controls(Input input)
         if (grip == Held) return;
         if (!Held.Fights && Held.Item != Tile.ClaimStone) _before = Held;
         Held = grip;
+    }
+
+    /// <summary>Takes something in mind. It turns once as they walk, and then shadow leaves them be until they choose again.</summary>
+    private void Choose(Dial dial, Journey journey)
+    {
+        Dial = dial;
+        if (Card is not null || journey.Fallen > 0) return;
+        IsWalkingShadow = true;
+        _chosenFrom = journey.Curtain.Heading;
     }
 
     private Dial Next(int way) => (Dial)(((int)Dial + way + DimensionId.Dials) % DimensionId.Dials);

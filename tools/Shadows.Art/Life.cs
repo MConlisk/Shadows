@@ -48,7 +48,15 @@ internal static class Life
     private static Ink Row(Ink sheet, int x, int y, int wide, int tall)
     {
         var many = 0;
-        while (x + (many + 1) * wide <= sheet.Wide && sheet.Cut(x + many * wide, y, wide, tall).Bounds().Wide > 0) many++;
+        while (x + (many + 1) * wide <= sheet.Wide && Has(sheet, x + many * wide, y, wide, tall)) many++;
         return many > 0 ? sheet.Cut(x, y, many * wide, tall) : throw new ArtException("There is nothing in a row where there should be something alive.");
+    }
+
+    private static bool Has(Ink sheet, int x, int y, int wide, int tall)
+    {
+        for (var cy = 0; cy < tall; cy++)
+            for (var cx = 0; cx < wide; cx++)
+                if (sheet[x + cx, y + cy].A > 0) return true;
+        return false;
     }
 }

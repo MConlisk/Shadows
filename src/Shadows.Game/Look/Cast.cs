@@ -27,6 +27,7 @@ internal static class Cast
     {
         Trade.Hunting => new(Person(0, 2, Hair.LongBeard, 8, Hat.Feathered, Green, 2, Brown, 0, Charcoal, Green), new Outfit(new Item(Gear.Spear, Grade.Iron), null, null, null)),
         Trade.Gathering => new(Person(1, 1, Hair.Braided, 3, Hat.Straw, Tan, 0, Teal, 0, Brown), Back: "basket"),
+        Trade.Insurance => new(Person(0, 1, Hair.Short, 2, Hat.Chaperon, Blue, 1, Slate, 0, Charcoal, Blue), Back: "pack"),
         _ => new(Person(0, 1, Hair.LongBeard, 8, Hat.Witch, Purple, 1, Purple, 0, Charcoal, Purple), HasLantern: true),
     };
 
@@ -39,6 +40,8 @@ internal static class Cast
             VendorKind.Prospector => (Hat.Miner, Gold),
             VendorKind.Trapper => (Hat.Feathered, Brown),
             VendorKind.Gardener => (Hat.Straw, Green),
+            VendorKind.Appraiser => (Hat.Goggles, Teal),
+            VendorKind.Salesman => (Hat.Chaperon, Gold),
             _ => (Hat.Goggles, Sky),
         };
         return new(looks.With(Feature.Hat, (int)hat).With(Feature.HatColour, colour).With(Feature.TopColour, colour).With(Feature.Cape, 0), Back: "pack");

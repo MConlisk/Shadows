@@ -54,7 +54,7 @@ internal sealed class Traps(Lands lands, Missiles missiles)
     }
 
     /// <summary>Every trap that is at anything.</summary>
-    public IEnumerable<Snare> All => _working.Select(w => new Snare(w.Key.Id, w.Key.At, w.Value.Phase, (float)Math.Clamp(w.Value.Time / Lasts(w.Value.Kind, w.Value.Phase), 0, 1)));
+    public IEnumerable<Snare> All => _working.Count == 0 ? Array.Empty<Snare>() : _working.Select(w => new Snare(w.Key.Id, w.Key.At, w.Value.Phase, (float)Math.Clamp(w.Value.Time / Lasts(w.Value.Kind, w.Value.Phase), 0, 1)));
 
     public void Clear() => _working.Clear();
 
@@ -65,7 +65,7 @@ internal sealed class Traps(Lands lands, Missiles missiles)
             if (person.Fallen > 0) continue;
             foreach (var site in lands.Sites.In(person.Here))
             {
-                if (!site.IsNear(person.Body.Column, Beside)) continue;
+                if (!site.IsNear(person.Body.Column, (int)person.Body.Feet, Beside)) continue;
                 foreach (var at in site.Traps)
                     if (!_working.ContainsKey((site.Dimension, at)) && lands.At(site.Dimension, at.X)[at.Row] is var kind && kind.IsTrap() && WayTo(person.Body, site.Dimension, at, kind) is { } way) _working[(site.Dimension, at)] = new Working(kind, way);
             }

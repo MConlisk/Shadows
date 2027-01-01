@@ -39,6 +39,7 @@ public sealed class Host : IDisposable
     private readonly HostRules _rules;
     private readonly List<Session> _sessions = [];
     private readonly System.Collections.Concurrent.ConcurrentQueue<ILink> _arriving = new();
+    private volatile bool _closed;
     private long _tick;
     /// <summary>The round of the darkness it was when that was last looked at. One can end in the middle of somebody's turn.</summary>
     private int _round;
@@ -66,6 +67,8 @@ public sealed class Host : IDisposable
         public (Vendor? Who, int Changes, int Stays) StallSent { get; set; }
         /// <summary>What they have been told is on each sealed card they have had or seen.</summary>
         public Dictionary<int, SealedCard> Sealed { get; } = [];
+        /// <summary>What they have been told is on each insurance card they have had or seen.</summary>
+        public Dictionary<int, Policy> Policies { get; } = [];
         public (Chest? Chest, int Changes) ChestSent { get; set; }
         public int CompanySent { get; set; } = -1;
         /// <summary>How far each machine near them had got when they were last told, and which tick that was.</summary>
@@ -114,7 +117,12 @@ public sealed class Host : IDisposable
     public int Players => Realm.Here.Count;
 
     /// <summary>Takes a new link. Safe to call from any thread.</summary>
-    public void Accept(ILink link) => _arriving.Enqueue(link);
+    public void Accept(ILink link)
+    {
+        _arriving.Enqueue(link);
+        // Disposing may have drained the queue before this link got into it.
+        if (_closed) while (_arriving.TryDequeue(out var stale)) stale.Dispose();
+    }
 
     /// <summary>A link for whoever is playing on the host itself.</summary>
     public ILink LinkOwner()
@@ -138,7 +146,7 @@ public sealed class Host : IDisposable
             Logged?.Invoke(rounds.Last == Outcome.Beaten ? $"{rounds.By} beat the heart of the darkness, and it is drawing back." : "The darkness took the town, and is drawing back.");
         }
         foreach (var s in _sessions) if (s.Traveller is { } t) Inform(s, t);
-        foreach (var s in _sessions.Where(s => !s.Link.IsOpen).ToArray()) PartFrom(s);
+        for (var n = _sessions.Count - 1; n >= 0; n--) if (!_sessions[n].Link.IsOpen) PartFrom(_sessions[n]);
     }
 
     /// <summary>Says something to everyone, as the host.</summary>
@@ -153,6 +161,7 @@ public sealed class Host : IDisposable
 
     public void Dispose()
     {
+        _closed = true;
         foreach (var s in _sessions.ToArray())
         {
             if (!s.IsOwner) TurnAway(s, "The host has closed.");
@@ -264,6 +273,7 @@ public sealed class Host : IDisposable
             case Ask.Seal seal: Realm.Seal(t, seal.Which); break;
             case Ask.Unseal unseal: Realm.Unseal(t, unseal.Item); break;
             case Ask.Mend mend: Realm.Mend(t, mend.At); break;
+            case Ask.Insure: Realm.Insure(t); break;
             case Ask.Say say when _tick - s.LastSpoke > 20:
                 var words = new string([.. say.Words.Where(c => !char.IsControl(c)).Take(Wire.LongestSaying)]).Trim();
                 if (words.Length == 0) break;
@@ -348,22 +358,39 @@ public sealed class Host : IDisposable
     {
         foreach (var item in items)
         {
-            if (item.AsSealed is not { } number || Realm.Sealed[item] is not { } on || s.Sealed.GetValueOrDefault(number) == on) continue;
-            s.Sealed[number] = on;
-            s.Send(new Tell.SealedIs(number, on));
+            if (item.AsSealed is { } number && Realm.Sealed[item] is { } on && s.Sealed.GetValueOrDefault(number) != on)
+            {
+                s.Sealed[number] = on;
+                s.Send(new Tell.SealedIs(number, on));
+            }
+            if (item.AsPolicy is { } policyNumber && Realm.Policies[item] is { } policy && !ReferenceEquals(s.Policies.GetValueOrDefault(policyNumber), policy))
+            {
+                s.Policies[policyNumber] = policy;
+                s.Send(new Tell.PolicyIs(policyNumber, policy));
+            }
         }
     }
+
+    private static readonly (int Number, Motion Motion)[] Still = [];
 
     /// <summary>
     /// Whatever near someone has moved since they were last told where it was. If that is more than one message may hold,
     /// what has waited longest goes first and the rest goes next time, so nothing is ever left out for good.
     /// </summary>
-    private List<(int Number, Motion Motion)> Moved(Session s, Traveller t)
+    private IReadOnlyList<(int Number, Motion Motion)> Moved(Session s, Traveller t)
     {
-        List<Machine> moved = [.. Realm.MachinesAround(t).Where(m => s.Followed.TryGetValue(m.Number, out var told) && told.Changes != m.Changes)];
+        if (s.Followed.Count == 0) return Still;
+        List<Machine> moved = [];
+        foreach (var machine in Realm.MachinesAround(t))
+            if (s.Followed.TryGetValue(machine.Number, out var told) && told.Changes != machine.Changes) moved.Add(machine);
         if (moved.Count > Wire.MostAtOnce) moved = [.. moved.OrderBy(m => s.Followed[m.Number].When).Take(Wire.MostAtOnce)];
-        foreach (var machine in moved) s.Followed[machine.Number] = (machine.Changes, _tick);
-        return [.. moved.Select(m => (m.Number, m.Motion))];
+        var motions = new (int Number, Motion Motion)[moved.Count];
+        for (var n = 0; n < moved.Count; n++)
+        {
+            s.Followed[moved[n].Number] = (moved[n].Changes, _tick);
+            motions[n] = (moved[n].Number, moved[n].Motion);
+        }
+        return motions;
     }
 
     /// <summary>
@@ -388,17 +415,31 @@ public sealed class Host : IDisposable
     {
         s.Heading = t.Journey.Curtain.Heading;
         var view = t.Journey.Curtain.InView.ToArray();
-        foreach (var id in s.Known.Where(id => view.All(v => v.ClicksTo(id) > Far)).ToArray())
-        {
-            s.Known.Remove(id);
-            foreach (var machine in Realm.Lands.Machines.In(id)) s.Followed.Remove(machine.Number);
-            s.Send(new Tell.Forget(id));
-        }
+        List<DimensionId>? gone = null;
+        foreach (var id in s.Known) if (!Sees(view, id, Far)) (gone ??= []).Add(id);
+        if (gone is not null)
+            foreach (var id in gone)
+            {
+                s.Known.Remove(id);
+                foreach (var machine in Realm.Lands.Machines.In(id)) s.Followed.Remove(machine.Number);
+                s.Send(new Tell.Forget(id));
+            }
         foreach (var id in Realm.Edits.Touched.Concat(Realm.Claims.All.Select(c => c.Dimension)).ToArray())
-            if (!s.Known.Contains(id) && Array.Exists(view, v => v.ClicksTo(id) <= Near)) Share(s, id);
+            if (!s.Known.Contains(id) && Sees(view, id, Near)) Share(s, id);
     }
 
-    private bool IsNear(Session s, DimensionId id) => s.Traveller is { } t && t.Journey.Curtain.InView.Any(v => v.ClicksTo(id) <= Near);
+    private static bool Sees(DimensionId[] view, DimensionId id, int within)
+    {
+        foreach (var v in view) if (v.ClicksTo(id) <= within) return true;
+        return false;
+    }
+
+    private bool IsNear(Session s, DimensionId id)
+    {
+        if (s.Traveller is not { } t) return false;
+        foreach (var v in t.Journey.Curtain.InView) if (v.ClicksTo(id) <= Near) return true;
+        return false;
+    }
 
     private void Share(Session s, DimensionId id)
     {

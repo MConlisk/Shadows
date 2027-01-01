@@ -50,13 +50,17 @@ internal sealed class Missiles(Lands lands)
         public bool IsSpent { get; set; }
     }
 
-    public IEnumerable<Flight> All => _all.Select(m => new Flight(m.Id, m.Kind, m.Dimension, m.X, m.Row, m.SpeedX, m.SpeedY));
+    public IEnumerable<Flight> All => _all.Count == 0 ? Array.Empty<Flight>() : _all.Select(m => new Flight(m.Id, m.Kind, m.Dimension, m.X, m.Row, m.SpeedX, m.SpeedY));
 
     public void Launch(MissileKind kind, DimensionId id, double x, double row, double speedX, double speedY, double harm, Foe from) =>
         _all.Add(new Missile(++_lastId, kind, id, x, row, speedX, speedY, harm, from));
 
     /// <summary>How fast up or down an arrow has to start out to come to somewhere, going so fast along.</summary>
-    public static double Aim(double dx, double dy, double speed) => Math.Max(0.05, Math.Abs(dx) / speed) is var time ? dy / time - Drop * time / 2 : 0;
+    public static double Aim(double dx, double dy, double speed)
+    {
+        var time = Math.Max(0.05, Math.Abs(dx) / speed);
+        return dy / time - Drop * time / 2;
+    }
 
     public void Clear() => _all.Clear();
 

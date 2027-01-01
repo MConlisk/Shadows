@@ -41,8 +41,8 @@ public class CraftTests
             Assert.True(Item.TryRead(item.Code, out var back));
             Assert.Equal(item, back);
         }
-        // And as many cards as anybody could seal.
-        Assert.Equal(all.Length + Item.MostSealed, Enumerable.Range(0, ushort.MaxValue + 1).Count(code => Item.TryRead((ushort)code, out _)));
+        // And as many cards as anybody could seal, and as many insurance cards as there can be.
+        Assert.Equal(all.Length + Item.MostSealed + Item.MostPolicies, Enumerable.Range(0, ushort.MaxValue + 1).Count(code => Item.TryRead((ushort)code, out _)));
     }
 
     /// <summary>
@@ -67,7 +67,7 @@ public class CraftTests
     {
         var (pack, levels, you) = (new Pack(), new Dictionary<Station, int> { [Station.Hands] = 1 }, new Character());
         Any.School(you, who, (AttributeKind.Skill, Grade.EnhancedUmbrite.Asks()));
-        foreach (var good in Enum.GetValues<BeastKind>().Select(k => Bestiary.Of(k).Leaves.What).Append(Good.Fiber).Distinct()) pack.Add(good, 1000);
+        foreach (var good in Enum.GetValues<BeastKind>().SelectMany(k => Bestiary.Of(k).Leaves).Select(l => l.What).Append(Good.Fiber).Distinct()) pack.Add(good, 1000);
         for (var before = -1; before != pack.Counts.Count + levels.Values.Sum();)
         {
             before = pack.Counts.Count + levels.Values.Sum();
@@ -255,8 +255,24 @@ public class CraftTests
         // Birch only has fists, but drawing blood is enough.
         for (var n = 0; n < 60 && beast.Health > 0; n++) foreach (var t in new[] { birch, ash }) realm.Act(t, new Intent { Holding = new Item(Gear.Sword, Grade.EnhancedCrystal), Strike = new Spot(beast.Body.Column, (int)beast.Body.Waist) });
         Assert.True(beast.Health <= 0);
-        Assert.Equal((3, 3, 0), (ash.Journey.Pack[Good.Hide], birch.Journey.Pack[Good.Hide], cedar.Journey.Pack[Good.Hide]));
+        foreach (var (good, count) in Bestiary.Of(BeastKind.Tusker).Leaves)
+            Assert.Equal((count, count, 0), (ash.Journey.Pack[good], birch.Journey.Pack[good], cedar.Journey.Pack[good]));
         Assert.Equal((beast.Experience, 0), (birch.Journey.Character.Experience, cedar.Journey.Character.Experience));
+    }
+
+    [Fact]
+    public void Beasts_leave_paper_money_and_materials_and_crafting_uses_meat_hide_and_bone()
+    {
+        foreach (var beast in Enum.GetValues<BeastKind>().Where(k => !k.IsBandit()))
+        {
+            var leaves = Bestiary.Of(beast).Leaves;
+            Assert.Contains(leaves, l => l.What == Good.Money && l.Count > 0);
+            Assert.Equal(leaves.Count, leaves.Select(l => l.What).Distinct().Count());
+            Assert.All(leaves, l => Assert.True(l.Count > 0 && Item.TryRead(((Item)l.What).Code, out _)));
+        }
+        foreach (var good in new[] { Good.Meat, Good.Hide, Good.Bone }) Assert.Contains(Craft.All, r => r.Needs.Any(n => n.Item == good));
+        Assert.Contains(Craft.All, r => r.Makes == Tile.Lamp && r.Needs.Any(n => n.Item == Good.Meat));
+        Assert.Contains(Craft.All, r => r.Makes == Part.Button && r.Needs.Any(n => n.Item == Good.Bone));
     }
 
     /// <summary>Someone who can use any tool there is.</summary>

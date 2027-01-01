@@ -60,6 +60,24 @@ public class VendorTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_room_across_the_seam_is_one_room_and_stands_near_the_middle()
+    {
+        var realm = Any.NewRealm();
+        Any.Enter(realm, "ash");
+        var (id, lands) = (Any.Middle, realm.Lands);
+        for (var x = -6; x <= 6; x++)
+            for (var row = 240; row <= 249; row++)
+                lands.Change(id, x, row, x is -6 or 6 || row is 240 or 249 ? Tile.Wood : Tile.Air);
+        for (var row = 245; row <= 247; row++) lands.Change(id, -6, row, Tile.Door);
+        lands.Change(id, 1, 243, Tile.Lamp);
+        Assert.Equal(ClaimOutcome.Granted, realm.Claims.Place("ash", id, 0, 249));
+        var room = Assert.Single(Rooms(realm));
+        Assert.InRange(Math.Abs(Land.Between(0, room.Stand.X)), 0, 2);
+        Assert.True(room.Holds(new Spot(0, 248)));
+        Assert.True(room.Holds(new Spot(Land.Around(-1), 248)));
+    }
+
+    [Fact]
     public void A_cupboard_is_no_room_and_a_wall_down_the_middle_with_a_door_in_it_makes_two()
     {
         var (realm, _, x, floor) = Home();
@@ -177,16 +195,41 @@ public class VendorTests(ITestOutputHelper output)
         Assert.NotEqual(Diary(11), Diary(12));
     }
 
+    /// <summary>However many rooms there are, no more than one of each kind that stays is ever in them.</summary>
+    [Fact]
+    public void A_sixth_room_never_brings_a_sixth_vendor()
+    {
+        var (realm, _, x, floor) = Home();
+        realm.Claims.Grow("ash", 60);
+        for (var n = 0; n < 5; n++)
+        {
+            var (rx, top) = (x - 12 + n * 8, floor + 10);
+            for (var c = -2; c <= 6; c++) for (var r = -1; r <= 5; r++) realm.Lands.Change(Any.Middle, rx + c, top + r, Tile.Brick);
+            for (var c = 0; c < 6; c++) for (var r = 0; r < 5; r++) realm.Lands.Change(Any.Middle, rx + c, top + r, Tile.Air);
+            realm.Lands.Change(Any.Middle, rx, top, Tile.Lamp);
+            realm.Lands.Change(Any.Middle, rx - 1, top + 2, Tile.Door);
+        }
+        Assert.Equal(6, Rooms(realm).Length);
+        foreach (var kind in new[] { VendorKind.Cryptographer, VendorKind.Prospector, VendorKind.Trapper, VendorKind.Gardener, VendorKind.Tinker })
+            Assert.NotNull(realm.Invite(kind, Any.Middle));
+        Assert.Equal(5, realm.Vendors.Count(v => v.Dimension == Any.Middle));
+        // Nobody leaves while the one room left over is looked at, again and again.
+        realm.Wanderers.State = realm.Wanderers.State with { Here = [.. realm.Wanderers.State.Here.Select(v => v with { Stays = 1e6 })] };
+        for (var n = 0; n < 600; n++) realm.Wanderers.Step(20);
+        Assert.Equal(5, realm.Vendors.Count(v => v.Dimension == Any.Middle));
+        Assert.Equal(5, realm.Vendors.Where(v => v.Dimension == Any.Middle).Select(v => v.Kind).Distinct().Count());
+    }
+
     [Fact]
     public void Everything_anybody_deals_in_is_something_and_no_deal_is_a_way_to_make_something_of_nothing()
     {
         Gen.Select(Gen.ULong, Gen.Enum<VendorKind>(), Gen.Int[0, 5000]).Sample((seed, kind, visit) =>
         {
             var vendor = new Vendor(seed, kind, visit, Any.Middle, new Spot(1, 1), 60);
-            Assert.Equal(kind == VendorKind.Cryptographer ? 0 : 4, vendor.Deals.Distinct().Count());
-            Assert.All(vendor.Deals, d => Assert.True(Item.TryRead(d.Gives.Code, out _) && Item.TryRead(d.Takes.Code, out _) && d.Gives != d.Takes && d is { Count: > 0, Price: > 0 }));
+            Assert.Equal(kind is VendorKind.Cryptographer or VendorKind.Appraiser or VendorKind.Salesman ? 0 : 4, vendor.Deals.Distinct().Count());
+            Assert.All(vendor.Deals, d => Assert.True(Item.TryRead(d.Gives.Code, out _) && Item.TryRead(d.Takes.Code, out _) && d.Gives != d.Takes && d.Takes == Good.Money && d is { Count: > 0, Price: > 0 }));
             Assert.All(vendor.Left, n => Assert.InRange(n, 2, 5));
-            Assert.True(vendor.Name.Length is > 0 and <= Realm.LongestName && vendor.Fee.Count > 0);
+            Assert.True(vendor.Name.Length is > 0 and <= Realm.LongestName && vendor.Fee.Count > 0 && vendor.Fee.What == Good.Money);
         });
         // Round and round between any of them, nobody ends up with more than they began with of what they began with.
         var deals = Enum.GetValues<VendorKind>().SelectMany(k => Enumerable.Range(0, 60).SelectMany(v => Wares.Of(1, k, v))).Distinct().ToArray();

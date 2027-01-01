@@ -262,7 +262,7 @@ public class HostTests(ITestOutputHelper output)
 
     /// <summary>Teams form and break up, stones come and go and people jump between dimensions, and every guest's own book of claims goes on agreeing with the host's.</summary>
     [Fact]
-    public void Whatever_teams_do_every_guest_knows_just_what_they_should() =>
+    public void Every_guest_knows_the_same_team_world() =>
         Gen.Select(Gen.Int[0, 3], Gen.Int[0, 9], Gen.Int[0, 3], Gen.Int[0, 6], Gen.Int[0, 25]).Array[10, 50].Sample(deeds =>
         {
             var realm = new Realm(random: new Random(5)) { Arrivals = (Table.Middle, 0) };
@@ -381,6 +381,17 @@ public class HostTests(ITestOutputHelper output)
             table.Run(5);
             return guest.Parting;
         }
+    }
+
+    [Fact]
+    public void A_link_that_comes_after_the_host_has_closed_is_closed_too()
+    {
+        using var host = new Host(new Realm(random: new Random(5)) { Arrivals = (Table.Middle, 0) });
+        host.Dispose();
+        var (here, there) = MemoryLink.Pair();
+        host.Accept(here);
+        Assert.False(here.IsOpen);
+        Assert.False(there.IsOpen);
     }
 
     [Fact]

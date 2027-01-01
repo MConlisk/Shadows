@@ -17,7 +17,7 @@ internal sealed class Picture(int width, int height)
 
     public void Save(string path)
     {
-        var raw = new MemoryStream();
+        using var raw = new MemoryStream();
         using (var z = new ZLibStream(raw, CompressionLevel.Fastest, leaveOpen: true))
             for (var y = 0; y < height; y++)
             {

@@ -39,6 +39,7 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
     private float[] _gone = [], _share = [], _black = [];
     private float[] _glow = [];
     private readonly HashSet<Spot> _leaves = [];
+    private readonly List<Spot> _lamps = [], _beside = [];
     private Color[] _texels = [];
     private Texture2D? _map;
     private Rectangle _at;
@@ -70,13 +71,16 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
         var squares = at.Width * at.Height;
         if (_glow.Length != squares) (_glow, _black, _texels) = (new float[squares], new float[squares], new Color[squares]);
         FindLeaves(journey, at);
-        var lamps = Lamps(journey, at);
+        FindLamps(journey, at);
         for (var cx = 0; cx < at.Width; cx++)
         {
             var column = journey.ColumnAt(at.X + cx);
-            var beside = lamps.Where(l => Math.Abs(l.X - at.X - cx) <= Journey.LampReach).ToArray();
+            _beside.Clear();
+            foreach (var lamp in _lamps) if (Math.Abs(lamp.X - at.X - cx) <= Journey.LampReach) _beside.Add(lamp);
             var over = Rises;
-            var room = (float)Math.Clamp((living.Select(x => Math.Abs(x - (at.X + cx + 0.5))).DefaultIfEmpty(double.MaxValue).Min() - Clear) / Clears, 0, 1);
+            var nearest = double.MaxValue;
+            foreach (var one in living) nearest = Math.Min(nearest, Math.Abs(one - (at.X + cx + 0.5)));
+            var room = (float)Math.Clamp((nearest - Clear) / Clears, 0, 1);
             var (air, hills, isSite) = (Of(Dial.Air, cx), Of(Dial.Hills, cx), hasSiteGone(at.X + cx));
             for (var cy = at.Height - 1; cy >= 0; cy--)
             {
@@ -100,7 +104,7 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
                     (gone, near) = (Math.Max(air, low > 0 ? hills : 0), room * low * (hills > 0 ? 1 : 0.4f));
                 }
                 // The top row is just out of view, and is where the sky looks. No lamp shines on that.
-                _black[n] = cy == 0 ? Of(Dial.Light, cx) : gone * (1 - Kept(beside, at.X + cx, row));
+                _black[n] = cy == 0 ? Of(Dial.Light, cx) : gone * (1 - Kept(_beside, at.X + cx, row));
                 _texels[n] = new Color(_black[n], body, _glow[n], near);
             }
         }
@@ -183,21 +187,21 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
     }
 
     /// <summary>Every lamp that is lit and shines on some of what is in view.</summary>
-    private static List<Spot> Lamps(Journey journey, Rectangle at)
+    private void FindLamps(Journey journey, Rectangle at)
     {
-        List<Spot> lamps = [];
+        _lamps.Clear();
         for (var x = at.X - Journey.LampReach; x < at.Right + Journey.LampReach; x++)
         {
             var column = journey.ColumnAt(x);
             for (var row = Math.Max(0, at.Y - Journey.LampReach); row < Math.Min(Column.Height, at.Bottom + Journey.LampReach); row++)
-                if (column[row] == Tile.Lamp && journey.IsLit(new Spot(x, row))) lamps.Add(new Spot(x, row));
+                if (column[row] == Tile.Lamp && journey.IsLit(new Spot(x, row))) _lamps.Add(new Spot(x, row));
         }
-        return lamps;
     }
 
     /// <summary>How far lamps keep the corruption off a square, 0 to 1. It is as far as they keep whoever stands there from harm, so that it can be seen.</summary>
-    private static float Kept(Spot[] lamps, int x, int row)
+    private static float Kept(List<Spot> lamps, int x, int row)
     {
+        if (lamps.Count == 0) return 0;
         var least = float.MaxValue;
         foreach (var lamp in lamps) least = Math.Min(least, (lamp.X - x) * (lamp.X - x) + (lamp.Row - row) * (lamp.Row - row));
         return Math.Clamp((Journey.LampReach + 0.5f - MathF.Sqrt(least)) / 1.5f, 0, 1);
@@ -221,7 +225,9 @@ internal sealed class Blacklight(GraphicsDevice device, SpriteBatch batch, Sheet
     /// <summary>The sky wherever that is corrupted, over the sky there would be.</summary>
     public void DrawSky(View view, double time)
     {
-        if (!Enumerable.Range(0, _at.Width).Any(cx => Of(Dial.Light, cx) > 0)) return;
+        var hasSky = false;
+        for (var cx = 0; cx < _at.Width && !hasSky; cx++) hasSky = Of(Dial.Light, cx) > 0;
+        if (!hasSky) return;
         Set(_sky!, view, time);
         _sky!.Show("Map", _map!);
         device.SamplerStates[1] = SamplerState.LinearClamp;
