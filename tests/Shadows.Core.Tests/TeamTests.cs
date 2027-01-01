@@ -156,7 +156,7 @@ public class TeamTests
 
     /// <summary>Teams form and break up, and stones are set down, taken up and grown, in any order at all.</summary>
     [Fact]
-    public void Whatever_teams_do_no_two_strongholds_overlap_and_none_is_held_by_strangers() =>
+    public void Strongholds_never_overlap_or_stay_with_strangers() =>
         Gen.Select(Gen.Int[0, 7], Gen.Int[0, 9], Gen.Int[0, 7], Gen.Int[0, 300]).Array[10, 80].Sample(deeds =>
         {
             var realm = Any.NewRealm();

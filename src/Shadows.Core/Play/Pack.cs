@@ -50,7 +50,19 @@ public sealed class Pack
         return true;
     }
 
-    public bool Holds(IEnumerable<(Item Item, int Count)> all) => all.All(n => this[n.Item] >= n.Count);
+    /// <summary>Whether there is enough of everything, counting an item more than once if it is asked for more than once.</summary>
+    public bool Holds(IEnumerable<(Item Item, int Count)> all)
+    {
+        var need = new Dictionary<Item, long>();
+        foreach (var (item, count) in all)
+        {
+            if (count <= 0) continue;
+            var total = need.GetValueOrDefault(item) + count;
+            if (total > this[item]) return false;
+            need[item] = total;
+        }
+        return true;
+    }
 
     /// <summary>Takes all of it, or none.</summary>
     public bool TryTake(IReadOnlyCollection<(Item Item, int Count)> all)

@@ -263,7 +263,7 @@ public class DecayTests
     }
 
     [Fact]
-    public void Whatever_has_been_put_where_something_stood_is_handed_back_when_it_is_mended()
+    public void Mending_hands_back_what_was_built_over_it()
     {
         var home = new Home();
         home.Round();
@@ -371,34 +371,11 @@ public class DecayTests
 
     /// <summary>However strange it is, nothing is lost for good while there is anything left of it.</summary>
     [Fact]
-    public void Whatever_shape_is_built_it_can_always_be_put_back() =>
+    public void Mending_restores_any_building_shape() =>
         Gen.Select(Gen.Int[0, 100_000], Gen.Int[1, 4]).Sample((seed, rounds) =>
         {
-            var random = new Random(seed);
-            var realm = Any.NewRealm(Any.Middle, 0);
+            var (realm, ash, before) = Prepare(seed, rounds);
             var lands = realm.Lands;
-            var x = House.LevelGround(lands, Any.Middle, 20 + random.Next(1500));
-            var ground = lands.At(Any.Middle, x).Surface;
-            for (var n = 0; n < 9; n++)
-            {
-                var (left, top, wide, tall, tile) = (x + random.Next(-12, 12), ground + random.Next(-12, 6), random.Next(1, 12), random.Next(1, 6), new[] { Tile.Air, Tile.Wood, Tile.Brick, Tile.Lamp, Tile.Door }[random.Next(5)]);
-                for (var c = 0; c < wide; c++) for (var r = 0; r < tall; r++) lands.Change(Any.Middle, left + c, top + r, tile);
-            }
-            for (var n = 0; n < 12; n++) lands.Fit(Any.Middle, x + random.Next(-12, 12), ground + random.Next(-12, 6), Fitting.Of(random.Next(2) == 0 ? Part.Button : Part.None, random.Next(2) == 0, hasWall: true));
-            var ash = Any.Enter(realm, "ash");
-            realm.Claims.Place("ash", Any.Middle, x, ground - 1);
-            realm.Claims.Grow("ash", 60);
-            var before = realm.Edits.Pack(Any.Middle);
-            for (var n = 0; n < rounds; n++)
-            {
-                realm.DarknessKept = new DarknessState(new BlightState(95, 95), 1e-9);
-                realm.Step();
-                Assert.True(realm.HurtHeart(5, "ash"));
-            }
-            ash.Journey.Curtain.Jump(Any.Middle, x);
-            ash.Journey.Body.State = new BodyState(x + 0.5, ground, 0, 0, true, 1);
-            ash.Journey.Pack.Add(Tile.Wood, 5000);
-            ash.Journey.Pack.Add(Tile.Stone, 5000);
             // Packed and unpacked, it is the same as it was, building states and all.
             var copy = new EditBook();
             Assert.True(copy.TryUnpack(Any.Middle, realm.Edits.Pack(Any.Middle)));
@@ -407,6 +384,62 @@ public class DecayTests
             Assert.False(Mend.IsAnyOn(ash.Journey.AtStone!, lands));
             Assert.Equal(before, realm.Edits.Pack(Any.Middle));
         }, iter: 60);
+
+    /// <summary>Two overlapping buildings keep their own decay state when one of them is mended.</summary>
+    [Fact]
+    public void Overlapping_buildings_keep_their_own_decay_states()
+    {
+        // CsCheck seed 8wbOp7wdZCH6 gave this case in Mending_restores_any_building_shape: seed 18431, one round.
+        var (realm, ash, before) = Prepare(18431, 1);
+        var lands = realm.Lands;
+        var buildings = lands.BuildingsIn(Any.Middle).OrderBy(b => (b.Corner.X, b.Corner.Row)).ToList();
+        Assert.Equal(2, buildings.Count);
+        Assert.All(buildings, b => Assert.Equal(1, b.Decay));
+        var (first, second) = (buildings[0], buildings[1]);
+        Assert.NotEqual(first.Corner, second.Corner);
+        var secondState = second.State!;
+        Assert.NotNull(secondState);
+        // Mending the first building leaves the second one's state with the second building.
+        realm.Mend(ash, first.Corner);
+        var remaining = Assert.Single(lands.BuildingsIn(Any.Middle), b => b.Decay > 0);
+        Assert.Equal(second.Corner, remaining.Corner);
+        Assert.Same(secondState, remaining.State);
+        Assert.Equal(second.Corner, Assert.Single(Mend.On(ash.Journey.AtStone!, lands)).At);
+        realm.Mend(ash, second.Corner);
+        Assert.False(Mend.IsAnyOn(ash.Journey.AtStone!, lands));
+        Assert.Equal(before, realm.Edits.Pack(Any.Middle));
+    }
+
+    /// <summary>Makes a random mixture of pieces and fittings, lets the darkness take it, and gets its owner to the stone.</summary>
+    private static (Realm Realm, Traveller Ash, byte[] Before) Prepare(int seed, int rounds)
+    {
+        var random = new Random(seed);
+        var realm = Any.NewRealm(Any.Middle, 0);
+        var lands = realm.Lands;
+        var x = House.LevelGround(lands, Any.Middle, 20 + random.Next(1500));
+        var ground = lands.At(Any.Middle, x).Surface;
+        for (var n = 0; n < 9; n++)
+        {
+            var (left, top, wide, tall, tile) = (x + random.Next(-12, 12), ground + random.Next(-12, 6), random.Next(1, 12), random.Next(1, 6), new[] { Tile.Air, Tile.Wood, Tile.Brick, Tile.Lamp, Tile.Door }[random.Next(5)]);
+            for (var c = 0; c < wide; c++) for (var r = 0; r < tall; r++) lands.Change(Any.Middle, left + c, top + r, tile);
+        }
+        for (var n = 0; n < 12; n++) lands.Fit(Any.Middle, x + random.Next(-12, 12), ground + random.Next(-12, 6), Fitting.Of(random.Next(2) == 0 ? Part.Button : Part.None, random.Next(2) == 0, hasWall: true));
+        var ash = Any.Enter(realm, "ash");
+        realm.Claims.Place("ash", Any.Middle, x, ground - 1);
+        realm.Claims.Grow("ash", 60);
+        var before = realm.Edits.Pack(Any.Middle);
+        for (var n = 0; n < rounds; n++)
+        {
+            realm.DarknessKept = new DarknessState(new BlightState(95, 95), 1e-9);
+            realm.Step();
+            Assert.True(realm.HurtHeart(5, "ash"));
+        }
+        ash.Journey.Curtain.Jump(Any.Middle, x);
+        ash.Journey.Body.State = new BodyState(x + 0.5, ground, 0, 0, true, 1);
+        ash.Journey.Pack.Add(Tile.Wood, 5000);
+        ash.Journey.Pack.Add(Tile.Stone, 5000);
+        return (realm, ash, before);
+    }
 
     [Fact]
     public void A_pending_visit_is_saved_with_a_building_that_has_no_state_yet()

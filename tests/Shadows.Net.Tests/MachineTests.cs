@@ -118,7 +118,7 @@ public class MachineTests
     }
 
     [Fact]
-    public void Whatever_buttons_are_pressed_everyone_ends_up_with_the_same_world() =>
+    public void Everyone_stays_in_step_after_any_button_press() =>
         Gen.Select(Gen.Int[0, 6], Gen.Int[1, 50], Gen.Bool).Array[1, 14].Sample(acts =>
         {
             using var table = new Table();

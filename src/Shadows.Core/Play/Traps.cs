@@ -54,7 +54,7 @@ internal sealed class Traps(Lands lands, Missiles missiles)
     }
 
     /// <summary>Every trap that is at anything.</summary>
-    public IEnumerable<Snare> All => _working.Select(w => new Snare(w.Key.Id, w.Key.At, w.Value.Phase, (float)Math.Clamp(w.Value.Time / Lasts(w.Value.Kind, w.Value.Phase), 0, 1)));
+    public IEnumerable<Snare> All => _working.Count == 0 ? Array.Empty<Snare>() : _working.Select(w => new Snare(w.Key.Id, w.Key.At, w.Value.Phase, (float)Math.Clamp(w.Value.Time / Lasts(w.Value.Kind, w.Value.Phase), 0, 1)));
 
     public void Clear() => _working.Clear();
 

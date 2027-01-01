@@ -13,9 +13,13 @@ public enum VendorKind : byte
     Trapper,
     Gardener,
     Tinker,
+    /// <summary>Comes to look over a building that somebody would have insured. Never trades.</summary>
+    Appraiser,
+    /// <summary>Comes with the price of insuring it. Never trades.</summary>
+    Salesman,
 }
 
-/// <summary>One thing for another. Nobody in shadow has any use for money.</summary>
+/// <summary>Something a vendor gives, and what they take for it. Every vendor takes paper money.</summary>
 public sealed record Deal(Item Gives, int Count, Item Takes, int Price);
 
 /// <summary>Somebody who has come to stay for a while, or is only passing.</summary>
@@ -23,6 +27,8 @@ public sealed class Vendor
 {
     private readonly Deal[] _deals;
     private readonly int[] _left;
+    private Stall? _stall;
+    private (int Changes, int Stays) _stallKey;
 
     internal Vendor(ulong seed, VendorKind kind, int visit, DimensionId id, Spot at, double stays, IReadOnlyList<int>? left = null)
     {
@@ -56,7 +62,20 @@ public sealed class Vendor
     }
 
     /// <summary>What somebody who talks to them is told. They don't say to the minute when they will be off.</summary>
-    public Stall Stall => new(Visit, Kind, Name, (int)Math.Ceiling(Stays / Stall.Part), [.. _deals.Zip(_left)], Fee);
+    public Stall Stall
+    {
+        get
+        {
+            // Kept until something is sold or another quarter of an hour has begun, since a host asks every tick.
+            var stays = (int)Math.Ceiling(Stays / Stall.Part);
+            if (_stall is null || _stallKey != (Changes, stays))
+            {
+                _stall = new(Visit, Kind, Name, stays, [.. _deals.Zip(_left)], Fee);
+                _stallKey = (Changes, stays);
+            }
+            return _stall;
+        }
+    }
 }
 
 /// <summary>What somebody finds out by talking to a vendor.</summary>
@@ -83,36 +102,50 @@ internal static class Wares
         "Cinder", "Larch", "Moth", "Nettle", "Onyx", "Pike", "Reed", "Slate", "Thistle", "Sable", "Bell", "Cobble", "Dapple", "Fern", "Gale", "Hollow",
     ];
 
-    /// <summary>Things that are some trouble to come by, but that anybody can.</summary>
-    private static readonly (Item What, int Count)[] Fees = [(Good.Dust, 3), (Tile.Silver, 3), (Good.Shell, 5), (Good.Hide, 8), (Tile.Iron, 6), (Tile.Copper, 14)];
+    /// <summary>What a cryptographer asks to seal a card, in paper money.</summary>
+    private static readonly int[] Fees = [2, 3, 4, 5];
+
+    private static readonly Deal[] None = [];
+    private static readonly Deal[] ProspectorDeals =
+    [
+        new(Tile.Coal, 20, Good.Money, 4), new(Tile.Copper, 12, Good.Money, 5), new(Tile.Iron, 8, Good.Money, 7), new(Tile.Silver, 6, Good.Money, 10),
+        new(Tile.Gold, 5, Good.Money, 14), new(Tile.Crystal, 2, Good.Money, 18), new(Tile.Iron, 10, Good.Money, 8),
+    ];
+    private static readonly Deal[] TrapperDeals =
+    [
+        new(Good.Hide, 6, Good.Money, 4), new(Good.Hide, 5, Good.Money, 4), new(Good.Shell, 4, Good.Money, 4), new(Good.Shell, 6, Good.Money, 6),
+        new(Good.Dust, 4, Good.Money, 5), new(new Item(Gear.Spear, Grade.Iron), 1, Good.Money, 14), new(new Item(Gear.Boots, Grade.EnhancedHide), 1, Good.Money, 12),
+    ];
+    private static readonly Deal[] GardenerDeals =
+    [
+        new(Tile.Lamp, 8, Good.Money, 6), new(Good.Fiber, 12, Good.Money, 4), new(Good.Dust, 4, Good.Money, 6), new(Tile.Wood, 60, Good.Money, 6),
+        new(Tile.Glass, 20, Good.Money, 10), new(Tile.Snow, 40, Good.Money, 5), new(Tile.Clay, 40, Good.Money, 5),
+    ];
+    private static readonly Deal[] TinkerDeals =
+    [
+        new(Part.Wire, 20, Good.Money, 5), new(Part.Button, 2, Good.Money, 4), new(Tile.Door, 3, Good.Money, 6), new(Tile.Ladder, 30, Good.Money, 5),
+        new(Tile.Brick, 30, Good.Money, 8), new(Part.BackWall, 40, Good.Money, 7), new(new Item(Gear.Pick, Grade.Iron), 1, Good.Money, 14),
+    ];
 
     /// <summary>
-    /// Every deal leaves the vendor a little better off than before. A test goes round all of them to see that nobody can
-    /// trade their way to more of something than they began with.
+    /// Every vendor sells their things for paper money. A test goes round them to see that nobody can trade their way to more
+    /// of something than they began with.
     /// </summary>
     private static Deal[] All(VendorKind kind) => kind switch
     {
-        VendorKind.Cryptographer => [],
-        VendorKind.Prospector =>
-        [
-            new(Tile.Coal, 20, Good.Fiber, 14), new(Tile.Copper, 12, Good.Hide, 5), new(Tile.Iron, 8, Good.Shell, 4), new(Tile.Silver, 6, Good.Dust, 5),
-            new(Tile.Gold, 5, Tile.Silver, 13), new(Tile.Crystal, 2, Tile.Gold, 7), new(Tile.Iron, 10, Tile.Copper, 21),
-        ],
-        VendorKind.Trapper =>
-        [
-            new(Good.Hide, 6, Tile.Copper, 17), new(Good.Hide, 5, Tile.Coal, 21), new(Good.Shell, 4, Tile.Iron, 10), new(Good.Shell, 6, Tile.Silver, 6),
-            new(Good.Dust, 4, Good.Shell, 6), new(new Item(Gear.Spear, Grade.Iron), 1, Tile.Silver, 8), new(new Item(Gear.Boots, Grade.EnhancedHide), 1, Tile.Iron, 10),
-        ],
-        VendorKind.Gardener =>
-        [
-            new(Tile.Lamp, 8, Tile.Coal, 10), new(Good.Fiber, 12, Tile.Wood, 40), new(Good.Dust, 4, Tile.Silver, 6), new(Tile.Wood, 60, Tile.Stone, 64),
-            new(Tile.Glass, 20, Tile.Sand, 30), new(Tile.Snow, 40, Tile.Dirt, 40), new(Tile.Clay, 40, Tile.Dirt, 50),
-        ],
-        VendorKind.Tinker =>
-        [
-            new(Part.Wire, 20, Tile.Copper, 8), new(Part.Button, 2, Tile.Iron, 2), new(Tile.Door, 3, Tile.Wood, 20), new(Tile.Ladder, 30, Tile.Wood, 15),
-            new(Tile.Brick, 30, Tile.Clay, 30), new(Part.BackWall, 40, Tile.Stone, 25), new(new Item(Gear.Pick, Grade.Iron), 1, Tile.Silver, 8),
-        ],
+        VendorKind.Prospector => ProspectorDeals,
+        VendorKind.Trapper => TrapperDeals,
+        VendorKind.Gardener => GardenerDeals,
+        VendorKind.Tinker => TinkerDeals,
+        VendorKind.Cryptographer or VendorKind.Appraiser or VendorKind.Salesman => None,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    /// <summary>How many deals a vendor of this kind can have at once.</summary>
+    public static int CountOf(VendorKind kind) => kind switch
+    {
+        VendorKind.Cryptographer or VendorKind.Appraiser or VendorKind.Salesman => 0,
+        VendorKind.Prospector or VendorKind.Trapper or VendorKind.Gardener or VendorKind.Tinker => DealsEach,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -121,7 +154,7 @@ internal static class Wares
 
     public static string NameOf(ulong seed, int visit) => Names[Noise.Hash(seed, visit, 0, 602) % (uint)Names.Length];
 
-    public static (Item What, int Count) FeeOf(ulong seed, int visit) => Fees[Noise.Hash(seed, visit, 0, 604) % (uint)Fees.Length];
+    public static (Item What, int Count) FeeOf(ulong seed, int visit) => (Good.Money, Fees[Noise.Hash(seed, visit, 0, 604) % (uint)Fees.Length]);
 }
 
 /// <summary>What is kept of a vendor who is somewhere.</summary>
@@ -151,6 +184,9 @@ internal sealed class Vendors(ulong seed, Lands lands, EditBook edits, ClaimBook
     /// <summary>How near you must stand to talk to one.</summary>
     public const double EarShot = Town.EarShot;
 
+    /// <summary>Who can come to stay in a room. The insurance agent's people are sent for, and never stay in one.</summary>
+    private static readonly VendorKind[] Stayers = [.. Enum.GetValues<VendorKind>().Where(k => k is not (VendorKind.Appraiser or VendorKind.Salesman))];
+
     private readonly List<Vendor> _here = [];
     private int _visits, _looks;
     private double _glance = Glance, _passing = 5 * 60;
@@ -172,7 +208,7 @@ internal sealed class Vendors(ulong seed, Lands lands, EditBook edits, ClaimBook
     public bool IsSound(VendorsState state) =>
         state.Visits >= 0 && state.Looks >= 0 && state.Passing is >= 0 and <= 2 * Between && state.Here.Select(v => v.Visit).Distinct().Count() == state.Here.Count
         && state.Here.All(v => Enum.IsDefined(v.Kind) && v.Visit >= 0 && v.Visit < state.Visits && v.At is { X: >= 0 and < Land.Width, Row: > 0 and < Column.Height } && v.Stays is >= 0 and <= 2 * Stay
-            && v.Left.Count == Wares.Of(seed, v.Kind, v.Visit).Length && v.Left.All(n => n is >= 0 and <= 5));
+            && v.Left.Count == Wares.CountOf(v.Kind) && v.Left.All(n => n is >= 0 and <= 5));
 
     public void Step(double dt)
     {
@@ -201,7 +237,8 @@ internal sealed class Vendors(ulong seed, Lands lands, EditBook edits, ClaimBook
     {
         _looks++;
         // Whoever is in the town is only passing through. Anywhere else in that land is as good as any.
-        var staying = _here.Where(v => !lands.Town.Covers(v.Dimension, v.At.X)).ToHashSet();
+        // Whoever came to appraise or to sell insurance has somewhere to be already.
+        var staying = _here.Where(v => !lands.Town.Covers(v.Dimension, v.At.X) && v.Kind is not (VendorKind.Appraiser or VendorKind.Salesman)).ToHashSet();
         foreach (var land in claims.Strongholds)
         {
             var rooms = Lodging.On(land, lands, edits).ToArray();
@@ -211,11 +248,17 @@ internal sealed class Vendors(ulong seed, Lands lands, EditBook edits, ClaimBook
             {
                 if (Chance(_looks, room.Stand.X * Column.Height + room.Stand.Row) >= Glance / Search) continue;
                 // Never two of a kind in one place, so somebody with several rooms has several sorts of thing to look at.
-                if (guests.Count < Enum.GetValues<VendorKind>().Length) guests.Add(Come(Kind(k => !guests.Exists(g => g.Kind == k)), land.Dimension, room.Stand, Stay * (5 / 6.0 + Chance(_visits, 612) / 3)));
+                if (guests.Count < Stayers.Length) guests.Add(Come(Kind(k => !guests.Exists(g => g.Kind == k)), land.Dimension, room.Stand, Stay * (5 / 6.0 + Chance(_visits, 612) / 3)));
             }
         }
         _here.RemoveAll(staying.Contains);
     }
+
+    /// <summary>Has somebody come somewhere at once to do a particular job, as the insurance agent's people do.</summary>
+    internal Vendor Call(VendorKind kind, DimensionId id, Spot at, double stays) => Come(kind, id, at, stays);
+
+    /// <summary>Sends somebody away at once. They are forgotten by the next moment.</summary>
+    internal void Remove(int visit) => _here.RemoveAll(v => v.Visit == visit);
 
     private Vendor Come(VendorKind kind, DimensionId id, Spot at, double stays)
     {
@@ -227,7 +270,7 @@ internal sealed class Vendors(ulong seed, Lands lands, EditBook edits, ClaimBook
     /// <summary>One of those who would, with cryptographers twice as likely as any other, since there is no doing without them.</summary>
     private VendorKind Kind(Func<VendorKind, bool> would)
     {
-        VendorKind[] all = [.. Enum.GetValues<VendorKind>().Prepend(VendorKind.Cryptographer).Where(would)];
+        VendorKind[] all = [.. Stayers.Prepend(VendorKind.Cryptographer).Where(would)];
         return all[(int)(Chance(_visits, 613) * all.Length)];
     }
 

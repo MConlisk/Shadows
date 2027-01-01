@@ -258,9 +258,9 @@ public class HauntTests(ITestOutputHelper output)
         var made = Craft.All.Where(r => r.Makes.AsGear is var (_, grade) && grade is Grade.Umbrite or Grade.EnhancedUmbrite).ToArray();
         Assert.Equal(16, made.Length);
         Assert.All(made.Where(r => r.Makes.AsGear!.Value.Grade == Grade.Umbrite), r => Assert.Contains(r.Needs, n => n.Item == Tile.Umbrite));
-        // Wood won't hold it. Only skeletons leave bone, and they are only where the corruption is.
+        // Wood won't hold it. Bones come from beasts, the dead among them.
         Assert.All(made.Where(r => r.Makes.AsGear is var (gear, grade) && grade == Grade.Umbrite && gear is Gear.Pick or Gear.Axe or Gear.Shovel or Gear.Sword or Gear.Spear), r => Assert.Contains(r.Needs, n => n.Item == Good.Bone));
-        Assert.Equal([BeastKind.Skeleton], Enum.GetValues<BeastKind>().Where(k => Bestiary.Of(k).Leaves.What == Good.Bone && Bestiary.Of(k).Leaves.Count > 0));
+        Assert.Contains(Bestiary.Of(BeastKind.Skeleton).Leaves, l => l.What == Good.Bone && l.Count > 0);
         foreach (var other in Enum.GetValues<Grade>().Where(g => g < Grade.Umbrite)) Assert.True(other.Making().Harm < Grade.Umbrite.Making().Harm && other.Making().Speed < Grade.Umbrite.Making().Speed && other.Making().Armor < Grade.Umbrite.Making().Armor);
     }
 }

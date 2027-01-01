@@ -77,7 +77,12 @@ public sealed class BeltKeeper
     /// <summary>Takes someone's word for how they want it. What they have taken off it stays off.</summary>
     public void Arrange(Belt belt)
     {
-        foreach (var item in Belt.List) if (belt.PlaceOf(item) is null) _refused.Add(item);
+        foreach (var item in Belt.List)
+            if (!item.IsNothing && belt.PlaceOf(item) is null)
+            {
+                _placed.Remove(item);
+                _refused.Add(item);
+            }
         for (var place = 0; place < Belt.Places; place++)
         {
             if (belt[place] == Belt[place]) continue;

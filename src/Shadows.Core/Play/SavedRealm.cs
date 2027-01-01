@@ -10,7 +10,7 @@ public static class SavedRealm
     /// <summary>"SHW". The byte after it is the version.</summary>
     private const uint Mark = 0x574853;
     /// <summary>Goes up whenever what a save holds changes. No other version is read: see rule 1 in CLAUDE.md.</summary>
-    private const uint Version = 70;
+    private const uint Version = 72;
     private const int Most = 1 << 24;
 
     public static void Write(Stream to, Realm realm)
@@ -25,6 +25,8 @@ public static class SavedRealm
         WriteRounds(w, realm.Rounds);
         w.Write(realm.Sealed.All.Count);
         foreach (var (number, on) in realm.Sealed.All) WriteSealed(w, number, on);
+        w.Write(realm.Policies.All.Count);
+        foreach (var (number, plan) in realm.Policies.All) WritePolicy(w, number, plan);
         w.Write(realm.Claims.Strongholds.Count());
         foreach (var land in realm.Claims.Strongholds) WriteStronghold(w, land);
         w.Write(realm.Claims.Grown.Count);
@@ -106,6 +108,9 @@ public static class SavedRealm
             w.Write((byte)vendor.Left.Count);
             foreach (var left in vendor.Left) w.Write((byte)left);
         }
+        var insured = realm.Insurers.State;
+        w.Write(insured.Requests.Count);
+        foreach (var request in insured.Requests) WriteRequest(w, request);
         var sites = realm.Lands.Sites;
         WriteSites(w, sites.Fallen);
         WriteSites(w, sites.Running);
@@ -151,6 +156,8 @@ public static class SavedRealm
             Demand(played is >= 0 and < 1e12, "The save is damaged.");
             var cards = new List<(int Number, SealedCard On)>();
             for (var n = Count(r); n > 0; n--) cards.Add(ReadSealed(r));
+            var plans = new List<(int Number, Policy On)>();
+            for (var n = Count(r); n > 0; n--) plans.Add(ReadPolicy(r));
 
             var claims = new ClaimBook();
             for (var n = Count(r); n > 0; n--) Demand(claims.Restore(ReadStronghold(r)), "Two claims conflict.");
@@ -166,7 +173,8 @@ public static class SavedRealm
 
             var realm = new Realm(seed, edits, claims, roomy, mode: mode, played: played) { Rounds = rounds };
             foreach (var (number, on) in cards) Demand(realm.Sealed.Restore(number, on), "A sealed card is damaged.");
-            void Check(IEnumerable<(Item Item, int Count)> holds) => Demand(holds.All(h => h.Item.AsSealed is null || realm.Sealed[h.Item] is not null), "There is nothing on a sealed card.");
+            foreach (var (number, plan) in plans) Demand(realm.Policies.Restore(number, plan), "An insurance policy is damaged.");
+            void Check(IEnumerable<(Item Item, int Count)> holds) => Demand(holds.All(h => (h.Item.AsSealed is null || realm.Sealed[h.Item] is not null) && (h.Item.AsPolicy is null || realm.Policies[h.Item] is not null)), "There is nothing on a card.");
             var filled = new HashSet<(DimensionId, Spot)>();
             for (var n = Count(r); n > 0; n--)
             {
@@ -244,6 +252,11 @@ public static class SavedRealm
             var vendors = new VendorsState(visits, looks, passing, wandering);
             Demand(realm.Wanderers.IsSound(vendors), "Somebody who wanders is lost.");
             realm.Wanderers.State = vendors;
+            var requests = new List<InsuranceRequest>();
+            for (var n = Count(r); n > 0; n--) requests.Add(ReadRequest(r));
+            var insured = new InsurersState(requests);
+            Demand(Insurers.IsSound(insured), "An insurance is damaged.");
+            realm.Insurers.State = insured;
             var sites = realm.Lands.Sites;
             foreach (var key in ReadSites(r)) Demand(sites.Fall(key), "A hold that fell was never there.");
             foreach (var key in ReadSites(r)) Demand(sites.Start(key), "There is no mine where one was found.");
@@ -373,6 +386,96 @@ public static class SavedRealm
         var cards = ReadCards(r);
         Demand(cards.Length == 1, "There is nothing on a sealed card.");
         return (number, new(cards[0], r.ReadString()));
+    }
+
+    internal static void WritePolicy(BinaryWriter w, int number, Policy policy)
+    {
+        w.Write((ushort)number);
+        w.Write(policy.Holder);
+        w.Write(policy.Dimension.Code);
+        w.Write((ushort)policy.At.X);
+        w.Write((ushort)policy.At.Row);
+        WriteShape(w, policy.Shape);
+    }
+
+    internal static (int Number, Policy On) ReadPolicy(BinaryReader r)
+    {
+        var number = r.ReadUInt16();
+        var (holder, dimension) = (r.ReadString(), Id(r));
+        var at = new Spot(r.ReadUInt16(), r.ReadUInt16());
+        var policy = new Policy(holder, dimension, at, ReadShape(r));
+        Demand(number < PolicyBook.Most && PolicyBook.IsSound(policy), "An insurance policy is damaged.");
+        return (number, policy);
+    }
+
+    internal static void WriteShape(BinaryWriter w, BuildingShape shape)
+    {
+        w.Write(shape.Squares.Count);
+        foreach (var (at, tile) in shape.Squares)
+        {
+            w.Write((ushort)at.X);
+            w.Write((ushort)at.Row);
+            w.Write((byte)tile);
+        }
+        w.Write(shape.Fittings.Count);
+        foreach (var (at, fitting) in shape.Fittings)
+        {
+            w.Write((ushort)at.X);
+            w.Write((ushort)at.Row);
+            w.Write(fitting.Code);
+        }
+        w.Write(shape.Machines.Count);
+        foreach (var machine in shape.Machines) WriteMachine(w, machine, machine.Motion);
+    }
+
+    internal static BuildingShape ReadShape(BinaryReader r)
+    {
+        var squares = new List<(Spot, Tile)>();
+        for (var n = Count(r); n > 0; n--)
+        {
+            var (x, row, tile) = ((int)r.ReadUInt16(), (int)r.ReadUInt16(), (Tile)r.ReadByte());
+            Demand(x < Land.Width && row < Column.Height && Enum.IsDefined(tile), "A building plan is damaged.");
+            squares.Add((new Spot(x, row), tile));
+        }
+        var fittings = new List<(Spot, Fitting)>();
+        for (var n = Count(r); n > 0; n--)
+        {
+            var (x, row, code) = ((int)r.ReadUInt16(), (int)r.ReadUInt16(), r.ReadByte());
+            var fitting = new Fitting(code);
+            Demand(x < Land.Width && row < Column.Height && fitting.IsSound, "A building plan is damaged.");
+            fittings.Add((new Spot(x, row), fitting));
+        }
+        var machines = new List<Machine>();
+        for (var n = Count(r); n > 0; n--) machines.Add(ReadMachine(r, 0));
+        var shape = new BuildingShape(squares, fittings, machines);
+        Demand(shape.IsSound, "A building plan is damaged.");
+        return shape;
+    }
+
+    private static void WriteRequest(BinaryWriter w, InsuranceRequest request)
+    {
+        w.Write(request.Player);
+        w.Write((byte)request.Stage);
+        w.Write(request.Dimension.Code);
+        w.Write((ushort)request.At.X);
+        w.Write((ushort)request.At.Row);
+        w.Write((ushort)request.Stand.X);
+        w.Write((ushort)request.Stand.Row);
+        w.Write(request.Visit);
+        w.Write(request.Shape is not null);
+        if (request.Shape is { } shape) WriteShape(w, shape);
+    }
+
+    private static InsuranceRequest ReadRequest(BinaryReader r)
+    {
+        var player = r.ReadString();
+        var stage = (InsuranceStage)r.ReadByte();
+        var dimension = Id(r);
+        var at = new Spot(r.ReadUInt16(), r.ReadUInt16());
+        var stand = new Spot(r.ReadUInt16(), r.ReadUInt16());
+        var visit = r.ReadInt32();
+        var shape = r.ReadBoolean() ? ReadShape(r) : null;
+        return new(player, stage, dimension, at, stand, visit, shape);
     }
 
     internal static void WriteCards(BinaryWriter w, IReadOnlyList<Card> cards)

@@ -114,7 +114,14 @@ internal sealed class Sheet : IDisposable
     public static Rectangle Tool(Gear gear, bool head) => gear == Gear.Cutter ? new(head ? 16 : 0, 144, 16, 16) : new((int)gear * 16 + (head ? 0 : 128), 216, 16, 16);
     /// <summary>A sword or a spear lying flat, its handle to the left, for swinging.</summary>
     public static Rectangle Blade(bool spear, bool head) => spear ? new(head ? 60 : 32, 44, 26, 5) : new(head ? 16 : 0, 44, 16, 5);
-    public static Rectangle Good(Good good) => good >= Core.Play.Good.Fiber ? new(good == Core.Play.Good.Bone ? 192 : 48, 144, 16, 16) : new((int)good * 16, 232, 16, 16);
+    public static Rectangle Good(Good good) => good switch
+    {
+        Core.Play.Good.Fiber => new(48, 144, 16, 16),
+        Core.Play.Good.Bone => new(192, 144, 16, 16),
+        Core.Play.Good.Meat => new(224, 232, 16, 16),
+        Core.Play.Good.Money => new(240, 232, 16, 16),
+        _ => new((int)good * 16, 232, 16, 16),
+    };
     /// <summary>Stands on one square and is a little wider than it. The trim shows how far it has been upgraded.</summary>
     public static Rectangle Bench(Station station, bool trim) => new(48 + ((int)station - 1) * 16 + (trim ? 80 : 0), 232, 16, 12);
     public static Rectangle Bundle => new(208, 232, 14, 10);
@@ -406,6 +413,14 @@ internal sealed class Sheet : IDisposable
             ["", "..........xx", ".........xxxx", ".........xxxxx", "........xxxxX", ".......xxxXX", "......xxxX", ".....xxxX", "....xxxX", "..xxxxX", ".xxxxX", ".xxxxX", "..xxxX", "...XX"],
         ];
         for (var n = 0; n < goods.Length; n++) Plain(Good((Good)n), goods[n]);
+        Plain(Good(Core.Play.Good.Meat), [
+            "................", "......rrrr......", ".....rRRRRr.....", "....rRRRRRRr....", "....rRRRrRRr....", "....rrRRRRrr....", ".....rrRRrr.....",
+            "......rrrr......", "......xxXx......", ".....xxXXx......", "....xx..Xx......", "...xx...Xx......", "..xx....Xx......", "..x......x......", "................", "................",
+        ]);
+        Plain(Good(Core.Play.Good.Money), [
+            "................", "................", "..kkkkkkkkkkkk..", "..kFFFFFFFFFFk..", "..kFfffffffFFk..", "..kFfkkFkkffFk..", "..kFfkFkFkffFk..",
+            "..kFfkFkFkffFk..", "..kFfkkFkkffFk..", "..kFfffffffFFk..", "..kFFFFFFFFFFk..", "..kkkkkkkkkkkk..", "................", "................", "................", "................",
+        ]);
 
         string[][] benches =
         [

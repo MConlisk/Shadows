@@ -3,7 +3,7 @@ using Shadows.Core.Generation;
 namespace Shadows.Core.Worlds;
 
 /// <summary>What a building was made of and where, so it can show in other dimensions and come back as it was.</summary>
-internal sealed class BuildingShape(IReadOnlyList<(Spot At, Tile Tile)> squares, IReadOnlyList<(Spot At, Fitting Fitting)> fittings, IReadOnlyList<Machine>? machines = null)
+public sealed class BuildingShape(IReadOnlyList<(Spot At, Tile Tile)> squares, IReadOnlyList<(Spot At, Fitting Fitting)> fittings, IReadOnlyList<Machine>? machines = null)
 {
     public IReadOnlyList<(Spot At, Tile Tile)> Squares { get; } = squares;
     public IReadOnlyList<(Spot At, Fitting Fitting)> Fittings { get; } = fittings;
@@ -13,7 +13,9 @@ internal sealed class BuildingShape(IReadOnlyList<(Spot At, Tile Tile)> squares,
     public static bool Outlasts(Tile tile) => tile == Tile.ClaimStone || tile.IsChest();
 
     internal bool IsSound =>
-        Squares.Any(s => Building.IsPiece(s.Tile)) && Squares.All(s => !Outlasts(s.Tile) && IsSomewhere(s.At)) && Fittings.All(f => !f.Fitting.IsNothing && IsSomewhere(f.At));
+        Squares.Any(s => Building.IsPiece(s.Tile))
+        && Squares.All(s => Enum.IsDefined(s.Tile) && !Outlasts(s.Tile) && IsSomewhere(s.At))
+        && Fittings.All(f => !f.Fitting.IsNothing && f.Fitting.IsSound && IsSomewhere(f.At));
 
     private static bool IsSomewhere(Spot at) => at is { X: >= 0 and < Land.Width, Row: >= 0 and < Column.Height };
 }

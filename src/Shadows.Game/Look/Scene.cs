@@ -79,9 +79,16 @@ internal sealed class Scene : IDisposable
     private Palette[] _colours = [];
     private (DimensionId, Biome, Biome)[] _kinds = [];
     private int _coloursFrom;
+    private Palette[] _soft = [];
     private readonly Dictionary<int, (float Health, double At)> _hurt = [];
     private readonly List<(int X, int Row, Tile Tile)> _benches = [];
     private readonly List<(int X, int Row, int Tall, bool IsAjar)> _doors = [];
+    private readonly List<(Sighting Who, float Clarity)> _others = [];
+    private readonly List<Spot> _shades = [], _sails = [];
+    private readonly List<(int X, int Row, System.Numerics.Vector3 Glow)> _lights = [];
+    private readonly List<double> _living = [];
+    private readonly List<Sighting> _heaps = [];
+    private static readonly int[] Sideways = [-1, 1];
     /// <summary>The land by itself, and what lies over whatever of it can't be seen.</summary>
     private RenderTarget2D? _land, _veil;
 
@@ -102,7 +109,8 @@ internal sealed class Scene : IDisposable
         _blocks.Time = time;
         _tags.Clear();
         // Whoever is out of sight isn't drawn at all, nor anything that would show where they are.
-        List<(Sighting Who, float Clarity)> others = [];
+        _others.Clear();
+        var others = _others;
         var (left, top) = (View.FloorTile(view.Corner.X) - 1, View.FloorTile(view.Corner.Y) - 1);
         var (wide, tall) = (view.Size.X / U + 3, view.Size.Y / U + 3);
         if (_land is null || _veil is null || _land.Bounds.Size != view.Pixels)
@@ -112,31 +120,49 @@ internal sealed class Scene : IDisposable
             (_land, _veil) = (new RenderTarget2D(_device, view.Pixels.X, view.Pixels.Y), new RenderTarget2D(_device, view.Pixels.X, view.Pixels.Y));
         }
         if (_palettes.Count > 1200) _palettes.Clear();
-        var columns = Enumerable.Range(left - Aside, wide + 2 * Aside).Select(journey.ColumnAt).ToArray();
-        (_coloursFrom, _colours) = (left - Aside, Array.ConvertAll(columns, PaletteOf));
-        _kinds = Array.ConvertAll(columns, c => (c.Dimension, c.Ground.Biome, c.Ground.Beside));
-        var soft = Enumerable.Range(left, wide).Select(SoftPalette).ToArray();
+        var from = left - Aside;
+        var count = wide + 2 * Aside;
+        if (_colours.Length != count) (_colours, _kinds) = (new Palette[count], new (DimensionId, Biome, Biome)[count]);
+        _coloursFrom = from;
+        for (var n = 0; n < count; n++)
+        {
+            var column = journey.ColumnAt(from + n);
+            _colours[n] = PaletteOf(column);
+            _kinds[n] = (column.Dimension, column.Ground.Biome, column.Ground.Beside);
+        }
+        if (_soft.Length != wide) _soft = new Palette[wide];
+        for (var n = 0; n < wide; n++) _soft[n] = SoftPalette(left + n);
+        var soft = _soft;
         var body = journey.Body;
 
         var carried = _works.Find(journey, sights.Lands, left, wide);
-        Spot[] shades = [.. from c in carried where !c.IsResting && c.Machine.RunsOnTrack && c.Tile.IsDark() select c.Square];
+        _shades.Clear();
+        _sails.Clear();
+        foreach (var c in carried)
+        {
+            if (!c.IsResting && c.Machine.RunsOnTrack && c.Tile.IsDark()) _shades.Add(c.Square);
+            if (c.Machine.Spins) _sails.Add(c.Square);
+        }
         // Not as black as a cave with no light in it, so that what is dark and what is out of sight can be told apart.
         var here = PaletteAt(body.Column);
-        _vision.Look(journey, new Rectangle(left, top, wide, tall), IsStoodIn, shades, from c in carried where c.Machine.Spins select c.Square, Color.Lerp(Unseen, here.SkyTop, 0.07f), time, sights.IsPicture);
+        _vision.Look(journey, new Rectangle(left, top, wide, tall), IsStoodIn, _shades, _sails, Color.Lerp(Unseen, here.SkyTop, 0.07f), time, sights.IsPicture);
         _perils.Find(journey, sights.Snares);
-        _lighting.Shine(journey, left, top, wide, tall, PaletteAt,
-            [
-                (body.Column, (int)Math.Floor(body.Feet - 1.4), Lighting.LanternAt(1.9f)),
-                .. from o in sights.Others where o.Who.Kind == BeastKind.Wisp select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1), Perils.Cold * (1.4f * o.Clarity)),
-                .. from o in sights.Others where o.Who.Kind?.IsBandit() == true select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1.4), (o.Who.IsCorrupted ? new(0.5f, 0.26f, 0.78f) : Lighting.LanternAt(0.8f)) * o.Clarity),
-                .. from o in sights.Others where o.Who.Kind == BeastKind.Ghast select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1.5), Perils.Cold * (0.7f * o.Clarity)),
-                .. from o in sights.Others where o.Who.Kind?.IsSmall() == true && o.Who.IsCorrupted select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 0.4), new System.Numerics.Vector3(0.3f, 0.14f, 0.46f) * o.Clarity),
-                .. _perils.Lights,
-                .. _perils.LightsOf(journey, sights.Flights ?? []),
-                .. from o in sights.Others where o.Who.IsPerson() select ((int)Math.Floor(o.Who.X), (int)Math.Floor(o.Who.Feet - 1.4), Lighting.LanternAt(1.5f * o.Clarity)),
-                .. from c in carried where !c.IsResting && Lighting.GlowOf(c.Tile) is not null select (c.Square.X, c.Square.Row, Lighting.GlowOf(c.Tile)!.Value),
-            ],
-            shades);
+        _lights.Clear();
+        _lights.Add((body.Column, (int)Math.Floor(body.Feet - 1.4), Lighting.LanternAt(1.9f)));
+        foreach (var (who, clarity) in sights.Others)
+        {
+            var x = (int)Math.Floor(who.X);
+            if (who.Kind == BeastKind.Wisp) _lights.Add((x, (int)Math.Floor(who.Feet - 1), Perils.Cold * (1.4f * clarity)));
+            if (who.Kind?.IsBandit() == true) _lights.Add((x, (int)Math.Floor(who.Feet - 1.4), (who.IsCorrupted ? new System.Numerics.Vector3(0.5f, 0.26f, 0.78f) : Lighting.LanternAt(0.8f)) * clarity));
+            if (who.Kind == BeastKind.Ghast) _lights.Add((x, (int)Math.Floor(who.Feet - 1.5), Perils.Cold * (0.7f * clarity)));
+            if (who.Kind?.IsSmall() == true && who.IsCorrupted) _lights.Add((x, (int)Math.Floor(who.Feet - 0.4), new System.Numerics.Vector3(0.3f, 0.14f, 0.46f) * clarity));
+            if (who.IsPerson()) _lights.Add((x, (int)Math.Floor(who.Feet - 1.4), Lighting.LanternAt(1.5f * clarity)));
+        }
+        _lights.AddRange(_perils.Lights);
+        _lights.AddRange(_perils.LightsOf(journey, sights.Flights ?? []));
+        foreach (var c in carried)
+            if (!c.IsResting && Lighting.GlowOf(c.Tile) is { } glow) _lights.Add((c.Square.X, c.Square.Row, glow));
+        _lighting.Shine(journey, left, top, wide, tall, PaletteAt, _lights, _shades);
         foreach (var (who, clarity) in sights.Others)
             if (_vision.Of(who.X, who.Feet, TallOf(who)) is > 0 and var share) others.Add((who, clarity * share));
         var villagers = Sight.Between(journey.Here, Town.Dimension) is > 0 and var near
@@ -144,8 +170,12 @@ internal sealed class Scene : IDisposable
         // Into whatever dimension it can be seen from, it shows as anybody there would.
         var lands = sights.Lands;
         var dread = sights.Heart is null ? 0 : Sight.Between(journey.Here, DimensionId.Bottom);
+        _living.Clear();
+        _living.Add(body.X);
+        foreach (var (who, _) in others) _living.Add(who.X);
+        foreach (var v in villagers) _living.Add(v.X);
         _black.Look(journey, sights.Lands.Blight, sights.Heart, dread, new Rectangle(left, top, wide, tall), time,
-            [body.X, .. from o in others select o.Who.X, .. from v in villagers select v.X], x => HasSiteGone(journey, lands, x), (x, row) => _vision.At(x, row).How == Showing.Itself);
+            _living, x => HasSiteGone(journey, lands, x), (x, row) => _vision.At(x, row).How == Showing.Itself);
         _black.Reveal(_lighting);
         if (sights.Seen is { } seen)
         {
@@ -223,7 +253,8 @@ internal sealed class Scene : IDisposable
         _perils.DrawFire(view, time);
         _perils.DrawColdFire(journey, sights.Flights ?? [], view, time);
         for (var x = left; x < left + wide; x++) DrawBorder(sights, view, x);
-        var (heaps, canPickUp) = (new List<Sighting>(), false);
+        _heaps.Clear();
+        var (heaps, canPickUp) = (_heaps, false);
         foreach (var (who, clarity) in others)
         {
             if (who.IsBundle)
@@ -284,14 +315,14 @@ internal sealed class Scene : IDisposable
     private Palette PaletteOf(Column column)
     {
         var ground = column.Ground;
-        var own = Of(ground.Biome);
-        return ground.Share <= 0 ? own : Palette.Mix(own, Of(ground.Beside), ground.Share);
+        var own = Of(column.Dimension, ground.Biome);
+        return ground.Share <= 0 ? own : Palette.Mix(own, Of(column.Dimension, ground.Beside), ground.Share);
+    }
 
-        Palette Of(Biome biome)
-        {
-            if (!_palettes.TryGetValue((column.Dimension, biome), out var p)) _palettes[(column.Dimension, biome)] = p = Palette.Of(column.Dimension, biome);
-            return p;
-        }
+    private Palette Of(DimensionId dimension, Biome biome)
+    {
+        if (!_palettes.TryGetValue((dimension, biome), out var p)) _palettes[(dimension, biome)] = p = Palette.Of(dimension, biome);
+        return p;
     }
 
     public void Dispose()
@@ -451,7 +482,7 @@ internal sealed class Scene : IDisposable
                 }
             if (tile == Tile.Snow && (open & 1) != 0) _blocks.DrawCover(tile, x, open, p, middle, new Pose());
             if ((open & 1) != 0 && tile is Tile.Turf or Tile.Snow) return;
-            foreach (var off in new[] { -1, 1 })
+            foreach (var off in Sideways)
                 if (Beyond(Of(off), row) is (Tile.Turf or Tile.Snow) and var cover && !Beyond(Of(off), row - 1).IsSolid() && IsOpen(off, row - 1)) Lay(view, _art.Overhang(cover == Tile.Snow, off < 0), x, row, Blocks.CoverInk(cover, p));
         }
 
@@ -609,7 +640,8 @@ internal sealed class Scene : IDisposable
         var land = sights.Claims.At(id, x) is { } held && IsEdge(held) ? held : sights.WouldBe is { } next && next.Dimension == id && IsEdge(next) ? next : null;
         if (land is null) return;
         var ink = land == sights.WouldBe ? Pen.Good : land.IsCommon ? new Color(214, 226, 255) : journey.IsTheirs(land) ? Pen.Lit : Pen.Bad;
-        var (px, ground) = (x * U - view.Corner.X + (Land.Around(x - land.First) == 0 ? 0 : U - 1), journey.ColumnAt(x).Surface * U - view.Corner.Y);
+        var column = journey.ColumnAt(x);
+        var (px, ground) = (x * U - view.Corner.X + (Land.Around(x - land.First) == 0 ? 0 : U - 1), column.Surface * U - view.Corner.Y);
         bool IsEdge(Stronghold land) => Land.Around(x - land.First) is var into && (into == 0 || into == land.Wide - 1);
         for (var n = 1; n <= High; n++) _batch.Draw(_sheet.Texture, new Rectangle(px, ground - n * U, 1, U), new Rectangle(Sheet.Fade.X, Sheet.Fade.Y + (High - n) * Sheet.Fade.Height / High, 1, Sheet.Fade.Height / High), ink * (0.7f * SeenAt(n * U - 1)));
         for (var n = 0; n < 4; n++)
@@ -618,7 +650,7 @@ internal sealed class Scene : IDisposable
             _batch.Draw(_sheet.Texture, new Rectangle(px - 1 + n % 3, ground - (int)(rise * 80), 1, 2), Sheet.White, ink * (0.9f * (1 - rise) * SeenAt((int)(rise * 80))));
         }
 
-        float SeenAt(int up) => _vision[x, journey.ColumnAt(x).Surface - 1 - up / U];
+        float SeenAt(int up) => _vision[x, column.Surface - 1 - up / U];
     }
 
     private void DrawOther(Sighting who, float clarity, View view, double time)
@@ -699,6 +731,8 @@ internal sealed class Scene : IDisposable
         VendorKind.Prospector => new Color(196, 142, 62),
         VendorKind.Trapper => new Color(142, 92, 62),
         VendorKind.Gardener => new Color(84, 148, 78),
+        VendorKind.Appraiser => new Color(60, 150, 140),
+        VendorKind.Salesman => new Color(190, 150, 50),
         _ => new Color(84, 142, 176),
     };
 

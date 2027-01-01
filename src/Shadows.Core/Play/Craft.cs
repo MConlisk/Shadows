@@ -8,7 +8,7 @@ namespace Shadows.Core.Play;
 public sealed record Recipe(Station At, int Level, Item Makes, int Count, IReadOnlyList<(Item Item, int Count)> Needs)
 {
     /// <summary>How much skill it asks of whoever makes it.</summary>
-    public int Skill => Makes == Item.Cutter ? Grade.Copper.Asks() : Makes.AsGear is var (_, grade) ? grade.Asks()
+    public int Skill => Makes.AsGear is var (_, grade) ? grade.Asks()
         : Makes.AsPart is Part.Wire or Part.Button or Part.Burner ? Grade.Copper.Asks() : IsWorking ? Grade.Iron.Asks()
         : Makes.AsTile switch { Tile.Glass => Grade.Copper.Asks(), Tile.BoundBrick => Grade.Iron.Asks(), _ => 0 };
 
@@ -115,6 +115,7 @@ public static class Craft
         new(Station.BuilderBench, 1, Tile.Door, 3, [(Tile.Wood, 4)]),
         new(Station.BuilderBench, 1, Tile.Lamp, 1, [(Tile.Wood, 1), (Tile.Coal, 1)]),
         new(Station.BuilderBench, 1, Tile.Lamp, 3, [(Tile.Wood, 1), (Good.Dust, 1)]),
+        new(Station.BuilderBench, 1, Tile.Lamp, 1, [(Tile.Wood, 1), (Good.Meat, 2)]),
         new(Station.BuilderBench, 2, Tile.Brick, 4, [(Tile.Stone, 6)]),
         new(Station.BuilderBench, 2, Tile.Brick, 4, [(Tile.Clay, 4)]),
         new(Station.BuilderBench, 2, Tile.Glass, 4, [(Tile.Sand, 4), (Tile.Coal, 1)]),
@@ -123,6 +124,7 @@ public static class Craft
         new(Station.BuilderBench, 2, Part.Wire, 10, [(Tile.Copper, 2), (Good.Fiber, 4)]),
         new(Station.BuilderBench, 2, Item.Cutter, 1, [(Tile.Copper, 3), (Tile.Wood, 1)]),
         new(Station.BuilderBench, 2, Part.Button, 1, [(Tile.Copper, 1), (Tile.Stone, 1)]),
+        new(Station.BuilderBench, 2, Part.Button, 1, [(Tile.Copper, 1), (Good.Bone, 1)]),
         new(Station.BuilderBench, 3, Part.Detector, 1, [(Tile.Copper, 3), (Tile.Glass, 1)]),
         new(Station.BuilderBench, 3, Part.WallTrack, 6, [(Tile.Iron, 1), (Tile.Wood, 2)]),
         new(Station.BuilderBench, 3, Part.GroundTrack, 6, [(Tile.Iron, 1), (Tile.Wood, 2)]),

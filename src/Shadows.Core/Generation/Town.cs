@@ -15,6 +15,8 @@ public enum Trade : byte
     Gathering,
     /// <summary>Advice for travellers.</summary>
     Lore,
+    /// <summary>Insuring what somebody builds against whatever becomes of it.</summary>
+    Insurance,
 }
 
 /// <summary>Someone who lives in the town and never leaves it.</summary>
@@ -163,6 +165,7 @@ public sealed class Town
             new("Marrow", "huntmaster", Trade.Hunting, starts[Lodge] + 13, level),
             new("Wick", "lamplighter", Trade.Lore, Middle + 3, level),
             new("Tansy", "quartermaster", Trade.Gathering, starts[Storehouse] + 14, level),
+            new("Ledger", "insurance agent", Trade.Insurance, Middle - 5, level),
         ];
         var half = ground.Length / 2;
         Plot = new Claim("", Dimension, Land.Around(west + half), level, half, ground.Length - 1 - half) { IsCommon = true };
@@ -210,7 +213,8 @@ public sealed class Town
         for (var row = ground; row < Math.Max(ground, column.Surface) + Footing; row++)
             if (row < ground + Footing || column[row].IsOpen()) column.Set(row, row == ground ? Tile.Turf : row < ground + Footing - 2 ? Tile.Dirt : Tile.Stone);
         (column.Surface, column.TreeKind) = (ground, NoTree);
-        foreach (var (row, tile, room) in _columns.GetValueOrDefault(West + Land.Around(column.X - West)) ?? [])
+        if (!_columns.TryGetValue(West + Land.Around(column.X - West), out var pieces)) return;
+        foreach (var (row, tile, room) in pieces)
         {
             column.Set(row, tile);
             if (room) column.SetIndoors(row);
@@ -229,10 +233,11 @@ public sealed class Town
         {
             var (high, low) = (int.MaxValue, int.MinValue);
             var worse = 0;
-            for (var n = 0; n < Length && low - high + worse < best; n++)
+            for (var n = 0; n < Length; n++)
             {
                 (high, low) = (Math.Min(high, At(x + n)), Math.Max(low, At(x + n)));
                 if (n % (Length / 4) == 0 && Land.GroundAt(survey, x + n).Biome != Biome.Meadow) worse += 6;
+                if (low - high + worse >= best) break;
             }
             if (low - high + worse < best && low < dry) (best, west) = (low - high + worse, x);
         }

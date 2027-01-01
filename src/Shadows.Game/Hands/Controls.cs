@@ -114,15 +114,28 @@ internal sealed class Controls(Input input)
         return Held.Fights ? null : EmptyPlace(belt);
     }
 
-    private int? EmptyPlace(Belt belt) =>
-        _empty / Belt.Across == Row && belt[_empty].IsNothing ? _empty : Enumerable.Range(Row * Belt.Across, Belt.Across).Where(p => belt[p].IsNothing).Cast<int?>().FirstOrDefault();
+    private int? EmptyPlace(Belt belt)
+    {
+        if (_empty / Belt.Across == Row && belt[_empty].IsNothing) return _empty;
+        for (var place = Row * Belt.Across; place < (Row + 1) * Belt.Across; place++) if (belt[place].IsNothing) return place;
+        return null;
+    }
 
     /// <summary>Lets go of what isn't there any more. A thing that has run out stays in hand, for when there is more of it.</summary>
     private void Keep(Journey journey, Belt belt)
     {
-        var weapons = Weapons(journey);
+        Span<Grip> into = stackalloc Grip[2];
+        var count = Weapons(journey, into);
+        var weapons = into[..count];
         // It may just have been bettered, too, and have handed on its place.
-        if (Held.Fights && !weapons.Contains(Held) && (Held.Item.IsNothing || journey.Has(Held.Item) == 0 || belt.PlaceOf(Held.Item) is null)) Held = weapons.FirstOrDefault(w => w.Item.AsGear?.Gear == Held.Item.AsGear?.Gear, weapons[0]);
+        var isHeld = false;
+        foreach (var weapon in weapons) if (weapon == Held) { isHeld = true; break; }
+        if (Held.Fights && !isHeld && (Held.Item.IsNothing || journey.Has(Held.Item) == 0 || belt.PlaceOf(Held.Item) is null))
+        {
+            var wanted = Held;
+            Held = weapons[0];
+            foreach (var weapon in weapons) if (weapon.Item.AsGear?.Gear == wanted.Item.AsGear?.Gear) { Held = weapon; break; }
+        }
         if (IsGone(Held)) Held = Grip.Empty;
         if (IsGone(_before)) _before = Grip.Empty;
 
@@ -141,23 +154,40 @@ internal sealed class Controls(Input input)
     private void Roll(Belt belt, int way)
     {
         var (at, hands) = (PlaceInHand(belt), EmptyPlace(belt));
-        var stops = Enumerable.Range(Row * Belt.Across, Belt.Across).Where(p => !belt[p].IsNothing || p == hands).ToArray();
-        var now = Array.IndexOf(stops, at ?? -1);
-        var next = stops[now < 0 ? way > 0 ? 0 : stops.Length - 1 : (now + way + stops.Length) % stops.Length];
+        Span<int> stops = stackalloc int[Belt.Across];
+        var count = 0;
+        var first = Row * Belt.Across;
+        for (var place = first; place < first + Belt.Across; place++) if (!belt[place].IsNothing || place == hands) stops[count++] = place;
+        var wanted = at ?? -1;
+        var now = -1;
+        for (var n = 0; n < count; n++) if (stops[n] == wanted) { now = n; break; }
+        var next = stops[now < 0 ? way > 0 ? 0 : count - 1 : (now + way + count) % count];
         if (next != at) Reach(belt, next);
     }
 
     /// <summary>The best of each kind of weapon they can use, or fists.</summary>
-    private static Grip[] Weapons(Journey journey) =>
-        [.. new[] { Gear.Sword, Gear.Spear }.Where(g => journey.Best(g) is not null).Select(g => Grip.On(new Item(g, journey.Best(g)!.Value))).DefaultIfEmpty(Grip.Fists)];
+    private static int Weapons(Journey journey, Span<Grip> into)
+    {
+        var count = 0;
+        if (journey.Best(Gear.Sword) is { } sword) into[count++] = Grip.On(new Item(Gear.Sword, sword));
+        if (journey.Best(Gear.Spear) is { } spear) into[count++] = Grip.On(new Item(Gear.Spear, spear));
+        if (count == 0) into[count++] = Grip.Fists;
+        return count;
+    }
 
     /// <summary>Out come the weapons, one after another, and then away again for whatever was in hand before.</summary>
     private Grip NextWeapon(Journey journey)
     {
-        var weapons = Weapons(journey);
-        if (Card is not null) return Held.Fights ? Held : weapons[0];
-        var next = Held.Fights ? Array.FindIndex(weapons, w => w.Item.AsGear?.Gear == Held.Item.AsGear?.Gear) + 1 : 0;
-        return next < weapons.Length ? weapons[next] : _before;
+        Span<Grip> into = stackalloc Grip[2];
+        var count = Weapons(journey, into);
+        if (Card is not null) return Held.Fights ? Held : into[0];
+        var next = 0;
+        if (Held.Fights)
+        {
+            var wanted = Held.Item.AsGear?.Gear;
+            for (var n = 0; n < count; n++) if (into[n].Item.AsGear?.Gear == wanted) { next = n + 1; break; }
+        }
+        return next < count ? into[next] : _before;
     }
 
     private void Hold(Grip grip)

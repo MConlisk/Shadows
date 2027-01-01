@@ -35,7 +35,17 @@ internal sealed class TeamPanel(Pen pen) : IPanel
     /// <summary>Everyone else, whoever is waiting for an answer first.</summary>
     private Person[] Others => [.. _company.Where(p => p.Bond is not (Bond.You or Bond.Teammate)).OrderByDescending(p => p.Bond == Bond.AskedYou)];
 
-    private Person[] OnPage => [.. Others.Skip(_page * Shown).Take(Shown)];
+    private Person[] OnPage
+    {
+        get
+        {
+            var all = Others;
+            var pages = (all.Length + Shown - 1) / Shown;
+            if (pages == 0) { _page = 0; return []; }
+            _page %= pages;
+            return [.. all.Skip(_page * Shown).Take(Shown)];
+        }
+    }
 
     /// <summary>Whoever they would like in their team just now, and whoever is to leave it.</summary>
     public (string? TeamUp, string? PartWith) Step(Input input, Glass glass)

@@ -28,6 +28,7 @@ public sealed class Journey
     private readonly Lands _lands;
     private readonly ClaimBook _claims;
     private readonly ChestBook _chests;
+    private readonly Func<int, int, Tile> _passable;
     private readonly List<(Item Item, int Count)> _spilled = [];
     private double _dug, _sinceHurt = BeforeHealing, _sinceSwing = 1, _swingTime = 1;
 
@@ -43,7 +44,8 @@ public sealed class Journey
         (Body, Health) = (new Body(x, feet), health ?? Character.FullHealth);
         Curtain = new Curtain(start, Body.Column, claims, lands.GroundAt);
         Deck = new Deck(lands.Town);
-        Body.LiftClear(PassableAt);
+        _passable = PassableAt;
+        Body.LiftClear(_passable);
     }
 
     public string Name { get; }
@@ -156,12 +158,12 @@ public sealed class Journey
     internal void Retrace(Intent want, double dt)
     {
         if (Fallen > 0) want = new Intent();
-        Body.Step(PassableAt, Machinery.BoxesNear(_lands, Here, Body.X), want.Walk, want.Run, want.Jump, dt, want.Down);
+        Body.Step(_passable, Machinery.BoxesNear(_lands, Here, Body.X), want.Walk, want.Run, want.Jump, dt, want.Down);
         Curtain.Follow(Body.Column, want.Turning, Deck[want.Card]?.Dimension);
     }
 
     /// <summary>Them as whatever they are standing on sees them.</summary>
-    internal Passenger AsPassenger => new(Body, Here, PassableAt);
+    internal Passenger AsPassenger => new(Body, Here, _passable);
 
     /// <summary>Takes the server's word for where they are.</summary>
     internal void Correct(BodyState body, CurtainState curtain) => (Body.State, Curtain.State) = (body, curtain);
@@ -177,7 +179,7 @@ public sealed class Journey
         Swung = null;
         Held = Has(want.Holding) > 0 && Character.CanUse(want.Holding) ? want.Holding : default;
         if ((_sinceSwing += dt) >= _swingTime && want.Strike is { } at) (Swung, _sinceSwing, _swingTime) = (at, 0, Weapon.Of(Held).Time * Character.SwingTime);
-        Body.Step(PassableAt, Machinery.BoxesNear(_lands, Here, Body.X), want.Walk, want.Run, want.Jump, dt, want.Down);
+        Body.Step(_passable, Machinery.BoxesNear(_lands, Here, Body.X), want.Walk, want.Run, want.Jump, dt, want.Down);
         CardInHand = Deck[want.Card];
         Curtain.Follow(Body.Column, want.Turning, CardInHand?.Dimension);
     }
@@ -267,7 +269,7 @@ public sealed class Journey
     {
         Curtain.Jump(id, x);
         Body.State = new BodyState(x + 0.5, feet, 0, 0, false, 1);
-        Body.LiftClear(PassableAt);
+        Body.LiftClear(_passable);
     }
 
     /// <summary>How many of something you have. The claim stone is in your hands whenever it isn't standing somewhere.</summary>

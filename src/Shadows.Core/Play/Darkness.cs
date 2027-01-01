@@ -80,7 +80,14 @@ internal sealed class Darkness(Lands lands, Random random)
         if (Blight.IsCleared) return;
         if (double.IsNaN(Row)) (X, Row) = (Blight.Root + 0.5, GroundUnder(Blight.Root) - High);
         _sinceHurt += dt;
-        var near = people.Where(p => p.Fallen <= 0 && p.Here == DimensionId.Bottom && Math.Abs(Land.Between(X, p.Body.X)) < Notices).OrderBy(p => Math.Abs(Land.Between(X, p.Body.X))).ToArray();
+        List<Journey>? found = null;
+        foreach (var p in people)
+            if (p.Fallen <= 0 && p.Here == DimensionId.Bottom && Math.Abs(Land.Between(X, p.Body.X)) < Notices)
+            {
+                found ??= new List<Journey>();
+                found.Add(p);
+            }
+        var near = found is null ? Array.Empty<Journey>() : found.OrderBy(p => Math.Abs(Land.Between(X, p.Body.X))).ToArray();
         Live(near, dt);
         if (Mood == Mood.Spent) return;
         var round = Body;
@@ -167,7 +174,12 @@ internal sealed class Darkness(Lands lands, Random random)
     }
 
     /// <summary>The highest ground under it, so that it never hangs in a hillside.</summary>
-    private int GroundUnder(int x) => Enumerable.Range(x - 3, 7).Min(c => lands.GroundAt(DimensionId.Bottom, c));
+    private int GroundUnder(int x)
+    {
+        var least = int.MaxValue;
+        for (var n = -3; n <= 3; n++) least = Math.Min(least, lands.GroundAt(DimensionId.Bottom, x + n));
+        return least;
+    }
 
     /// <summary>One where each of the nearest stands, and more round about them, the more the worse it has been hurt.</summary>
     private int[] Marks(Journey[] near)

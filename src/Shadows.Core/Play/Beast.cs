@@ -46,7 +46,7 @@ public enum BeastKind : byte
 /// <param name="Leaves">What there is to take from one, and how much of it. People have other things on them (<see cref="Hoards.OnBandit"/>).</param>
 /// <param name="IsSteady">A blow hardly puts it off.</param>
 /// <param name="IsGhostly">It goes through walls as if there were none.</param>
-public sealed record Nature(Build Build, double Health, double Harm, bool Flies, (Good What, int Count) Leaves, bool IsSteady = false, bool IsGhostly = false);
+public sealed record Nature(Build Build, double Health, double Harm, bool Flies, IReadOnlyList<(Good What, int Count)> Leaves, bool IsSteady = false, bool IsGhostly = false);
 
 public static class Bestiary
 {
@@ -54,25 +54,29 @@ public static class Bestiary
     internal const int Below = 12;
     private const int Deep = 130;
 
-    public static Nature Of(BeastKind kind) => kind switch
-    {
-        BeastKind.Tusker => new(new(1.25, 1.7, 5, 14, 19), 44, 13, false, (Good.Hide, 3)),
-        BeastKind.Snail => new(new(0.65, 1.1, 5, 11, 19), 20, 8, false, (Good.Shell, 1)),
-        BeastKind.Wisp => new(new(0.6, 1.3, 5, 9, 0), 18, 7, true, (Good.Dust, 2)),
-        BeastKind.Gloamhound => new(new(0.95, 1.3, 7, 15, 22), 30, 11, false, (Good.Hide, 2)),
-        BeastKind.Husk => new(new(0.8, 2.8, 3, 5, 19), 80, 20, false, (Good.Shell, 4)),
-        BeastKind.Slime => new(new(0.7, 0.9, 6, 9, 16), 24, 7, false, (Good.Dust, 1)),
-        BeastKind.Bandit => new(Build.Person with { Walk = 7, Run = 12 }, 42, 12, false, default),
-        BeastKind.BanditArcher => new(Build.Person with { Walk = 7, Run = 11 }, 30, 10, false, default),
-        BeastKind.BanditChief => new(Build.Person with { Walk = 7, Run = 11 }, 150, 19, false, default, IsSteady: true),
-        BeastKind.Rabbit => new(new(0.5, 0.9, 5, 12, 15), 6, 3, false, (Good.Hide, 1)),
-        BeastKind.Mouse => new(new(0.35, 0.5, 5, 10, 13), 3, 2, false, (Good.Fiber, 1)),
-        BeastKind.Bird => new(new(0.45, 0.7, 7, 11, 0), 5, 3, true, (Good.Fiber, 1)),
-        BeastKind.Butterfly => new(new(0.35, 0.6, 3, 7, 0), 2, 2, true, (Good.Dust, 1)),
-        BeastKind.Skeleton => new(Build.Person with { Walk = 6, Run = 10.5 }, 48, 14, false, (Good.Bone, 2)),
-        BeastKind.Ghast => new(new(0.8, 2.6, 4, 9, 0), 36, 12, true, (Good.Dust, 3), IsGhostly: true),
-        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-    };
+    // One immutable nature for each kind, in the order of BeastKind, so that making a beast never makes new ones.
+    private static readonly Nature[] Natures =
+    [
+        new(new(1.25, 1.7, 5, 14, 19), 44, 13, false, Leaving((Good.Hide, 3), (Good.Meat, 3), (Good.Bone, 2), (Good.Money, 2))),
+        new(new(0.65, 1.1, 5, 11, 19), 20, 8, false, Leaving((Good.Shell, 1), (Good.Meat, 1), (Good.Money, 1))),
+        new(new(0.6, 1.3, 5, 9, 0), 18, 7, true, Leaving((Good.Dust, 2), (Good.Money, 1))),
+        new(new(0.95, 1.3, 7, 15, 22), 30, 11, false, Leaving((Good.Hide, 2), (Good.Meat, 2), (Good.Bone, 1), (Good.Money, 2))),
+        new(new(0.8, 2.8, 3, 5, 19), 80, 20, false, Leaving((Good.Shell, 4), (Good.Meat, 2), (Good.Bone, 2), (Good.Money, 3))),
+        new(new(0.7, 0.9, 6, 9, 16), 24, 7, false, Leaving((Good.Dust, 1), (Good.Meat, 1), (Good.Money, 1))),
+        new(Build.Person with { Walk = 7, Run = 12 }, 42, 12, false, []),
+        new(Build.Person with { Walk = 7, Run = 11 }, 30, 10, false, []),
+        new(Build.Person with { Walk = 7, Run = 11 }, 150, 19, false, [], IsSteady: true),
+        new(new(0.5, 0.9, 5, 12, 15), 6, 3, false, Leaving((Good.Hide, 1), (Good.Meat, 1), (Good.Bone, 1), (Good.Money, 1))),
+        new(new(0.35, 0.5, 5, 10, 13), 3, 2, false, Leaving((Good.Fiber, 1), (Good.Meat, 1), (Good.Bone, 1), (Good.Money, 1))),
+        new(new(0.45, 0.7, 7, 11, 0), 5, 3, true, Leaving((Good.Fiber, 1), (Good.Meat, 1), (Good.Bone, 1), (Good.Money, 1))),
+        new(new(0.35, 0.6, 3, 7, 0), 2, 2, true, Leaving((Good.Dust, 1), (Good.Money, 1))),
+        new(Build.Person with { Walk = 6, Run = 10.5 }, 48, 14, false, Leaving((Good.Bone, 3), (Good.Money, 2))),
+        new(new(0.8, 2.6, 4, 9, 0), 36, 12, true, Leaving((Good.Dust, 3), (Good.Bone, 1), (Good.Money, 3)), IsGhostly: true),
+    ];
+
+    public static Nature Of(BeastKind kind) => (uint)kind < (uint)Natures.Length ? Natures[(int)kind] : throw new ArgumentOutOfRangeException(nameof(kind));
+
+    private static (Good What, int Count)[] Leaving(params (Good What, int Count)[] drops) => drops;
 
     /// <summary>What becomes of a bandit once the corruption has got to where they live, or of something small. There was so little to that to begin with that it has to be much more.</summary>
     public static Nature Corrupted(BeastKind kind)

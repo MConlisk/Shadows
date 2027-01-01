@@ -178,9 +178,23 @@ internal sealed class Herd(Lands lands, ClaimBook claims, Random random)
     }
 
     /// <summary>The nearest person whom a beast could see and get at, if it has anything against any of them.</summary>
-    internal Journey? PreyOf(Beast beast, IReadOnlyCollection<Journey> people, Func<Journey, bool> isFoe) =>
-        people.Where(p => IsFair(p, beast.Dimension) && Math.Abs(Land.Between(beast.Body.X, p.Body.X)) < Sight && Math.Abs(p.Body.Feet - beast.Body.Feet) < Sight * 0.7 && isFoe(p))
-            .MinBy(p => Math.Abs(Land.Between(beast.Body.X, p.Body.X)));
+    internal Journey? PreyOf(Beast beast, IReadOnlyCollection<Journey> people, Func<Journey, bool> isFoe)
+    {
+        Journey? nearest = null;
+        var least = double.MaxValue;
+        foreach (var p in people)
+        {
+            if (!IsFair(p, beast.Dimension)) continue;
+            var apart = Math.Abs(Land.Between(beast.Body.X, p.Body.X));
+            if (apart >= Sight || Math.Abs(p.Body.Feet - beast.Body.Feet) >= Sight * 0.7 || !isFoe(p)) continue;
+            if (apart < least)
+            {
+                least = apart;
+                nearest = p;
+            }
+        }
+        return nearest;
+    }
 
     /// <summary>One tick of a beast that is after somebody, or after nobody and only wandering about.</summary>
     internal void Go(Beast beast, Journey? prey, double dt)

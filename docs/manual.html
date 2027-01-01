@@ -91,6 +91,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
     <li><a href="#bandits">Bandits<i></i><b></b></a></li>
     <li><a href="#darkness">The darkness<i></i><b></b></a></li>
     <li><a href="#claims">Claiming land<i></i><b></b></a></li>
+    <li><a href="#insurance">Insurance<i></i><b></b></a></li>
     <li><a href="#teams">Teams<i></i><b></b></a></li>
     <li><a href="#machines">Buildings that move<i></i><b></b></a></li>
     <li><a href="#power">Power<i></i><b></b></a></li>
@@ -333,7 +334,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>mail</td><td>10 metal, 3 hide</td><td>15 metal, 3 hide, 5 coal</td><td>toughness</td></tr>
 <tr><td>boots</td><td>4 metal, 1 hide</td><td>6 metal, 1 hide, 2 coal</td><td>agility</td></tr>
 </tbody></table></div>
-<p>Wood, stone and hide go by the same amounts in place of the metal. Hide is enhanced with shell and not with coal. <b>Wood won’t hold umbrite.</b> Its tools and weapons take as much bone where others take wood, and only skeletons leave bone.</p>
+<p>Wood, stone and hide go by the same amounts in place of the metal. Hide is enhanced with shell and not with coal. <b>Wood won’t hold umbrite.</b> Its tools and weapons take as much bone where others take wood. Beasts with bones leave them.</p>
 <div class="wide"><table id="grades">
 <thead><tr><th>Grade</th><th>Tools dig</th><th>A sword hits for</th><th>A whole suit takes off</th><th>Asks for</th></tr></thead>
 <tbody>
@@ -366,6 +367,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>1</td><td>3 doors</td><td>4 wood</td><td></td><td>anyone</td></tr>
 <tr><td>1</td><td>a lamp</td><td>1 wood, 1 coal</td><td></td><td>anyone</td></tr>
 <tr><td>1</td><td>3 lamps</td><td>1 wood, 1 glow dust</td><td></td><td>anyone</td></tr>
+<tr><td>1</td><td>a lamp</td><td>1 wood, 2 meat</td><td></td><td>anyone</td></tr>
 <tr><td>1</td><td>4 back walls</td><td>2 wood</td><td></td><td>anyone</td></tr>
 <tr><td>2</td><td>4 bricks</td><td>6 stone</td><td></td><td>anyone</td></tr>
 <tr><td>2</td><td>4 bricks</td><td>4 clay</td><td></td><td>anyone</td></tr>
@@ -373,6 +375,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <tr><td>2</td><td>10 wire</td><td>2 copper, 4 plant fiber</td><td>4</td><td>builder</td></tr>
 <tr><td>2</td><td>a wire cutter</td><td>3 copper, 1 wood</td><td>4</td><td>builder</td></tr>
 <tr><td>2</td><td>a button</td><td>1 copper, 1 stone</td><td>4</td><td>builder</td></tr>
+<tr><td>2</td><td>a button</td><td>1 copper, 1 bone</td><td>4</td><td>builder</td></tr>
 <tr><td>2</td><td>a coal burner</td><td>12 stone, 4 copper</td><td>4</td><td>builder</td></tr>
 <tr><td>3</td><td>4 bound bricks</td><td>4 brick, 1 iron</td><td>6</td><td>builder</td></tr>
 <tr><td>3</td><td>a detector</td><td>3 copper, 1 glass</td><td>6</td><td>builder</td></tr>
@@ -449,8 +452,8 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 
 <section id="vendors">
 <h2>Vendors, and trading cards</h2>
-<p>Vendors wander from place to place with things to trade. One passes through the town now and then, and is gone again in minutes. But if you have a room for them, they will come and stay with you.</p>
-<figure><img src="vendor.png" width="1030" height="440" alt="A tinker, with four things to trade and what they want for each" /></figure>
+<p>Vendors wander from place to place with things to sell, and they take <b>paper money</b> for them. Beasts leave paper money, meat, hide and bone. One passes through the town now and then, and is gone again in minutes. But if you have a room for them, they will come and stay with you.</p>
+<figure><img src="vendor.png" width="1030" height="440" alt="A tinker, with four things to sell and what they cost" /></figure>
 <h3>A room for a vendor</h3>
 <p>Build it on your own land:</p>
 <ul>
@@ -460,7 +463,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 </ul>
 <figure><img src="rooms.png" width="1280" height="340" alt="A house of three rooms with glass between them, and a cryptographer, a tinker and a trapper staying in it" /><figcaption>Three rooms, and somebody in each. Glass will do for walls.</figcaption></figure>
 <p>Sooner or later somebody comes. <b>They stay for about 2 hours</b> of play, and then they are off again. Nobody tells you when they come or go, so keep looking in.</p>
-<p>Stand beside one and press <kbd>V</kbd>. Everyone who can get to them can trade with them, not only you. Each has four things to offer, different every time, and only so many of each.</p>
+<p>Stand beside one and press <kbd>V</kbd>. Everyone who can get to them can trade with them, not only you. Each has four things to offer, different every time, and only so many of each. Each is paid for in paper money.</p>
 <div class="wide"><table id="vendor-table">
 <thead><tr><th>Vendor</th><th>What they may have</th></tr></thead>
 <tbody>
@@ -487,18 +490,18 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <div class="wide"><table id="beast-table">
 <thead><tr><th>Beast</th><th>Where</th><th>Leaves</th><th>Health</th><th>Hits for</th></tr></thead>
 <tbody>
-<tr><td>tusker</td><td>In open country and mountains, where the sun is up.</td><td>3 hide</td><td>44</td><td>13</td></tr>
-<tr><td>snail</td><td>In caves, anywhere, and in hot sand.</td><td>1 shell</td><td>20</td><td>8</td></tr>
-<tr><td>wisp</td><td>In woods and marshes, and where fungus grows like trees.</td><td>2 glow dust</td><td>18</td><td>7</td></tr>
-<tr><td>gloamhound</td><td>Out in the open, where the sun is down.</td><td>2 hide</td><td>30</td><td>11</td></tr>
-<tr><td>husk</td><td>In burnt land, among crystals, or far below ground.</td><td>4 shell</td><td>80</td><td>20</td></tr>
-<tr><td>slime</td><td>In marshes, among giant fungus, and in any cave.</td><td>1 glow dust</td><td>24</td><td>7</td></tr>
-<tr><td>rabbit</td><td>Anywhere, all day and all night.</td><td>1 hide</td><td>6</td><td>3</td></tr>
-<tr><td>mouse</td><td>Anywhere, all day and all night.</td><td>1 plant fiber</td><td>3</td><td>2</td></tr>
-<tr><td>bird</td><td>Anywhere, all day and all night.</td><td>1 plant fiber</td><td>5</td><td>3</td></tr>
-<tr><td>butterfly</td><td>Anywhere, all day and all night.</td><td>1 glow dust</td><td>2</td><td>2</td></tr>
-<tr><td>skeleton</td><td>In any ruin that the darkness has got to.</td><td>2 bone</td><td>48</td><td>14</td></tr>
-<tr><td>ghast</td><td>In any ruin that the darkness has got to.</td><td>3 glow dust</td><td>36</td><td>12</td></tr>
+<tr><td>tusker</td><td>In open country and mountains, where the sun is up.</td><td>3 hide, 3 meat, 2 bone, 2 paper money</td><td>44</td><td>13</td></tr>
+<tr><td>snail</td><td>In caves, anywhere, and in hot sand.</td><td>1 shell, 1 meat, 1 paper money</td><td>20</td><td>8</td></tr>
+<tr><td>wisp</td><td>In woods and marshes, and where fungus grows like trees.</td><td>2 glow dust, 1 paper money</td><td>18</td><td>7</td></tr>
+<tr><td>gloamhound</td><td>Out in the open, where the sun is down.</td><td>2 hide, 2 meat, 1 bone, 2 paper money</td><td>30</td><td>11</td></tr>
+<tr><td>husk</td><td>In burnt land, among crystals, or far below ground.</td><td>4 shell, 2 meat, 2 bone, 3 paper money</td><td>80</td><td>20</td></tr>
+<tr><td>slime</td><td>In marshes, among giant fungus, and in any cave.</td><td>1 glow dust, 1 meat, 1 paper money</td><td>24</td><td>7</td></tr>
+<tr><td>rabbit</td><td>Anywhere, all day and all night.</td><td>1 hide, 1 meat, 1 bone, 1 paper money</td><td>6</td><td>3</td></tr>
+<tr><td>mouse</td><td>Anywhere, all day and all night.</td><td>1 plant fiber, 1 meat, 1 bone, 1 paper money</td><td>3</td><td>2</td></tr>
+<tr><td>bird</td><td>Anywhere, all day and all night.</td><td>1 plant fiber, 1 meat, 1 bone, 1 paper money</td><td>5</td><td>3</td></tr>
+<tr><td>butterfly</td><td>Anywhere, all day and all night.</td><td>1 glow dust, 1 paper money</td><td>2</td><td>2</td></tr>
+<tr><td>skeleton</td><td>In any ruin that the darkness has got to.</td><td>3 bone, 2 paper money</td><td>48</td><td>14</td></tr>
+<tr><td>ghast</td><td>In any ruin that the darkness has got to.</td><td>3 glow dust, 1 bone, 3 paper money</td><td>36</td><td>12</td></tr>
 </tbody></table></div>
 <p>Those numbers are for near the town. The further from it you go, the stronger beasts are.</p>
 <ul>
@@ -625,7 +628,7 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <p>Once it has the ore of a land, coal, copper, iron, silver, gold and crystal all turn into the same thing: <b>umbrite</b>, which is black and green. Nothing is better than what is made of umbrite. You have to dig it, or find it in the chests of a ruin that the darkness has got to.</p>
 <figure><img src="umbrite.png" width="1616" height="560" alt="Somebody beside a vein of iron in a cave, and beside the same vein once it has turned green" /><figcaption>The same vein of iron, before and after.</figcaption></figure>
 <ul>
-  <li>You need a crystal pick to break it, and bone from skeletons to make tools and weapons of it.</li>
+  <li>You need a crystal pick to break it, and bone from beasts to make tools and weapons of it.</li>
   <li>What you have in a chest, and any ore that somebody has set down as a block, stays what it is.</li>
   <li>Beat the darkness and what is still in the ground turns back.</li>
 </ul>
@@ -683,6 +686,35 @@ code { font: .9em "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; }
 <h3>Echoes</h3>
 <p>Whatever is built leaves an echo in the lands closest to it. Beside it there is the same house again. A little further off it is a cave with some of its timbers, then a smaller cave, then only a hill, and then nothing. There is nothing worth taking in an echo, but it does mean that somebody lives close by. If you change a building, its echoes change at once. A building that has worn down wears its echoes down by the same steps.</p>
 <figure><img src="echoes.png" width="2416" height="1088" alt="A stronghold, then a cave with timbers, a smaller cave, a hill, and flat land" /><figcaption>A stronghold, and then its echoes from the nearest to the furthest, cut open to show the inside.</figcaption></figure>
+</section>
+
+<section id="insurance">
+<h2>Insurance</h2>
+<p>You can insure a building of your own. If it wears away, an <b>insurance card</b> puts it back just as it was built.</p>
+<h3 id="appraisal">The agent and the appraisal</h3>
+<ol>
+  <li>In town, stand beside <b>Ledger</b>, the insurance agent, and press <kbd>V</kbd> to ask for an appraisal.</li>
+  <li>Go to your building and stand inside it or right beside its walls. An <b>assessor</b> comes to look it over for 15 seconds.</li>
+  <li>When the assessor is done, an <b>insurance salesman</b> comes to the same place with the price. He waits 3 minutes. Stand beside him and press <kbd>V</kbd> to pay.</li>
+</ol>
+<ul>
+  <li>The building must be on your land or your team’s, and still standing with all of it there. Anything the darkness can wear counts, so not the town, a mine or something too small to be a building.</li>
+  <li>If the building is gone before the assessor is done, nothing is insured. If the salesman leaves before you pay, ask the agent again.</li>
+</ul>
+<h3>What it costs</h3>
+<p>The price is in <b>paper money</b>, which <a href="#beasts">beasts</a> leave and <a href="#vendors">vendors</a> take. It depends on the size of the building:</p>
+<ul>
+  <li><b>1 paper money for every 20 squares</b> of the building, rounded up, and never less than 1. A building of 20 squares or fewer costs 1 paper money.</li>
+  <li>You pay from what you carry. Paper money in chests will not do. If you do not have enough, the salesman tells you how much more you need.</li>
+</ul>
+<h3 id="insurance-card">The insurance card</h3>
+<p>When you pay, the insurance card is put in your pack. It covers the whole building as it was when it was appraised: its walls, floors and doors, its benches and wire, and its machines.</p>
+<ul>
+  <li>Go to your claim stone on the land where the building stood. Press <kbd>B</kbd>, or right click the stone, and choose the insured building.</li>
+  <li>It is put back as it was built, with nothing more to pay, however far it has worn. Claim stones and chests stay where they are, with all that is in them.</li>
+  <li>The card is spent once it is used. It waits in your pack until then, and there is nothing to use it on while the building is still as it was built.</li>
+  <li>Only the person the card names can use it, and only at a claim stone on the land where the building stood.</li>
+</ul>
 </section>
 
 <section id="teams">

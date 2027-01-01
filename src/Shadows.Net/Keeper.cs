@@ -69,9 +69,10 @@ public sealed class Keeper : IDisposable
     {
         if (_stopping) return;
         _stopping = true;
+        // Shut the door first, so nobody new is let in while the world is closing and saving.
+        _door?.Dispose();
         if (_thread.ThreadState.HasFlag(System.Threading.ThreadState.Unstarted)) _host.Dispose();
         else _thread.Join();
-        _door?.Dispose();
         _file.Dispose();
     }
 

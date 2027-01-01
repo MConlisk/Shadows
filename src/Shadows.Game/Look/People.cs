@@ -25,6 +25,7 @@ internal sealed class People(GraphicsDevice device, SpriteBatch batch, Sheet she
     /// <summary>From the middle of somebody's feet to the top left of one of their pictures.</summary>
     private static readonly Vector2 Foot = new(Wardrobe.Wide / 2, Wardrobe.Tall);
     private static readonly int[] Many = [5, 8, 8, 4, 4, 6, 10];
+    private static readonly int[] EyeOffsets = [-3, 0];
 
     /// <summary>Horns, and thorns down the back and on the shoulders, from the top of the head.</summary>
     private static readonly Taint.Thorn[] Thorns =
@@ -88,7 +89,7 @@ internal sealed class People(GraphicsDevice device, SpriteBatch batch, Sheet she
     {
         var many = Many[(int)act];
         var head = wardrobe.HeadOf(looks, (int)act, (frame % many + many) % many);
-        foreach (var from in new[] { -3, 0 })
+        foreach (var from in EyeOffsets)
         {
             var across = (head.X + from - Foot.X) * Art.Scale;
             batch.Draw(sheet.Texture, foot + new Vector2(facing < 0 ? across : -across - 0.5f, (head.Y + 5 - Foot.Y) * Art.Scale), Sheet.White, ink, 0, Vector2.Zero, new Vector2(0.5f, 1) / 2, SpriteEffects.None, 0);

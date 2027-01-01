@@ -239,28 +239,29 @@ public sealed class Lands
         if (isBare) LayWaste(column);
         var (id, x) = (column.Dimension, column.X);
         var site = Sites.At(id, x);
-        if (Town.Covers(id, x)) Town.Lay(column);
+        var inTown = Town.Covers(id, x);
+        if (inTown) Town.Lay(column);
         else site?.Lay(column);
         var surfaceSite = site is { IsUnder: false } ? site : null;
         if (isTurned) foreach (ref var tile in column.Raw) if (tile.IsOre()) tile = Tile.Umbrite;
         if (surfaceSite is null && _claims.At(id, x) is null)
         {
             // The furthest first, so that where two echoes meet the nearer one covers the other.
-            var built = _edits.TouchedNear(x, Building.Skirt);
-            if (Town.IsNear(x, Building.Skirt)) built = built.Append(Town.Dimension);
-            var sources = built.Distinct()
-                .Select(from => (From: from, Clicks: from.ClicksTo(id))).Where(s => s.Clicks is > 0 and <= EchoReach)
-                .OrderByDescending(s => s.Clicks).ThenBy(s => s.From.Code);
-            foreach (var (from, clicks) in sources)
+            var sources = new Dictionary<DimensionId, int>();
+            if (Town.IsNear(x, Building.Skirt) && Town.Dimension.ClicksTo(id) is > 0 and <= EchoReach and var townClicks)
+                sources[Town.Dimension] = townClicks;
+            foreach (var from in _edits.TouchedNear(x, Building.Skirt))
+                if (!sources.ContainsKey(from) && from.ClicksTo(id) is > 0 and <= EchoReach and var clicks) sources[from] = clicks;
+            foreach (var (from, clicks) in sources.OrderByDescending(s => s.Value).ThenBy(s => s.Key.Code))
                 foreach (var building in BuildingsIn(from)) building.Show(column, clicks, GroundAt);
         }
-        var own = BuildingsIn(id);
+        IReadOnlyList<Building> own = inTown ? Array.Empty<Building>() : BuildingsIn(id);
         // What has fallen is where it always was, whoever's land that is. Home is distance 0, so it shows at its decay.
-        if (surfaceSite is null && !Town.Covers(id, x)) foreach (var building in own) if (building.IsFallen) building.Show(column, 0, GroundAt);
+        if (surfaceSite is null && !inTown) foreach (var building in own) if (building.IsFallen) building.Show(column, 0, GroundAt);
         // Someone may have dug here before the town was thought of.
-        if (!Town.Covers(id, x)) _edits.Restore(column);
+        if (!inTown) _edits.Restore(column);
         // A building that still stands stays real. Its wear and shelter are shown over what was placed.
-        if (!Town.Covers(id, x))
+        if (!inTown)
             foreach (var building in own)
                 if (!building.IsFallen)
                 {
@@ -304,9 +305,9 @@ public sealed class Lands
         foreach (var building in standing)
         {
             if (loose.Count == 0) break;
-            // An edit can change its tiles and move its corner, so match by where the state was and the building now stands.
+            // An edit can change its tiles and move its corner, but each piece still belongs to one building.
             var state = loose
-                .Select(s => (State: s, Shared: s.Shape.Squares.Count(p => building.Holds(p.At))))
+                .Select(s => (State: s, Shared: s.Shape.Squares.Count(p => building.HasPiece(p.At))))
                 .Where(m => m.Shared > 0)
                 .OrderByDescending(m => m.Shared)
                 .Select(m => m.State)

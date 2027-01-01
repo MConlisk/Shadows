@@ -1,4 +1,5 @@
 using Shadows.Core.Dimensions;
+using Shadows.Core.Generation;
 using Shadows.Core.Play;
 using Shadows.Core.Worlds;
 
@@ -33,9 +34,16 @@ public class VendorTests
         var seen = Assert.Single(ash.Others, o => o.Vendor is not null);
         Assert.Equal((VendorKind.Prospector, vendor.Name, vendor.Visit, Looks.Of(vendor.Name)), (seen.Vendor, seen.Name, seen.Id, seen.Looks));
         Assert.Null(ash.Stall);
-        ash.Hail(vendor.Visit);
+        var visit = vendor.Visit;
+        ash.Hail(visit);
         table.Run(3);
         Assert.Equal(vendor.Deals, ash.Stall!.Deals.Select(d => d.Deal));
+        var stall = ash.Stall;
+        // Asking again for the one already at hand changes nothing, even before the host says anything.
+        ash.Hail(visit);
+        Assert.Same(stall, ash.Stall);
+        table.Run(3);
+        Assert.Same(stall, ash.Stall);
         var had = ash.Stall.Deals[2].Left;
         ash.Barter(2);
         table.Run(3);
@@ -83,6 +91,54 @@ public class VendorTests
         table["birch"].Journey.Pack.Add(made);
         table.Run(5);
         Assert.Equal(other, birch.Sealed[made]);
+    }
+
+    /// <summary>An insurance card, and what it covers, reach whoever has it, and a rebuild reaches everybody who can see it.</summary>
+    [Fact]
+    public void What_is_on_an_insurance_card_reaches_its_holder_and_a_rebuild_reaches_everybody()
+    {
+        using var table = new Table();
+        var ash = AtHome(table);
+        var birch = table.Seat("birch", () => 5);
+        table.Run(20);
+        var (realm, lands) = (table.Realm, table.Realm.Lands);
+        var body = table["ash"].Journey.Body;
+        var (x, floor) = (body.Column, (int)Math.Round(body.Feet));
+        var squares = (from dx in Enumerable.Range(-6, 13)
+            from up in Enumerable.Range(-1, 8)
+            let row = floor - 1 - up
+            let tile = up is -1 or 6 || (Math.Abs(dx) == 6 && (dx < 0 || up > 2)) ? Tile.Wood : dx == 6 ? Tile.Door : dx == -3 && up == 3 ? Tile.Lamp : Tile.Air
+            select (At: new Spot(Land.Around(x + dx), row), Tile: tile)).ToList();
+        var corner = lands.BuildingsIn(Table.Middle).OrderByDescending(b => b.Placed.Count()).First().Corner;
+        var card = realm.Policies.Make(new Policy("ash", Table.Middle, corner, new BuildingShape(squares, [])))!.Value;
+        table["ash"].Journey.Pack.Add(card, 1);
+        table.Run(30);
+        var on = ash.Policies[card];
+        Assert.NotNull(on);
+        Assert.Equal(("ash", corner), (on.Holder, on.At));
+        Assert.True(System.Linq.Enumerable.SequenceEqual(squares, on.Shape.Squares));
+        Assert.Null(birch.Policies[card]);
+        var whole = Seen(lands);
+
+        // A wall taken out is put back for everybody, and not only for the host.
+        lands.Change(Table.Middle, x - 6, floor - 3, Tile.Air);
+        lands.Change(Table.Middle, x + 6, floor - 5, Tile.Air);
+        table.Run(30);
+        Assert.Equal(Seen(lands), Seen(ash.Lands!));
+        var stone = Land.Around(x - 5);
+        table["ash"].Journey.Curtain.Jump(Table.Middle, stone);
+        table["ash"].Journey.Body.State = new BodyState(stone + 0.5, floor, 0, 0, true, 1);
+        table.Run(60);
+        Assert.Contains(Mend.On(ash.Journey!.AtStone!, ash.Lands!, ash.Policies, "ash", ash.Journey.Pack), m => m.IsInsured && m.Card == card);
+        ash.Mend(corner);
+        table.Run(60);
+        Assert.Equal(whole, Seen(lands));
+        Assert.Equal(Seen(lands), Seen(ash.Lands!));
+        Assert.Equal(Seen(lands), Seen(birch.Lands!));
+        Assert.Equal((0, 0), (table["ash"].Journey.Pack[card], ash.Journey!.Pack[card]));
+        Assert.Null(realm.Policies[card]);
+
+        static string Seen(Lands lands) => string.Join(' ', Enumerable.Range(-40, 100).SelectMany(i => lands.At(Table.Middle, i) is var c ? Enumerable.Range(0, Column.Height).Select(r => $"{c[r]}{(c.IsWorn(r) ? "w" : "")}{c.FittingAt(r).Code}") : []));
     }
 
     [Theory]

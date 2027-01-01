@@ -28,7 +28,7 @@ Hold a card up and walk, left or right, and shadow brings you to the place on it
 Cards are yours alone, until a cryptographer seals a copy for you to trade. Vendors like that wander from place to place. Build a room for one and they will stay with you, but only for a
 couple of hours, so keep looking in:
 
-![A tinker, with four things to trade and what they want for each](docs/vendor.png)
+![A tinker, with four things to sell and what they cost](docs/vendor.png)
 
 You see only what your character can see. Walls, hills and shut doors hide what is behind them, people and beasts too:
 
@@ -159,7 +159,7 @@ on your own computer or on a server online.
 | Left click and right click, with a wire cutter in hand | lay wire, take it up. Point at wire to see how much power is on it |
 | Right click on a generator | see how much power it makes, or why it doesn't |
 | S, held while building | keep a block from joining whatever moves beside it |
-| V | talk to whoever is beside you: in town for work or advice, and to a vendor to trade. Talking to somebody who gave you work hands in what you have done |
+| V | talk to whoever is beside you: in town for work or advice, and to a vendor to buy with paper money. Talking to somebody who gave you work hands in what you have done |
 | B, or right click on your claim stone | by the stone, mend what the darkness has worn down |
 | G | in a normal world, be let out of someone else's land |
 | P | your team, and who else is here. Ask someone to team up, or say yes to them. L there leaves the team |

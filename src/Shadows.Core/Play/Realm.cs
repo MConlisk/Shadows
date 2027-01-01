@@ -123,6 +123,20 @@ public enum NoticeKind : byte
     Mended,
     /// <summary>You haven't what it takes to mend something, on you or in the chests on your land. A: how much more wood it needs. B: how much more stone.</summary>
     MendLacks,
+    /// <summary>You have asked for a building of yours to be appraised. Go to it, and the assessor will come.</summary>
+    InsuranceAsked,
+    /// <summary>An assessor has come to look over what you would have insured.</summary>
+    AppraisalStarted,
+    /// <summary>An assessor is done, and the insurance salesman is here with a price. A: paper money.</summary>
+    InsuranceQuoted,
+    /// <summary>You haven't what it takes to pay the insurance salesman. A: how much more paper money.</summary>
+    InsuranceLacks,
+    /// <summary>Nothing was insured. A: 1 if what was to be insured was gone, or 0 if the salesman left before being paid.</summary>
+    InsuranceLapsed,
+    /// <summary>Your building is insured, and the insurance card is in your pack.</summary>
+    Insured,
+    /// <summary>An insured building is back as it was built. Who: whoever saw to it, or nobody if it was you.</summary>
+    Rebuilt,
 }
 
 /// <summary>How someone stands with you.</summary>
@@ -204,6 +218,9 @@ public sealed class Realm
     private readonly List<Traveller> _here = [];
     private readonly List<Journey> _journeys = [];
     private readonly List<Bundle> _bundles = [];
+    private readonly List<DimensionId> _places = [];
+    private readonly List<Passenger> _passengers = [];
+    private readonly Dictionary<DimensionId, Func<int, int, Tile>> _tileLookups = [];
     private readonly Herd _herd;
     private readonly Darkness _darkness;
     private readonly Machinery _machinery;
@@ -215,6 +232,7 @@ public sealed class Realm
     private readonly Haunts _haunts;
     private readonly Critters _critters;
     private readonly Decay _decay;
+    private readonly Insurers _insurers;
     private int _lastId, _lastBundle, _comings, _glance;
 
     public Realm(ulong seed = Universe, EditBook? edits = null, ClaimBook? claims = null, int roomy = Lands.Roomy, Random? random = null, Mode mode = Mode.Normal, double played = 0)
@@ -236,6 +254,7 @@ public sealed class Realm
         _haunts = new Haunts(Lands, _herd, fighters, _missiles, random, Tell);
         _critters = new Critters(Lands, Claims, _herd, random);
         _decay = new Decay(Lands, Edits, Claims, Chests, Leave);
+        _insurers = new Insurers(Lands, Claims, _vendors, _decay, Policies, Tell, Spill);
         Chests.Hoard = Unearth;
     }
 
@@ -263,9 +282,12 @@ public sealed class Realm
     public double Played { get; private set; }
     /// <summary>What is on every sealed card.</summary>
     public SealedBook Sealed { get; } = new();
+    /// <summary>What is on every insurance card, and the plans they bring back.</summary>
+    public PolicyBook Policies { get; } = new();
     /// <summary>Everyone with things to trade, wherever they are.</summary>
     public IReadOnlyList<Vendor> Vendors => _vendors.Here;
     internal Vendors Wanderers => _vendors;
+    internal Insurers Insurers => _insurers;
     internal DarknessState DarknessKept { get => _darkness.State; set => _darkness.State = value; }
     /// <summary>Goes up whenever anyone's <see cref="Company"/> may have changed.</summary>
     public int CompanyChanges => _comings + Claims.Teams.Changes;
@@ -436,8 +458,9 @@ public sealed class Realm
         {
             Played += dt;
             _vendors.Step(dt);
+            _insurers.Step(_here, dt);
         }
-        foreach (var t in _here) if (t.Hailed is { } vendor && !(_vendors.Here.Contains(vendor) && VendorBy(t, vendor.Visit) == vendor)) t.Hailed = null;
+        foreach (var t in _here) if (t.Hailed is { } vendor && VendorBy(t, vendor.Visit) != vendor) t.Hailed = null;
         var standing = _here.Where(t => t.Journey.Fallen <= 0).ToArray();
         Rouse(standing);
         _bandits.Step(_journeys, dt);
@@ -451,8 +474,25 @@ public sealed class Realm
         foreach (var t in standing)
             if (t.Journey.Fallen > 0) Fall(t);
         _machinery.Signal(_journeys, _herd.All);
-        if (_machinery.IsRunning) _machinery.Step([.. _journeys.Select(j => j.AsPassenger), .. _herd.All.Where(b => !b.Nature.IsGhostly).Select(b => new Passenger(b.Body, b.Dimension, (x, row) => Lands.At(b.Dimension, x)[row]))], dt);
-        _engines.Step(_journeys.Select(j => j.Here), dt);
+        if (_machinery.IsRunning)
+        {
+            _passengers.Clear();
+            foreach (var journey in _journeys) _passengers.Add(journey.AsPassenger);
+            foreach (var beast in _herd.All)
+                if (!beast.Nature.IsGhostly) _passengers.Add(new Passenger(beast.Body, beast.Dimension, TileAtOf(beast.Dimension)));
+            _machinery.Step(_passengers, dt);
+            _passengers.Clear();
+        }
+        _places.Clear();
+        foreach (var journey in _journeys) _places.Add(journey.Here);
+        _engines.Step(_places, dt);
+    }
+
+    /// <summary>One lookup for a dimension, kept so that running machines don't make a new one for every beast every tick.</summary>
+    private Func<int, int, Tile> TileAtOf(DimensionId id)
+    {
+        if (!_tileLookups.TryGetValue(id, out var at)) _tileLookups[id] = at = (x, row) => Lands.At(id, x)[row];
+        return at;
     }
 
     /// <summary>What someone is, once and for all.</summary>
@@ -596,7 +636,17 @@ public sealed class Realm
     /// </summary>
     public void Mend(Traveller t, Spot at)
     {
-        if (t.Journey.AtStone is not { } land || Play.Mend.On(land, Lands).FirstOrDefault(m => m.At == at) is not { } mend) return;
+        if (t.Journey.AtStone is not { } land || Play.Mend.On(land, Lands, Policies, t.Name, t.Journey.Pack).FirstOrDefault(m => m.At == at) is not { } mend) return;
+        if (mend.IsInsured)
+        {
+            if (Policies[mend.Card] is not { } policy || _decay.Rebuild(land.Dimension, policy.Shape) is not { } rebuilt) return;
+            t.Journey.Pack.TryTake(mend.Card);
+            Policies.Spend(mend.Card);
+            foreach (var (item, count) in rebuilt) t.Journey.Gain(item, count);
+            foreach (var o in Team(t.Name)) Told?.Invoke(o, new(NoticeKind.Rebuilt, o == t ? "" : t.Name));
+            Spill(t);
+            return;
+        }
         Chest[] stores = [.. Chests.Filled.Where(c => c.Kind == StoreKind.Chest && c.Dimension == land.Dimension && land.Covers(c.X))];
         int Lacks(Item item) => mend.Needs.Where(n => n.Item == item).Sum(n => Math.Max(0, n.Count - t.Journey.Pack[item] - stores.Sum(s => s.Holds.GetValueOrDefault(item))));
         if ((Lacks(Tile.Wood), Lacks(Tile.Stone)) is var (wood, stone) && wood + stone > 0)
@@ -627,10 +677,18 @@ public sealed class Realm
         if (Mode == Mode.Normal) t.Journey.TryLeaveLand();
     }
 
-    /// <summary>Talking to a villager hands in whatever has been done for them.</summary>
+    /// <summary>Somebody pays the insurance salesman for what was appraised.</summary>
+    public void Insure(Traveller t) => _insurers.Pay(t);
+
+    /// <summary>Talking to a villager hands in whatever has been done for them, or asks the insurance agent to come and appraise a building.</summary>
     public void Talk(Traveller t, Trade trade)
     {
         if (!IsBeside(t, trade)) return;
+        if (trade == Trade.Insurance)
+        {
+            _insurers.Request(t);
+            return;
+        }
         while (t.Quests.HandIn(trade, t.Journey.Pack) is { } done)
         {
             Claims.Grow(t.Name, done.Land);
@@ -990,10 +1048,14 @@ public sealed class Realm
         else if (beast.Kind.IsUndead()) _haunts.Fell(beast);
         foreach (var hunter in _here.Where(t => beast.HurtBy.Contains(t.Name) && t.Journey.Fallen <= 0))
         {
-            if (beast.Nature.Leaves is var (good, count) && count > 0)
+            if (beast.Nature.Leaves.Count > 0)
             {
-                hunter.Journey.Gain(good, count);
-                Told?.Invoke(hunter, new(NoticeKind.Spoils, A: ((Item)good).Code, B: count));
+                foreach (var (good, count) in beast.Nature.Leaves)
+                    if (count > 0)
+                    {
+                        hunter.Journey.Gain(good, count);
+                        Told?.Invoke(hunter, new(NoticeKind.Spoils, A: ((Item)good).Code, B: count));
+                    }
                 Spill(hunter);
             }
             Learn(hunter, beast.Experience);

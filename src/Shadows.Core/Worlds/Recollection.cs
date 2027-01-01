@@ -117,12 +117,25 @@ public sealed class Recollection
     {
         ArgumentNullException.ThrowIfNull(now);
         ArgumentNullException.ThrowIfNull(isInPicture);
-        var isKnown = _movers.TryGetValue(number, out var was) && was.Id == id;
-        if (isKnown && was.At.SequenceEqual(now)) return;
-        List<(Spot Square, Tile Tile)> at = [.. now];
-        foreach (var (square, tile) in isKnown ? was.At : [])
+        if (!_movers.TryGetValue(number, out var was) || was.Id != id)
         {
-            if (now.Any(n => n.Square.Row == square.Row && Land.Around(n.Square.X) == Land.Around(square.X))) continue;
+            _movers[number] = (id, [.. now]);
+            return;
+        }
+        if (was.At.Length == now.Count)
+        {
+            var same = true;
+            for (var n = 0; n < now.Count; n++) if (was.At[n] != now[n]) { same = false; break; }
+            if (same) return;
+        }
+        var at = new List<(Spot Square, Tile Tile)>(now.Count + was.At.Length);
+        for (var n = 0; n < now.Count; n++) at.Add(now[n]);
+        foreach (var (square, tile) in was.At)
+        {
+            var still = false;
+            for (var n = 0; n < now.Count; n++)
+                if (now[n].Square.Row == square.Row && Land.Around(now[n].Square.X) == Land.Around(square.X)) { still = true; break; }
+            if (still) continue;
             if (!isInPicture(square.X)) at.Add((square, tile));
             else if (this[id, square.X, square.Row] is { IsSeen: true } then && then.Tile == tile) See(id, square.X, square.Row, then.Emptied);
         }
@@ -161,11 +174,15 @@ public sealed class Recollection
             Demand(r.ReadUInt32() == Mark && r.ReadInt32() == Land.Version);
             var all = new Recollection();
             var bytes = new byte[Side * Side * 3];
-            for (var places = r.ReadInt32(); places > 0; places--)
+            var places = r.ReadInt32();
+            Demand(places >= 0);
+            for (; places > 0; places--)
             {
                 var place = new Place { At = ++all._clock };
                 Demand(all._places.TryAdd(new DimensionId(r.ReadUInt64()), place));
-                for (var pieces = r.ReadInt32(); pieces > 0; pieces--)
+                var pieces = r.ReadInt32();
+                Demand(pieces >= 0 && pieces <= Land.Width / Side * (Column.Height / Side));
+                for (; pieces > 0; pieces--)
                 {
                     int key = r.ReadUInt16();
                     r.BaseStream.ReadExactly(bytes);

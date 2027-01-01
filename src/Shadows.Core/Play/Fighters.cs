@@ -143,8 +143,10 @@ internal sealed class Fighters(Lands lands, ClaimBook claims, Missiles missiles,
     {
         var (body, row) = (one.Body, (int)Math.Floor(one.Body.Feet + (isDown ? 0.4 : -1.5)));
         for (var off = 0; off < 40; off++)
-            foreach (var x in new[] { body.Column + off, body.Column - off })
-                if (lands.At(one.Dimension, x)[row] == Tile.Ladder) return x;
+        {
+            if (lands.At(one.Dimension, body.Column + off)[row] == Tile.Ladder) return body.Column + off;
+            if (off != 0 && lands.At(one.Dimension, body.Column - off)[row] == Tile.Ladder) return body.Column - off;
+        }
         return null;
     }
 

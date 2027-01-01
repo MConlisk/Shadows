@@ -26,6 +26,8 @@ internal sealed class Machinery(Lands lands, ClaimBook claims, Engines? engines 
     public const int Notices = 5;
 
     private readonly HashSet<DimensionId> _noticing = [];
+    private readonly List<Machine> _moving = [];
+    private readonly List<Passenger> _near = [];
 
     /// <summary>Every block near a place that is on the move and would stop someone, on the same lap of the world as that place.</summary>
     public static IReadOnlyList<Box> BoxesNear(Lands lands, DimensionId id, double x)
@@ -83,12 +85,16 @@ internal sealed class Machinery(Lands lands, ClaimBook claims, Engines? engines 
     /// </param>
     public void Step(IReadOnlyCollection<Passenger> passengers, double dt, bool isGuess = false)
     {
-        foreach (var machine in lands.Machines.All.Where(m => !m.IsSettled).OrderBy(m => m.Number).ToArray())
+        _moving.Clear();
+        foreach (var machine in lands.Machines.All) if (!machine.IsSettled) _moving.Add(machine);
+        _moving.Sort((a, b) => a.Number.CompareTo(b.Number));
+        foreach (var machine in _moving)
         {
-            Passenger[] near = [.. passengers.Where(p => p.Dimension == machine.Dimension)];
-            if (machine.Spins) Spin(machine, near, dt, isGuess);
-            else if (!machine.RunsOnTrack) Turn(machine, near, dt, isGuess);
-            else if (!isGuess || machine.Motion.Speed > 0) Run(machine, near, dt);
+            _near.Clear();
+            foreach (var passenger in passengers) if (passenger.Dimension == machine.Dimension) _near.Add(passenger);
+            if (machine.Spins) Spin(machine, _near, dt, isGuess);
+            else if (!machine.RunsOnTrack) Turn(machine, _near, dt, isGuess);
+            else if (!isGuess || machine.Motion.Speed > 0) Run(machine, _near, dt);
         }
     }
 
@@ -203,7 +209,7 @@ internal sealed class Machinery(Lands lands, ClaimBook claims, Engines? engines 
         lands.Move(machine, motion with { Way = way, Goal = Track.Folded(track[to]), IsSettled = false });
     }
 
-    private void Run(Machine machine, Passenger[] near, double dt)
+    private void Run(Machine machine, IReadOnlyList<Passenger> near, double dt)
     {
         var (layout, motion) = (lands.LayoutOf(machine.Dimension), machine.Motion);
         if (layout.TrackThrough(motion.At) is not { } track || motion.Goal is not { } goal || track.PlaceOf(goal) is < 0)
@@ -258,7 +264,7 @@ internal sealed class Machinery(Lands lands, ClaimBook claims, Engines? engines 
     /// Takes everyone along who stands on something, and out of the way anyone it would run into, all of them or none.
     /// False if somebody wouldn't fit where that would put them.
     /// </summary>
-    private bool TryCarry(Machine machine, Layout layout, Motion next, Passenger[] near)
+    private bool TryCarry(Machine machine, Layout layout, Motion next, IReadOnlyList<Passenger> near)
     {
         var moves = new List<(Body Body, double X, double Feet)>();
         foreach (var (body, _, tileAt) in near)
@@ -341,7 +347,7 @@ internal sealed class Machinery(Lands lands, ClaimBook claims, Engines? engines 
     }
 
     /// <summary>What is turning is in nobody's way until it is round, and doesn't come to rest on anyone.</summary>
-    private void Turn(Machine machine, Passenger[] near, double dt, bool isGuess)
+    private void Turn(Machine machine, IReadOnlyList<Passenger> near, double dt, bool isGuess)
     {
         var motion = machine.Motion;
         var by = dt / (machine.Kind == MachineKind.Bridge ? QuarterTurn : GateTurn);
@@ -353,7 +359,7 @@ internal sealed class Machinery(Lands lands, ClaimBook claims, Engines? engines 
     }
 
     /// <summary>Round and round while it is switched on. Switched off, it goes on to where it was built, and stops there once there is room.</summary>
-    private void Spin(Machine machine, Passenger[] near, double dt, bool isGuess)
+    private void Spin(Machine machine, IReadOnlyList<Passenger> near, double dt, bool isGuess)
     {
         var motion = machine.Motion;
         var progress = motion.Progress + dt / (machine.Kind == MachineKind.Wheel ? WheelTurn : VaneTurn);
@@ -362,7 +368,7 @@ internal sealed class Machinery(Lands lands, ClaimBook claims, Engines? engines 
     }
 
     /// <summary>Whether something that turns can come to rest where its motion says. Something may have run in under it since it was last there.</summary>
-    private bool CanRest(Machine machine, Passenger[] near)
+    private bool CanRest(Machine machine, IReadOnlyList<Passenger> near)
     {
         var layout = lands.LayoutOf(machine.Dimension);
         foreach (var (piece, tile) in machine.Pieces)

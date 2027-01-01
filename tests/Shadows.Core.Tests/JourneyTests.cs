@@ -142,7 +142,7 @@ public class JourneyTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Whatever_you_do_you_never_end_up_inside_the_ground() =>
+    public void Walking_never_leaves_you_inside_the_ground() =>
         Gen.Select(Any.Id, Gen.Int[0, 100_000]).Sample((id, seed) =>
         {
             var random = new Random(seed);

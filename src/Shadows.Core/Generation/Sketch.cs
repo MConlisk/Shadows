@@ -111,9 +111,9 @@ internal sealed class Sketch(int wide, int top, int bottom)
     /// <param name="from">The first row that any do in.</param>
     public void Wall(int thick, Tile tile = Tile.OldStone, int from = int.MinValue)
     {
-        var rooms = Enumerable.Range(0, _marks.Length).Where(n => (_marks[n] & Mark.Room) != 0).ToArray();
-        foreach (var n in rooms)
+        for (var n = 0; n < _marks.Length; n++)
         {
+            if ((_marks[n] & Mark.Room) == 0) continue;
             var (x, row) = (n % wide, n / wide + top);
             for (var c = x - thick; c <= x + thick; c++)
                 for (var r = Math.Max(from, row - thick); r <= row + thick; r++)

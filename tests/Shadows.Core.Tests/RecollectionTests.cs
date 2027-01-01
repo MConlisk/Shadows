@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using CsCheck;
 using Shadows.Core.Dimensions;
 using Shadows.Core.Generation;
@@ -95,7 +96,7 @@ public class RecollectionTests
 
     /// <summary>Against a plain table of every square that was looked at.</summary>
     [Fact]
-    public void Whatever_was_seen_is_there_wherever_and_in_whatever_order() =>
+    public void Seen_things_return_in_any_order() =>
         Gen.Select(Gen.Int[-40, 40], Gen.Int[-3, 40], Gen.Int[0, 2], Gen.Int[0, 5], Gen.Bool).Array[1, 200].Sample(looks =>
         {
             DimensionId[] places = [Here, There, new(0)];
@@ -177,6 +178,21 @@ public class RecollectionTests
     }
 
     [Fact]
+    public void A_memory_with_impossible_counts_is_refused()
+    {
+        var seen = new Recollection();
+        seen.See(Here, 0, 400, Of(Tile.Stone));
+        var good = Unpacked(Bytes(seen));
+        var most = Land.Width / Recollection.Side * (Column.Height / Recollection.Side);
+        foreach (var (at, count) in new[] { (8, -1), (20, -1), (20, most + 1) })
+        {
+            var bad = good.ToArray();
+            BinaryPrimitives.WriteInt32LittleEndian(bad.AsSpan(at), count);
+            Assert.Throws<InvalidDataException>(() => Recollection.Read(new MemoryStream(Packed(bad))));
+        }
+    }
+
+    [Fact]
     public void What_was_only_passed_through_goes_before_what_somebody_knows_well()
     {
         const int Most = 400;
@@ -236,7 +252,7 @@ public class RecollectionTests
     }
 
     [Fact]
-    public void Whatever_part_of_it_is_out_of_the_picture_may_still_be_where_it_was()
+    public void Offscreen_parts_keep_their_place()
     {
         var seen = new Recollection();
         (Spot, Tile)[] whole = [(new(-1, 600), Tile.Wood), (new(0, 600), Tile.Wood), (new(1, 600), Tile.Wood)];

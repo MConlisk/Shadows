@@ -138,7 +138,8 @@ public sealed class Site
         else if (!IsUnder && GroundAt(column.X) is { } ground)
         {
             // The same as is on top of it here already.
-            var (cover, earthy) = (Country.Of(column.Ground.Biome).Cover, Country.Of(column.Ground.Biome).Earthy);
+            var country = Country.Of(column.Ground.Biome);
+            var (cover, earthy) = (country.Cover, country.Earthy);
             for (var row = Math.Min(ground, column.Surface) - Headroom; row < ground; row++) column.Set(row, Tile.Air);
             for (var row = ground; row < Math.Max(ground, column.Surface) + Footing; row++)
                 if (row < ground + Footing || column[row].IsOpen()) column.Set(row, row == ground ? cover : row < ground + Footing - 2 ? earthy : Tile.Stone);
@@ -159,12 +160,19 @@ public sealed class Site
     private Spot Placed(Spot at) => new(Land.Around(First + _drawing.Value.Sketch.Turned(at.X)), Level + at.Row);
 
     /// <summary>Out of doors, where nothing was drawn, somebody stands on whatever the ground is there. Their shoulders have to fit too.</summary>
-    private Spot OnGround(Spot at) => this[at] is null ? at with { Row = Enumerable.Range(at.X - 1, 3).Min(x => GroundAt(x) ?? Level) - 1 } : at;
+    private Spot OnGround(Spot at)
+    {
+        if (this[at] is not null) return at;
+        var ground = int.MaxValue;
+        for (var x = at.X - 1; x <= at.X + 1; x++) ground = Math.Min(ground, GroundAt(x) ?? Level);
+        return at with { Row = ground - 1 };
+    }
 
     /// <summary>Level all the way, but for a slope at each end that meets the land outside.</summary>
     private int[] Levelled((int First, int Wide) yard, Func<int, int> natural)
     {
-        var ground = Enumerable.Repeat(Level, yard.Wide).ToArray();
+        var ground = new int[yard.Wide];
+        Array.Fill(ground, Level);
         var (west, east) = (natural(First + yard.First - 1), natural(First + yard.First + yard.Wide));
         for (var n = 0; n < Blueprints.Apron; n++)
         {
@@ -205,6 +213,7 @@ public sealed class Sites(Land land)
     // Out of a hundred, and how many clicks from the town there has to be before there are any.
     private static readonly (SiteKind Kind, int Share, int From)[] Ruins =
         [(SiteKind.Fountain, 28, 0), (SiteKind.Shrine, 25, 1), (SiteKind.Watchtower, 22, 2), (SiteKind.Mine, 14, 3), (SiteKind.Fortress, 11, 5)];
+    private static readonly SiteKind[] BottomKinds = [SiteKind.KingdomOfChaos, SiteKind.ThroneOfDarkness];
 
     private readonly Dictionary<DimensionId, Site[]> _known = [];
 
@@ -325,7 +334,7 @@ public sealed class Sites(Land land)
         {
             var dice = new Dice(land.Seed, id, 3 * Lots);
             var start = dice.Next(Lots);
-            foreach (var kind in new[] { SiteKind.KingdomOfChaos, SiteKind.ThroneOfDarkness })
+            foreach (var kind in BottomKinds)
             {
                 if (SettleDeep(survey, kind, start, claimed, Lots) is { } site)
                 {
@@ -446,7 +455,9 @@ public sealed class Sites(Land land)
         {
             var first = lot * Lot + 4 + dice.Next(Lot - wide - 8);
             if (survey.Id.ClicksTo(Town.Dimension) <= Echoes && land.Town.IsNear(first + wide / 2, wide / 2 + 60)) continue;
-            var rows = Enumerable.Range(0, yard.Wide / 4 + 1).Select(c => land.SurfaceRow(survey, first + yard.First + Math.Min(c * 4, yard.Wide - 1))).Order().ToArray();
+            var rows = new int[yard.Wide / 4 + 1];
+            for (var c = 0; c < rows.Length; c++) rows[c] = land.SurfaceRow(survey, first + yard.First + Math.Min(c * 4, yard.Wide - 1));
+            Array.Sort(rows);
             var (steep, level) = (rows[^1] - rows[0], rows[rows.Length / 2]);
             if (steep > most || rows[^1] >= dry || steep >= (best?.Steep ?? int.MaxValue) || (drawing is not null && !IsUnder(drawing, first, level))) continue;
             best = (steep, first, level);

@@ -8,27 +8,76 @@ namespace Shadows.Core.Play;
 /// <param name="At">Its first square, which nothing else has. It is how a player says which they mean.</param>
 /// <param name="Step">How far gone it is: 1 still stands, 2 is a cave with some of the timbers left, 3 is a smaller one, and 4 is a mound.</param>
 /// <param name="Squares">How many squares of it there are to put right.</param>
-public sealed record Mend(Spot At, int Step, int Squares)
+public sealed record Mend(Spot At, int Step, int Squares, Item Card = default)
 {
     /// <summary>Squares that one piece of wood and one of stone put right by a step.</summary>
     public const int SquaresEach = 20;
 
-    /// <summary>Whatever it was built of, it is mended with the plainest things there are.</summary>
-    public IReadOnlyList<(Item Item, int Count)> Needs => [(Tile.Wood, Count), (Tile.Stone, Count)];
+    /// <summary>It is an insured building, put back as it was for the card rather than for wood and stone.</summary>
+    public bool IsInsured => !Card.IsNothing;
+
+    /// <summary>Whatever it was built of, it is mended with the plainest things there are. Insurance is already paid for.</summary>
+    public IReadOnlyList<(Item Item, int Count)> Needs => IsInsured ? [] : [(Tile.Wood, Count), (Tile.Stone, Count)];
 
     private int Count => (Squares * Step + SquaresEach - 1) / SquaresEach;
 
     /// <summary>All there is to mend on some land, the furthest gone first. A guest works out the same as their host does.</summary>
     public static IReadOnlyList<Mend> On(Stronghold land, Lands lands) => [.. BuildingsOn(land, lands).Select(b => Of(b)).OrderByDescending(m => m.Step).ThenBy(m => (m.At.X, m.At.Row))];
 
+    /// <summary>What there is to mend or rebuild on some land, with an insurance card in hand: insured buildings first, and the furthest gone of the rest next.</summary>
+    public static IReadOnlyList<Mend> On(Stronghold land, Lands lands, PolicyBook policies, string holder, Pack pack)
+    {
+        var worn = BuildingsOn(land, lands).Select(Of).ToList();
+        var insured = new List<Mend>();
+        foreach (var (item, count) in pack.List)
+        {
+            if (item.AsPolicy is not null && count > 0 && policies[item] is { } policy && policy.Holder == holder && policy.Dimension == land.Dimension && land.Covers(policy.At.X))
+            {
+                if (IsAsBuilt(lands, policy)) continue;
+                worn.RemoveAll(m => m.At == policy.At);
+                insured.Add(new Mend(policy.At, 0, policy.Squares, item));
+            }
+        }
+        return [.. insured.OrderBy(m => (m.At.X, m.At.Row)), .. worn.OrderByDescending(m => m.Step).ThenBy(m => (m.At.X, m.At.Row))];
+    }
+
     /// <summary>Whether there is anything at all to mend.</summary>
     public static bool IsAnyOn(Stronghold land, Lands lands) => BuildingsOn(land, lands).Any();
+
+    /// <summary>Whether there is anything at all to mend, or to put back from an insurance card.</summary>
+    public static bool IsAnyOn(Stronghold land, Lands lands, PolicyBook policies, string holder, Pack pack) => On(land, lands, policies, holder, pack).Count > 0;
 
     internal static IEnumerable<Building> BuildingsOn(Stronghold land, Lands lands) => lands.BuildingsIn(land.Dimension).Where(b => b.Decay > 0 && land.Covers(b.Middle));
 
     internal static Mend Of(Building building) => new(building.Corner, building.Decay, building.IsFallen
         ? building.State!.Shape.Squares.Count(s => !s.Tile.IsOpen())
         : building.Placed.Count(p => !BuildingShape.Outlasts(p.Tile)));
+
+    /// <summary>Whether everything that a policy covers is still standing just as it was.</summary>
+    private static bool IsAsBuilt(Lands lands, Policy policy)
+    {
+        var shape = policy.Shape;
+        var squares = shape.Squares.Select(s => s.At).ToHashSet();
+        if (lands.BuildingsIn(policy.Dimension).Any(b => b.Decay > 0 && (b.Corner == policy.At || b.Placed.Any(p => squares.Contains(p.At))))) return false;
+        foreach (var (at, tile) in shape.Squares)
+            if (lands.At(policy.Dimension, at.X)[at.Row] != tile) return false;
+        foreach (var (at, fitting) in shape.Fittings)
+            if (lands.At(policy.Dimension, at.X).FittingAt(at.Row) != fitting) return false;
+        var live = lands.Machines.In(policy.Dimension).ToList();
+        foreach (var wanted in shape.Machines)
+        {
+            var n = live.FindIndex(m => SameMachine(m, wanted));
+            if (n < 0) return false;
+            live.RemoveAt(n);
+        }
+        return true;
+    }
+
+    internal static bool SameMachine(Machine one, Machine other) => SameParts(one, other) && one.Motion.At == other.Motion.At && one.Motion.Way == other.Motion.Way;
+
+    internal static bool SameParts(Machine one, Machine other) =>
+        one.Kind == other.Kind && one.IsUpright == other.IsUpright && one.Pieces.Count == other.Pieces.Count
+        && one.Pieces.All(piece => other.Pieces.TryGetValue(piece.Key, out var tile) && tile == piece.Value);
 }
 
 /// <summary>
@@ -66,7 +115,7 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
     }
 
     /// <summary>Whether this is a building that wears down, and not a site or anything in the town.</summary>
-    private bool CanDecay(DimensionId id, Building building) =>
+    internal bool CanDecay(DimensionId id, Building building) =>
         !lands.Town.Covers(id, building.Middle) && (lands.Sites.At(id, building.Middle) is not { } site || (site.IsUnder && !site.IsAtDepth(building.Corner.Row)));
 
     /// <summary>A round is over. Every building nobody came to grows staler and a step further gone.</summary>
@@ -129,13 +178,43 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
         [.. building.Placed.Concat(building.Rooms.Union(OpenAir(id, building, all)).Select(at => (At: at, Tile: edits.At(id, at.X, at.Row) ?? Tile.Air)))
             .Where(s => edits.At(id, s.At.X, s.At.Row) == s.Tile && !BuildingShape.Outlasts(s.Tile))];
 
-    /// <summary>What it was built as, ready to keep as its state.</summary>
+    /// <summary>What it was built as, ready to keep as its state or as a plan for insurance.</summary>
     private BuildingShape? Capture(DimensionId id, Building building, IReadOnlyList<Building> all)
     {
         var squares = SquaresOf(id, building, all);
         if (!Array.Exists(squares, s => Building.IsPiece(s.Tile))) return null;
         var (_, walls) = WallsOf(id, building);
-        return new BuildingShape(squares, [.. walls.Select(w => (w.Key, w.Value))]);
+        Machine[] machines = [.. lands.Machines.In(id).Where(m => walls.ContainsKey(m.Motion.At)).Select(Snapshot)];
+        return new BuildingShape(squares, [.. walls.Select(w => (w.Key, w.Value))], machines);
+    }
+
+    /// <summary>A copy of something that moves, at rest, for a plan that outlasts it.</summary>
+    private static Machine Snapshot(Machine machine)
+    {
+        var motion = machine.RunsOnTrack ? machine.Motion.Stopped : new Motion(machine.Motion.At) { Way = machine.Motion.Way };
+        return Machine.From(0, machine.Kind, machine.Dimension, machine.IsUpright, motion, [.. machine.Pieces.Select(p => (p.Key, p.Value))])!;
+    }
+
+    /// <summary>What a building is now, if it is the sort of thing that can be insured.</summary>
+    internal BuildingShape? Blueprint(DimensionId id, Building building) =>
+        CanDecay(id, building) && !building.IsFallen ? Capture(id, building, lands.BuildingsIn(id)) : null;
+
+    /// <summary>
+    /// Puts an insured building back just as its plan has it. Whatever has been built over it comes away, all but claim
+    /// stones and chests, and so does anything of its own there is no longer room for.
+    /// </summary>
+    internal IReadOnlyList<(Item Item, int Count)>? Rebuild(DimensionId id, BuildingShape shape)
+    {
+        if (!shape.IsSound) return null;
+        var squares = shape.Squares.Select(s => s.At).ToHashSet();
+        foreach (var old in edits.StatesIn(id).ToArray())
+            if (old.Shape.Squares.Any(s => squares.Contains(s.At))) edits.RemoveState(id, old);
+        var state = new BuildingState(shape, BuildingState.Last);
+        var building = Building.Of(state, id, lands.GroundAt);
+        var over = new List<(Item Item, int Count)>();
+        PutBack(id, building, state, over, other => !other.Placed.Any(p => squares.Contains(p.At)), keepsOwn: true);
+        lands.Overhaul(id);
+        return over;
     }
 
     private (Layout Layout, Dictionary<Spot, Fitting> Walls) WallsOf(DimensionId id, Building building)
@@ -202,9 +281,9 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
         return over;
     }
 
-    private void PutBack(DimensionId id, Building building, BuildingState state, List<(Item Item, int Count)> over)
+    private void PutBack(DimensionId id, Building building, BuildingState state, List<(Item Item, int Count)> over, Func<Building, bool>? isOther = null, bool keepsOwn = false)
     {
-        var others = lands.BuildingsIn(id).Where(b => b != building && b.Decay == 0).ToArray();
+        var others = lands.BuildingsIn(id).Where(b => b != building && b.Decay == 0 && (isOther?.Invoke(b) ?? true)).ToArray();
         edits.RemoveState(id, state);
         var layout = lands.LayoutOf(id);
         var shape = state.Shape;
@@ -212,6 +291,7 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
         var squares = shape.Squares.Select(s => s.At).ToHashSet();
         var walls = was.Keys.ToHashSet();
         foreach (var at in squares.Where(building.Holds)) walls.Add(at);
+        var planned = shape.Machines.ToList();
         // Anything that moves and was put on what stood here since is taken apart first, with what was in it.
         foreach (var machine in lands.Machines.In(id).ToArray())
         {
@@ -220,6 +300,16 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
             if (!walls.Contains(anchor)
                 && !(track is not null && Enumerable.Range(0, track.Length).Any(n => walls.Contains(Track.Folded(track[n]))))
                 && !machine.Pieces.Keys.Any(p => squares.Contains(Track.Folded(machine.SquareOf(p, layout))))) continue;
+            if (keepsOwn)
+            {
+                // One of its own machines that is still there stays where it is, and is not put back a second time.
+                var own = planned.FindIndex(w => Mend.SameParts(machine, w));
+                if (own >= 0)
+                {
+                    planned.RemoveAt(own);
+                    continue;
+                }
+            }
             if (others.Any(b => b.Holds(anchor))) continue;
             foreach (var (off, tile) in machine.Pieces)
             {
@@ -252,7 +342,7 @@ internal sealed class Decay(Lands lands, EditBook edits, ClaimBook claims, Chest
             edits.Fit(id, at.X, at.Row, before);
         }
         lands.Rework(id);
-        foreach (var machine in shape.Machines)
+        foreach (var machine in planned)
         {
             var restored = HasRoom(machine) ? Machine.From(lands.Machines.NextNumber, machine.Kind, id, machine.IsUpright, machine.Motion, machine.Pieces.Select(p => (p.Key, p.Value)).ToArray()) : null;
             if (restored is not null) lands.Put(restored);

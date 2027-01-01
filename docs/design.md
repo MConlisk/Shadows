@@ -170,7 +170,7 @@ all of it is one ore, umbrite, black and green, whatever it was before.
 ![The same vein of iron, before and after](umbrite.png)
 
 - The best of everything is made of umbrite, and it is found nowhere else but in the chests of ruins that the dead are guarding. So sooner or later everybody has to go where the darkness is.
-- It takes a crystal pick to break. Tools and weapons of it take bone, which only skeletons leave, instead of wood.
+- It takes a crystal pick to break. Tools and weapons of it take bone, which beasts with bones leave, instead of wood.
 - Ore that anybody has put down stays what it is, and so does what is in a chest. When the darkness is beaten, what is still in the ground turns back.
 - None of that is saved. It follows from how far the corruption reaches, as everything about it does.
 
@@ -445,8 +445,8 @@ what the next level is for before paying for it.
 - A bench is upgraded where it stands, and keeps its level when it is dug up and moved.
 - You can work at someone else's bench, if they let you in, but not upgrade it on their land unless you are in their team.
 - Enhancing takes half as much again of the metal, and coal. Hide takes shell instead.
-- Hide and shell come from beasts: hide from tuskers and gloamhounds, shell from snails and husks. Wisps and slimes leave a
-  dust that makes better lamps, and skeletons leave bone. Plant fiber is in the grass: digging up turf that was always there gives one.
+- Hide, meat, bone and paper money come from beasts: tuskers, hounds and rabbits leave hide and meat, snails and husks leave shell, and skeletons and other bony beasts leave bone. Wisps and slimes leave a
+  dust that makes better lamps. Meat makes lamps burn and bone makes buttons at a builder's bench. Plant fiber is in the grass: digging up turf that was always there gives one.
 
 **Each metal opens the next.** The pick decides how far down the list you can go:
 
@@ -677,7 +677,7 @@ There are five callings: prospector, trapper, gardener, tinker, and the cryptogr
 - An empty room finds somebody in 20 minutes on average. They stay two hours of play, more or less a sixth. **Nobody is told** when they come or go, so it is worth keeping an eye on them.
 - One room, one vendor, and never two of a kind on the same land while there are others.
 - Every 35 minutes or so one passes through the town, and stays eight. So whoever has no house yet can meet a cryptographer too, with luck.
-- There are no coins. They take one thing for another, always at a small loss to you. A test goes round every deal there is, to see that nobody can trade in circles and end up with more.
+- They take paper money, which beasts and bandits leave behind, and only paper money. A test goes round every deal there is, to see that nobody can trade in circles and end up with more.
 
 ## Ruins
 
@@ -803,7 +803,7 @@ Rabbits, mice, birds and butterflies are in every dimension, by day and by night
 
 - **They start nothing.** Rabbits, mice and birds make off when anybody comes near, and butterflies take no notice. Whoever hurts one has it after them from then on, and only them.
 - There are up to six round everybody. The next to come is of whichever kind there are fewest of, so nobody has to go looking for any of them. One that nobody has seen for long makes room for another.
-- They leave a little hide, plant fiber or glow dust, so there is something to be had even where there are no beasts.
+- They leave a little hide, meat, bone, paper money, plant fiber or glow dust, so there is something to be had even where there are no beasts.
 - **Where the corruption does harm it has got into them too.** Those are black and thorny like corrupted bandits, take 4 times as much to bring down, hit 2.5 times as hard and go for anybody they see. They are fewer, three at most, and
   none come onto claimed land or into the town.
 - A detector set to look for beasts takes no notice of one that means no harm, or a gate would never stay shut.

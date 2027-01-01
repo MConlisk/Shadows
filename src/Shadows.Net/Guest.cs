@@ -75,6 +75,8 @@ public sealed class Guest : IDisposable
     private int? _hailing;
     /// <summary>What is on the sealed cards you have, and on those in the chest you have open.</summary>
     public SealedBook Sealed { get; } = new();
+    /// <summary>What is on the insurance cards you have, and on those in the chest you have open.</summary>
+    public PolicyBook Policies { get; } = new();
     public ClaimBook Claims { get; } = new();
     /// <summary>Your team, and whoever else is here.</summary>
     public IReadOnlyList<Person> Company { get; private set; } = [];
@@ -176,11 +178,13 @@ public sealed class Guest : IDisposable
     public void Unseal(Item item) => Say(new Ask.Unseal(item));
     /// <summary>Asks for something on your land to be put right. It has to be one of <see cref="Mend.On"/>.</summary>
     public void Mend(Spot at) => Say(new Ask.Mend(at));
+    /// <summary>Pays the insurance salesman here for what was appraised.</summary>
+    public void Insure() => Say(new Ask.Insure());
 
     /// <summary>Starts to talk to a vendor, or stops. What they have to say is <see cref="Stall"/>.</summary>
     public void Hail(int? visit)
     {
-        if (_hailing is null && visit is null) return;
+        if (_hailing == visit) return;
         (_hailing, Stall) = (visit, null);
         Say(new Ask.Hail(visit));
     }
@@ -259,6 +263,7 @@ public sealed class Guest : IDisposable
             // None is only news if they were the ones talked to, and have gone.
             case Tell.StallIs m when m.Stall?.Visit == _hailing || (m.Stall is null && Stall is not null): (Stall, _hailing) = (m.Stall, m.Stall?.Visit); break;
             case Tell.SealedIs m: Demand(Sealed.Restore(m.Number, m.On)); break;
+            case Tell.PolicyIs m: Demand(Policies.Restore(m.Number, m.On)); break;
             case Tell.PackIs m: _pack = m.Pack; Journey?.Pack.Replace(m.Pack); break;
             case Tell.CharacterIs m: Demand(_character.TryRestore(m.Character)); break;
             case Tell.ChestIs m when _opening: Journey?.Correct(m.Chest); break;

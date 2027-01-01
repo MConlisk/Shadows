@@ -67,16 +67,46 @@ internal sealed class Building
     public int Middle => Land.Around(_west + (_firstWall + _lastWall) / 2);
 
     /// <summary>Its first square, from the top and then from the west. No other building has that one, so it does for a name.</summary>
-    public Spot Corner => Placed.First().At;
+    public Spot Corner
+    {
+        get
+        {
+            for (var n = 0; n < _placed.Length; n++) if (_placed[n] != Tile.Air) return SpotOf(n);
+            throw new InvalidOperationException("A building has no pieces.");
+        }
+    }
 
     /// <summary>Everything in it that holds it together, from the top down.</summary>
-    public IEnumerable<(Spot At, Tile Tile)> Placed => from n in Enumerable.Range(0, _placed.Length) where _placed[n] != Tile.Air select (SpotOf(n), _placed[n]);
+    public IEnumerable<(Spot At, Tile Tile)> Placed
+    {
+        get
+        {
+            for (var n = 0; n < _placed.Length; n++) if (_placed[n] != Tile.Air) yield return (SpotOf(n), _placed[n]);
+        }
+    }
 
     /// <summary>Every other square somebody has changed that is part of it: what is dug out for its rooms, and what stands in them.</summary>
-    public IEnumerable<Spot> Rooms => from n in Enumerable.Range(0, _cleared.Length) where _cleared[n] && _placed[n] == Tile.Air select SpotOf(n);
+    public IEnumerable<Spot> Rooms
+    {
+        get
+        {
+            for (var n = 0; n < _cleared.Length; n++) if (_cleared[n] && _placed[n] == Tile.Air) yield return SpotOf(n);
+        }
+    }
 
     /// <summary>Whether a square is between its walls, or right up against them.</summary>
     public bool Holds(Spot at) => Land.Around(at.X - _west) is var c && c >= _firstWall - 1 && c <= _lastWall + 1 && at.Row - _top is var r && r >= Rim - 1 && r <= _tall - Rim;
+
+    /// <summary>Whether one of its own pieces still stands at a square.</summary>
+    internal bool HasPiece(Spot at) => Land.Around(at.X - _west) is var c && at.Row - _top is var r && c < _wide && r >= 0 && r < _tall && _placed[At(c, r)] != Tile.Air;
+
+    /// <summary>Whether somebody at a place is at this building, inside it or just outside its walls.</summary>
+    internal bool IsNear(double x, double feet, int within = 4)
+    {
+        var c = Land.Around((int)Math.Floor(x) - _west);
+        var r = (int)Math.Floor(feet) - _top;
+        return c >= _firstWall - within && c <= _lastWall + within && r >= -within && r < _tall + within;
+    }
 
     private Spot SpotOf(int n) => new(Land.Around(_west + n % _wide), _top + n / _wide);
 
@@ -215,14 +245,14 @@ internal sealed class Building
             if (level == 1) MarkWorn(column);
             return;
         }
+        if (level is < 1 or > BuildingState.Last) return;
         var c = Land.Around(column.X - _west);
         if (c >= _wide) return;
-        var settle = Settle(column.Dimension, surfaceRow);
         switch (level)
         {
-            case 1: Copy(column, c, settle); break;
-            case 2: Cave(column, c, settle, _cave, _caveTop, 1f, 0.45f, surfaceRow); break;
-            case 3: Cave(column, c, settle, _smallCave, _smallCaveTop, 0.85f, 0, surfaceRow); break;
+            case 1: Copy(column, c, Settle(column.Dimension, surfaceRow)); break;
+            case 2: Cave(column, c, Settle(column.Dimension, surfaceRow), _cave, _caveTop, 1f, 0.45f, surfaceRow); break;
+            case 3: Cave(column, c, Settle(column.Dimension, surfaceRow), _smallCave, _smallCaveTop, 0.85f, 0, surfaceRow); break;
             case 4: Raise(column, HillTop(column, c, 0.6f, surfaceRow)); break;
         }
     }
@@ -470,7 +500,7 @@ internal sealed class Building
     private static int Clear(Column column)
     {
         var tall = 0;
-        while (column[column.Surface - 1 - tall] == Tile.Trunk) column.Set(column.Surface - 1 - tall++, Tile.Air);
+        while (column.Surface - 1 - tall >= 0 && column[column.Surface - 1 - tall] == Tile.Trunk) column.Set(column.Surface - 1 - tall++, Tile.Air);
         return tall;
     }
 

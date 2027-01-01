@@ -23,6 +23,8 @@ internal sealed class PackPanel(SpriteBatch batch, Sheet sheet, Pen pen) : IPane
     private readonly record struct Cell(Item Item, int Count, int? Place, Rectangle At);
 
     private readonly PackRows _rows = new(batch, sheet, pen, shown: RestDown, across: RestAcross);
+    private readonly List<Cell> _cells = [];
+    private readonly List<(Item Item, int Count)> _rest = [];
     private Belt _belt = Belt.Empty;
     private int _chosen = Belt.UsualRow * Belt.Across;
     /// <summary>What has been picked up, to be put somewhere else.</summary>
@@ -166,15 +168,15 @@ internal sealed class PackPanel(SpriteBatch batch, Sheet sheet, Pen pen) : IPane
 
     private List<Cell> Cells(Glass glass, Journey journey)
     {
-        List<(Item, int)> rest = [.. journey.Pack.List.Where(h => _belt.PlaceOf(h.Item) is null)];
-        if (journey.Has(Tile.ClaimStone) > 0 && _belt.PlaceOf(Tile.ClaimStone) is null) rest.Add((Tile.ClaimStone, 1));
+        _cells.Clear();
+        _rest.Clear();
+        foreach (var held in journey.Pack.List) if (_belt.PlaceOf(held.Item) is null) _rest.Add(held);
+        if (journey.Has(Tile.ClaimStone) > 0 && _belt.PlaceOf(Tile.ClaimStone) is null) _rest.Add((Tile.ClaimStone, 1));
         // And somewhere to put the next.
-        rest.Add(default);
-        _rows.Settle(rest.Count);
-        return
-        [
-            .. Enumerable.Range(0, Belt.Places).Select(n => new Cell(_belt[n], journey.Has(_belt[n]), n, PlaceAt(glass, n))),
-            .. _rows.Things(rest, RestLeft(glass), First).Select(t => new Cell(t.Item, t.Count, null, t.Place)),
-        ];
+        _rest.Add(default);
+        _rows.Settle(_rest.Count);
+        for (var n = 0; n < Belt.Places; n++) _cells.Add(new Cell(_belt[n], journey.Has(_belt[n]), n, PlaceAt(glass, n)));
+        foreach (var (item, count, place) in _rows.Things(_rest, RestLeft(glass), First)) _cells.Add(new Cell(item, count, null, place));
+        return _cells;
     }
 }

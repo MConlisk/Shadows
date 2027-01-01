@@ -311,7 +311,7 @@ public class EchoTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Whatever_shape_is_built_nothing_breaks() =>
+    public void Any_shape_makes_sound_echoes() =>
         Gen.Select(Any.Id, Gen.Int[0, 100_000]).Sample((id, seed) =>
         {
             var random = new Random(seed);

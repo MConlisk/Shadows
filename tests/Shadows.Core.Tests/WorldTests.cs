@@ -20,6 +20,19 @@ public class WorldTests
     }
 
     [Fact]
+    public void How_worn_a_column_is_only_noted_where_there_are_squares()
+    {
+        var column = new Column(Any.Middle, 0);
+        column.SetWorn(-1);
+        column.SetWorn(Column.Height);
+        Assert.DoesNotContain(Enumerable.Range(0, Column.Height), column.IsWorn);
+        column.SetWorn(100);
+        Assert.True(column.IsWorn(100));
+        Assert.False(column.IsWorn(-1));
+        Assert.False(column.IsWorn(Column.Height));
+    }
+
+    [Fact]
     public void Building_in_one_dimension_leaves_its_neighbours_untouched()
     {
         var edits = new EditBook();
@@ -140,7 +153,7 @@ public class WorldTests
         // One thing in two places, and something there isn't.
         var bad = Bytes(realm);
         // From the end: the belt, the cards after it, and the darkness, the vendors and what became of the ruins after everything.
-        var (wood, other) = (bad.Length - 95 - 66, bad.Length - 93 - 66);
+        var (wood, other) = (bad.Length - 99 - 66, bad.Length - 97 - 66);
         Assert.Equal((byte)Tile.Wood, bad[wood]);
         bad[other] = (byte)Tile.Wood;
         Assert.Throws<InvalidDataException>(() => Back(bad));

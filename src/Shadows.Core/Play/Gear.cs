@@ -43,7 +43,7 @@ public static class Grades
 /// <param name="Reach">How far it reaches from the middle of whoever swings it, in squares.</param>
 /// <param name="Width">How near its end has to pass.</param>
 /// <param name="Time">Seconds from one swing to the next.</param>
-public sealed record Weapon(double Harm, double Reach, double Width, double Time)
+public readonly record struct Weapon(double Harm, double Reach, double Width, double Time)
 {
     public static readonly Weapon Fists = new(5, 3.4, 1.6, 0.36);
 

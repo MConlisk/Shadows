@@ -73,7 +73,10 @@ public sealed class Column(DimensionId dimension, int x)
     /// <summary>The corruption has had what somebody put here. It still stands, but it won't a second time.</summary>
     public bool IsWorn(int row) => _worn is not null && row is >= 0 and < Height && _worn[row];
 
-    internal void SetWorn(int row) => (_worn ??= new BitArray(Height))[row] = true;
+    internal void SetWorn(int row)
+    {
+        if (row is >= 0 and < Height) (_worn ??= new BitArray(Height))[row] = true;
+    }
 
     /// <summary>Puts down something real.</summary>
     internal void Set(int row, Tile tile)

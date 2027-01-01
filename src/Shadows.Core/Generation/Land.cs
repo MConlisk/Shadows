@@ -98,7 +98,7 @@ public sealed class Land(ulong seed)
             if (tiles[row] == Tile.Air) continue; // The hollow under an overhang.
             var depth = row - surface;
             // Tunnels thin out near the top, except where a cave opens to the sky.
-            var loose = MathF.Max(Step(5, 34, depth), mouth * (drowned ? 0 : 1));
+            var loose = MathF.Max(Step(5, 34, depth), mouth);
             if ((!drowned || depth > 10) && loose > 0.05f && IsCave(s, x, row, depth, loose))
             {
                 tiles[row] = Tile.Air;
@@ -326,7 +326,7 @@ public sealed class Land(ulong seed)
         {
             if (row < top) continue;
             if (row < bed) tiles[row] = rise > 0 && row >= bed - rise ? Tile.Deepstone : Tile.Water;
-            else if (row < bed + 4 && row < Folds.Height) tiles[row] = Tile.Sand;
+            else if (row < bed + 4) tiles[row] = Tile.Sand;
             else tiles[row] = Tile.Deepstone;
         }
     }

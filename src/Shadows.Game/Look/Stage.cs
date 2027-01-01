@@ -14,6 +14,7 @@ internal sealed class Stage : IDisposable
     private readonly Herds _herds;
     private readonly Cards _cards;
     private readonly Warp _warp;
+    private readonly IPanel[] _panels;
     private RenderTarget2D? _frame, _large;
 
     public Stage(GraphicsDevice device)
@@ -42,6 +43,7 @@ internal sealed class Stage : IDisposable
         MendPanel = new MendPanel(_batch, _sheet, Pen);
         Menu = new MenuPanel(Pen);
         Finale = new Finale(_batch, _sheet, Pen);
+        _panels = [Workshop, PackPanel, CharacterPanel, Creator, TeamPanel, DeckPanel, VendorPanel, MendPanel, Menu];
     }
 
     public View View { get; } = new();
@@ -64,7 +66,7 @@ internal sealed class Stage : IDisposable
     /// <summary>What is on everybody's cards.</summary>
     public Pictures Pictures { get; }
     /// <summary>Everything a key opens over the land.</summary>
-    public IReadOnlyList<IPanel> Panels => [Workshop, PackPanel, CharacterPanel, Creator, TeamPanel, DeckPanel, VendorPanel, MendPanel, Menu];
+    public IReadOnlyList<IPanel> Panels => _panels;
     public RenderTarget2D Frame => _frame ?? throw new InvalidOperationException("The stage isn't set yet.");
 
     public void Set()

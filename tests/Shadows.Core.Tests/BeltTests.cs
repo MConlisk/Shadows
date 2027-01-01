@@ -36,7 +36,20 @@ public class BeltTests
         });
 
     [Fact]
-    public void Whatever_is_new_finds_a_place_and_the_first_is_left_for_empty_hands()
+    public void What_is_asked_for_more_than_once_is_needed_that_many_times()
+    {
+        var pack = new Pack();
+        pack.Add(Tile.Wood, 3);
+        Assert.True(pack.Holds([(Tile.Wood, 2), (Tile.Wood, 1)]));
+        Assert.False(pack.Holds([(Tile.Wood, 2), (Tile.Wood, 2)]));
+        Assert.False(pack.TryTake([(Tile.Wood, 2), (Tile.Wood, 2)]));
+        Assert.Equal(3, pack[Tile.Wood]);
+        Assert.True(pack.TryTake([(Tile.Wood, 1), (Tile.Wood, 2)]));
+        Assert.Equal(0, pack[Tile.Wood]);
+    }
+
+    [Fact]
+    public void New_belts_find_a_place_and_leave_the_first_empty()
     {
         var (keeper, pack, who) = New();
         foreach (var item in new Item[] { Tile.Stone, Tile.Wood, Sword, Item.Cutter, Tile.Coal, Good.Hide, Part.Wire, new(Gear.Pick, Grade.Wood), new(Gear.Boots, Grade.Hide) }) pack.Add(item, 3);

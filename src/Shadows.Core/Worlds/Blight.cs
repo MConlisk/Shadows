@@ -77,7 +77,8 @@ public sealed class Blight
     internal Blight(Land land)
     {
         (_seed, Root) = (land.Seed, Land.Around(land.Town.Middle + Land.Width / 2));
-        _order = [.. Enumerable.Range(0, DimensionId.HalfWay).SelectMany(round => Enum.GetValues<Dial>().OrderBy(d => Noise.Hash(land.Seed, round, (int)d, 9001)))];
+        var dials = Enum.GetValues<Dial>();
+        _order = [.. Enumerable.Range(0, DimensionId.HalfWay).SelectMany(round => dials.OrderBy(d => Noise.Hash(land.Seed, round, (int)d, 9001)))];
         (_now, _worst) = (new(_order) { Reach = 0 }, new(_order) { Reach = 0 });
     }
 
